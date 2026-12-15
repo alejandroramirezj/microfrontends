@@ -18,6 +18,7 @@ export interface RecipeIngredient {
 export interface RecipeStep {
 	title?: string;
 	body: string;
+	imagePath?: string;
 }
 
 export interface RecipeData {
@@ -210,6 +211,16 @@ export function RecetaWidget({
 			void fetchRandomRecipe(true);
 		}
 	}, [isFilteredMode, fetchFilteredRecipes, fetchRandomRecipe]);
+
+	// Preload step images in background when sheet opens
+	useEffect(() => {
+		if (!sheetOpen || !activeRecipe) return;
+		for (const s of activeRecipe.steps) {
+			if (s.imagePath) {
+				void preloadImage(resolveImageUrl(s.imagePath, apiBaseUrl));
+			}
+		}
+	}, [sheetOpen, activeRecipe, apiBaseUrl]);
 
 	if (loading && !activeRecipe) {
 		return (
@@ -474,19 +485,15 @@ export function RecetaWidget({
 											</span>
 											<span
 												className={cn(
-													"text-[13px] leading-snug transition-opacity",
+													"flex flex-1 items-baseline justify-between gap-3 text-[13px] leading-snug transition-opacity",
 													checked ? "line-through opacity-45" : "text-white/90",
 												)}
 											>
-												{ing.quantity ? (
-													<>
-														<span className="font-medium text-white">
-															{ing.quantity}
-														</span>{" "}
-														{ing.name}
-													</>
-												) : (
-													ing.name
+												<span>{ing.name}</span>
+												{ing.quantity && (
+													<span className="shrink-0 text-right text-[12px] font-medium tabular-nums text-white/60">
+														{ing.quantity}
+													</span>
 												)}
 											</span>
 										</button>
@@ -495,18 +502,27 @@ export function RecetaWidget({
 							})}
 						</ul>
 					) : (
-						<div className="mt-4 flex flex-1 flex-col justify-between overflow-hidden">
+						<div className="mt-3.5 flex flex-1 flex-col justify-between overflow-hidden">
 							{currentStep ? (
-								<div className="flex-1 overflow-y-auto pr-1">
+								<div className="flex-1 space-y-2.5 overflow-y-auto pr-1">
 									<div className="text-[11px] font-medium text-white/50">
 										Paso {stepIndex + 1} de {activeRecipe.steps.length}
 									</div>
+									{currentStep.imagePath && (
+										<div className="relative aspect-[16/10] w-full overflow-hidden rounded-[12px] bg-black/50">
+											<img
+												src={resolveImageUrl(currentStep.imagePath, apiBaseUrl)}
+												alt={currentStep.title || `Paso ${stepIndex + 1}`}
+												className="h-full w-full object-cover"
+											/>
+										</div>
+									)}
 									{currentStep.title && (
-										<h4 className="mt-1 text-sm font-semibold text-white">
+										<h4 className="text-sm font-semibold text-white">
 											{currentStep.title}
 										</h4>
 									)}
-									<p className="mt-2 text-[13px] leading-relaxed text-white/80">
+									<p className="text-[13px] leading-relaxed text-white/80">
 										{currentStep.body}
 									</p>
 								</div>

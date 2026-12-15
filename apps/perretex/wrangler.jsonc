@@ -11,6 +11,13 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*", "/health", "/widget.js"]
   },
+  "d1_databases": [
+    {
+      "binding": "PERRETEX_DB",
+      "database_name": "perretex-db",
+      "database_id": "23523ca2-8dfa-4dfe-b243-7c103d71008c"
+    }
+  ],
   "observability": {
     "enabled": true,
     "traces": {

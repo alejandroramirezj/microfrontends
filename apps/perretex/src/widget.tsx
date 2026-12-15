@@ -6,15 +6,11 @@ import styles from "./index.css?inline";
 export interface MfeMountContext {
 	apiBaseUrl: string;
 	shadowRoot: ShadowRoot;
+	props?: Record<string, string>;
 }
 
 const PROPERTY_STYLE_ID = "mfe-perretex-tw-properties";
 
-/**
- * Tailwind v4 registra variables con `@property`, pero los navegadores ignoran
- * `@property` dentro de un Shadow Root. Como el registro es global, lo subimos
- * al <head> del documento una sola vez para que el widget funcione en cualquier web.
- */
 function hoistPropertyRules() {
 	if (document.getElementById(PROPERTY_STYLE_ID)) return;
 	const rules = styles.match(/@property\s+[^{]+\{[^}]*\}/g);
@@ -32,10 +28,21 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 	styleTag.textContent = styles;
 	ctx.shadowRoot.appendChild(styleTag);
 
+	const p = ctx.props ?? {};
+
 	const root = createRoot(container);
 	root.render(
 		<StrictMode>
-			<PerretexWidget apiBaseUrl={ctx.apiBaseUrl} embedded />
+			<PerretexWidget
+				apiBaseUrl={ctx.apiBaseUrl}
+				embedded
+				breed={p.breed || p.raza}
+				size={p.size || p.tamano}
+				age={p.age || p.edad}
+				minAge={p["min-age"]}
+				maxAge={p["max-age"]}
+				zone={p.zone || p.zona}
+			/>
 		</StrictMode>,
 	);
 

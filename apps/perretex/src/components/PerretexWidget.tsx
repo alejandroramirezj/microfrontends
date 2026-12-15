@@ -16,6 +16,12 @@ export interface PerretexWidgetProps {
 	apiBaseUrl?: string;
 	embedded?: boolean;
 	className?: string;
+	breed?: string;
+	size?: string;
+	age?: string;
+	minAge?: string;
+	maxAge?: string;
+	zone?: string;
 }
 
 function preloadImage(src: string): Promise<void> {
@@ -42,6 +48,12 @@ export function PerretexWidget({
 	apiBaseUrl,
 	embedded = false,
 	className,
+	breed,
+	size,
+	age,
+	minAge,
+	maxAge,
+	zone,
 }: PerretexWidgetProps) {
 	const [dog, setDog] = useState<DogData | null>(null);
 	const [photoIndex, setPhotoIndex] = useState(0);
@@ -60,40 +72,50 @@ export function PerretexWidget({
 			setError(null);
 
 			try {
-				let next: DogData | null = null;
 				const endpoint = resolveRandomEndpoint(apiBaseUrl);
+				const params = new URLSearchParams({ t: String(Date.now()) });
+				if (breed) params.set("breed", breed);
+				if (size) params.set("size", size);
+				if (age) params.set("age", age);
+				if (minAge) params.set("min-age", minAge);
+				if (maxAge) params.set("max-age", maxAge);
+				if (zone) params.set("zone", zone);
+				if (currentIdRef.current) params.set("exclude", currentIdRef.current);
 
-				for (let attempt = 0; attempt < 2; attempt++) {
-					const res = await fetch(`${endpoint}?t=${Date.now()}`, {
-						cache: "no-store",
-					});
-					if (!res.ok) throw new Error(`HTTP ${res.status}`);
-					const data = (await res.json()) as DogData;
-					next = data;
-					if (!currentIdRef.current || data.id !== currentIdRef.current) break;
+				const res = await fetch(`${endpoint}?${params.toString()}`, {
+					cache: "no-store",
+				});
+				if (!res.ok) {
+					const errBody = (await res.json().catch(() => ({}))) as {
+						error?: string;
+					};
+					throw new Error(errBody.error || `HTTP ${res.status}`);
 				}
+				const next = (await res.json()) as DogData;
 
-				if (next) {
-					await preloadImage(next.image);
-					currentIdRef.current = next.id;
-					setDog(next);
-					setPhotoIndex(0);
+				await preloadImage(next.image);
+				currentIdRef.current = next.id;
+				setDog(next);
+				setPhotoIndex(0);
 
-					// Preload secondary photos in the background for instant switching
-					if (next.images && next.images.length > 1) {
-						for (const extra of next.images.slice(1)) {
-							void preloadImage(extra);
-						}
+				// Preload secondary photos in the background for instant switching
+				if (next.images && next.images.length > 1) {
+					for (const extra of next.images.slice(1)) {
+						void preloadImage(extra);
 					}
 				}
-			} catch {
-				setError("No se pudo cargar otro perro.");
+			} catch (err) {
+				setError(
+					err instanceof Error
+						? err.message
+						: "No se pudo cargar otro perro.",
+				);
 			} finally {
 				setLoading(false);
 				setSwitching(false);
 			}
 		},
-		[apiBaseUrl],
+		[apiBaseUrl, breed, size, age, minAge, maxAge, zone],
 	);
 
 	useEffect(() => {

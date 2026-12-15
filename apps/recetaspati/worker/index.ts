@@ -25,6 +25,7 @@ interface ParsedIngredient {
 interface ParsedStep {
 	title?: string;
 	body: string;
+	imagePath?: string;
 }
 
 const CORS_HEADERS = {
@@ -79,7 +80,13 @@ function parseSteps(raw: string | null): ParsedStep[] {
 			.map((item) => {
 				if (typeof item === "string") return { body: item.trim() };
 				if (item && typeof item === "object") {
-					const obj = item as { title?: unknown; body?: unknown; text?: unknown };
+					const obj = item as {
+						title?: unknown;
+						body?: unknown;
+						text?: unknown;
+						image?: unknown;
+						image_url?: unknown;
+					};
 					const body =
 						typeof obj.body === "string"
 							? obj.body.trim()
@@ -88,7 +95,18 @@ function parseSteps(raw: string | null): ParsedStep[] {
 								: "";
 					const title =
 						typeof obj.title === "string" ? obj.title.trim() : undefined;
-					if (body) return { title: title || undefined, body };
+					const rawImg =
+						typeof obj.image === "string"
+							? obj.image.trim()
+							: typeof obj.image_url === "string"
+								? obj.image_url.trim()
+								: "";
+					const imagePath = rawImg
+						? rawImg.startsWith("http")
+							? rawImg
+							: `api/media/${toR2Key(rawImg)}`
+						: undefined;
+					if (body) return { title: title || undefined, body, imagePath };
 				}
 				return null;
 			})

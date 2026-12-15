@@ -20,7 +20,14 @@ function buildAiPrompt(mfeName: string, title: string): string {
 - Búsqueda por ingrediente/texto: <mfe-widget name="recetaspati" query="boniato"></mfe-widget>
 - Filtro por categoría: <mfe-widget name="recetaspati" category="Postres"></mfe-widget>
 Si cambias estos atributos dinámicamente (por ejemplo con setAttribute tras responder un MCP), el microfrontend se actualiza en vivo.\n`
-			: "";
+			: mfeName === "perretex"
+				? `\nAtributos de filtro opcionales:
+- Por raza: <mfe-widget name="perretex" breed="bulldog-frances"></mfe-widget>
+- Por tamaño: <mfe-widget name="perretex" size="pequeño"></mfe-widget> (pequeño | mediano | grande)
+- Por edad exacta o rango: <mfe-widget name="perretex" age="3"></mfe-widget> o min-age="1" max-age="5"
+- Por zona: <mfe-widget name="perretex" zone="Madrid"></mfe-widget>
+- Se pueden combinar varios atributos a la vez y actualizarse dinámicamente con setAttribute.\n`
+				: "";
 
 	return `Integra en mi web el microfrontend "${mfeName}" (${title}).
 
