@@ -1,0 +1,28 @@
+{
+	"$schema": "../node_modules/wrangler/config-schema.json",
+	"name": "microfrontends-router",
+	"main": "./index.ts",
+	"compatibility_date": "2026-04-13",
+	"compatibility_flags": ["nodejs_compat"],
+	"workers_dev": true,
+	"services": [
+		{
+			"binding": "MFE_HUB",
+			"service": "mfe-hub"
+		},
+		{
+			"binding": "MFE_PERRETEX",
+			"service": "mfe-perretex"
+		}
+	],
+	"vars": {
+		"ROUTES": "{\"smoothTransitions\":true,\"routes\":[{\"binding\":\"MFE_PERRETEX\",\"path\":\"/perretex\",\"preload\":true},{\"binding\":\"MFE_HUB\",\"path\":\"/\",\"preload\":true}]}"
+	},
+	"observability": {
+		"enabled": true,
+		"traces": {
+			"enabled": true
+		}
+	},
+	"upload_source_maps": true
+}

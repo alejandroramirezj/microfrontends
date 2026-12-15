@@ -1,0 +1,23 @@
+{
+  "name": "microfrontends",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plataforma de Vertical Microfrontends sobre Cloudflare Workers (Router Worker + Service Bindings)",
+  "workspaces": [
+    "router",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npx wrangler dev -c router/wrangler.jsonc -c apps/hub/wrangler.jsonc -c apps/perretex/wrangler.jsonc",
+    "deploy:hub": "npm --workspace=apps/hub run deploy",
+    "deploy:perretex": "npm --workspace=apps/perretex run deploy",
+    "deploy:router": "npm --workspace=router run deploy",
+    "deploy": "npm run deploy:hub && npm run deploy:perretex && npm run deploy:router",
+    "typecheck": "npm --workspace=router run types && npm --workspace=apps/hub run types && npm --workspace=apps/perretex run types"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260409.1",
+    "typescript": "^5.8.3",
+    "wrangler": "4.81.1"
+  }
+}
