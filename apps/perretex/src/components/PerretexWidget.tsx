@@ -115,13 +115,13 @@ export function PerretexWidget({
 	return (
 		<article
 			className={cn(
-				"group relative flex flex-1 h-full w-full flex-col overflow-hidden bg-[#1a1a1a] text-white select-none",
+				"group relative flex flex-1 flex-col overflow-hidden bg-[#1a1a1a] text-white select-none",
 				embedded
-					? "min-h-full rounded-none"
+					? "rounded-none"
 					: "aspect-[4/5] max-w-[380px] rounded-[20px] border border-white/10",
 				className,
 			)}
-			style={embedded ? { position: "absolute", inset: 0 } : undefined}
+			style={embedded ? { width: "100%", height: "100%" } : undefined}
 		>
 			{dog?.image && (
 				<img
@@ -137,15 +137,18 @@ export function PerretexWidget({
 			)}
 
 			<div
-				className="pointer-events-none absolute inset-x-0 bottom-0 h-40"
+				className="pointer-events-none absolute inset-x-0 bottom-0 h-44"
 				style={{
 					background:
-						"linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.42) 50%, rgba(0,0,0,0) 100%)",
+						"linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.52) 48%, rgba(0,0,0,0) 100%)",
 				}}
 			/>
 
 			<div className="relative mt-auto flex items-end justify-between gap-3 p-5">
-				<div className="min-w-0 space-y-0.5">
+				<div
+					className="min-w-0 space-y-0.5"
+					style={{ textShadow: "0 1px 10px rgba(0,0,0,0.55)" }}
+				>
 					<h2 className="truncate text-lg font-semibold tracking-[-0.3px] text-white leading-tight">
 						{dog?.name}
 					</h2>

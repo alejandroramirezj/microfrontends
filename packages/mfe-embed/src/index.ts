@@ -130,7 +130,7 @@ export class MfeWidgetElement extends HTMLElement {
           min-height: 100%;
         }
         .mfe-skeleton {
-          flex: 1 1 auto; width: 100%; height: 100%; min-height: 360px;
+          flex: 1 1 auto; width: 100%; height: 100%;
           background: linear-gradient(90deg, #1a1a1a 25%, #262626 50%, #1a1a1a 75%);
           background-size: 200% 100%;
           animation: mfe-shimmer 1.4s ease-in-out infinite;

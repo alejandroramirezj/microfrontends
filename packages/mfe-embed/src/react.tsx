@@ -40,5 +40,11 @@ export function MfeWidget({
 		};
 	}, [name, src, baseUrl]);
 
-	return <div ref={hostRef} className={`h-full w-full ${className}`} />;
+	return (
+		<div
+			ref={hostRef}
+			className={className}
+			style={{ width: "100%", height: "100%", display: "block" }}
+		/>
+	);
 }
