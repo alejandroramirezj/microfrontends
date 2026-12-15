@@ -5,7 +5,6 @@ import { EmbedCodeCard, type MfeParams } from "@/components/EmbedCodeCard";
 import { GalleryCard } from "@/components/ui/bento-card";
 import {
 	MICROFRONTENDS,
-	REPO_URL,
 	ROUTER_BASE_URL,
 } from "@/registry/microfrontends";
 
@@ -43,37 +42,8 @@ export function App() {
 							</h1>
 						</div>
 						<p className="mt-3 text-sm leading-5 text-white/60">
-							Colección de microfrontends independientes desplegados en{" "}
-							<a
-								href="https://developers.cloudflare.com/workers/framework-guides/web-apps/microfrontends/"
-								target="_blank"
-								rel="noopener noreferrer"
-								className="text-white underline decoration-white/30 underline-offset-2 transition-colors hover:decoration-white"
-							>
-								Cloudflare Workers
-							</a>{" "}
-							y ensamblados mediante Shadow DOM y módulos ES nativos.
+							Microfrontends interactivos de mis proyectos más divertidos.
 						</p>
-
-						<div className="mt-5 flex flex-wrap items-center gap-2">
-							<a
-								href={REPO_URL}
-								target="_blank"
-								rel="noopener noreferrer"
-								className="inline-flex h-8 items-center gap-1 rounded-full bg-white px-3.5 text-xs font-medium text-black transition-opacity hover:opacity-90"
-							>
-								GitHub
-								<ArrowUpRight className="h-3.5 w-3.5" />
-							</a>
-							<a
-								href={`${ROUTER_BASE_URL}/embed.js`}
-								target="_blank"
-								rel="noopener noreferrer"
-								className="inline-flex h-8 items-center gap-1 rounded-full bg-white/10 px-3.5 text-xs font-medium text-white transition-colors hover:bg-white/20"
-							>
-								embed.js
-							</a>
-						</div>
 					</GalleryCard>
 
 					<GalleryCard className="p-5">
