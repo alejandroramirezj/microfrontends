@@ -1,15 +1,82 @@
-import { RotateCw } from "lucide-react";
-import { useState } from "react";
+import { RotateCw, Shuffle } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
-const DEFAULT_FRONT =
-	"https://media.alerami.com/assets/proyectos/clevergy-cards/cromo-frontal.opt-770.webp";
-const DEFAULT_BACK =
-	"https://media.alerami.com/assets/proyectos/clevergy-cards/cromo-reverso.opt-770.webp";
+const CARDS_BASE = "https://clevergy-cards.pages.dev/assets/cards";
+
+const ALL_CARDS = [
+	"Mrbug",
+	"Alejandro-mosca",
+	"Clevergito",
+	"Microjuan",
+	"Alejandro-y-juan-duo-rocoso",
+	"Alex-doctorado",
+	"Alex-soldier",
+	"Alvaro-beltran-podcasters",
+	"Alvaro-kwh",
+	"Alvaro-lucky",
+	"Alvaro-neutrinos",
+	"Alvaro-supercalculo",
+	"Ana-hexagonal",
+	"Ana-peonzas",
+	"Ana-runner",
+	"Ana-superhexagon",
+	"Beltran-surfer",
+	"Bruna-garcia",
+	"Bruno-garcia-chof",
+	"Clevergy-runners",
+	"Clevergy-team",
+	"Eder-crack",
+	"Eder-rider",
+	"Gonzalo-brocoli",
+	"Gonzalo-foden",
+	"Javi-comander",
+	"Javi-marx",
+	"Jesus-cruzcampo",
+	"Jonan-burguerclub",
+	"Jonan-camara",
+	"Joseluis-tazas",
+	"Juanetox",
+	"Luiso-rana",
+	"Luiso-rock",
+	"Maca-multitasking",
+	"Maca-player",
+	"Manu-father",
+	"Pablo-alejandro",
+	"Pablo-y-Mar",
+	"Paloma-alpiste",
+	"Paloma-original",
+	"Panetone_josu",
+	"Pau-ftp",
+	"Pau-jobs",
+	"Shavales",
+	"Silvia-finanzas",
+	"Sistema-solar",
+	"Superjosu",
+	"Yisus-emocionado",
+	"beltran-claudia",
+] as const;
+
+function cardUrls(slug: string) {
+	return {
+		front: `${CARDS_BASE}/${slug}-front.webp`,
+		back: `${CARDS_BASE}/${slug}-back.webp`,
+	};
+}
+
+function preload(src: string): Promise<void> {
+	return new Promise((resolve) => {
+		const img = new Image();
+		img.onload = () => resolve();
+		img.onerror = () => resolve();
+		img.src = src;
+	});
+}
 
 export interface ClevergyCardWidgetProps {
 	embedded?: boolean;
 	className?: string;
+	card?: string;
 	frontSrc?: string;
 	backSrc?: string;
 	title?: string;
@@ -18,12 +85,55 @@ export interface ClevergyCardWidgetProps {
 export function ClevergyCardWidget({
 	embedded = false,
 	className,
-	frontSrc = DEFAULT_FRONT,
-	backSrc = DEFAULT_BACK,
-	title = "Mr Bug",
+	card,
+	frontSrc,
+	backSrc,
+	title,
 }: ClevergyCardWidgetProps) {
+	const [currentSlug, setCurrentSlug] = useState<string>(
+		() =>
+			card ||
+			ALL_CARDS[Math.floor(Math.random() * ALL_CARDS.length)],
+	);
 	const [flipped, setFlipped] = useState(false);
-	const [tilt, setTilt] = useState({ rx: 0, ry: 0, gx: 50, gy: 50, active: false });
+	const [switching, setSwitching] = useState(false);
+	const [tilt, setTilt] = useState({
+		rx: 0,
+		ry: 0,
+		gx: 50,
+		gy: 50,
+		active: false,
+	});
+
+	useEffect(() => {
+		if (card) {
+			setCurrentSlug(card);
+			setFlipped(false);
+		}
+	}, [card]);
+
+	const urls = cardUrls(currentSlug);
+	const activeFront = frontSrc || urls.front;
+	const activeBack = backSrc || urls.back;
+	const activeTitle = title || currentSlug.replace(/[-_]/g, " ");
+
+	// Preload back face of current card so flipping is instant
+	useEffect(() => {
+		void preload(activeBack);
+	}, [activeBack]);
+
+	const pickRandomCard = useCallback(async () => {
+		if (switching) return;
+		setSwitching(true);
+		const candidates = ALL_CARDS.filter((c) => c !== currentSlug);
+		const next = candidates[Math.floor(Math.random() * candidates.length)];
+		const nextUrls = cardUrls(next);
+		await preload(nextUrls.front);
+		void preload(nextUrls.back);
+		setFlipped(false);
+		setCurrentSlug(next);
+		setSwitching(false);
+	}, [currentSlug, switching]);
 
 	function handleMouseMove(e: React.MouseEvent<HTMLDivElement>) {
 		const rect = e.currentTarget.getBoundingClientRect();
@@ -53,14 +163,16 @@ export function ClevergyCardWidget({
 			)}
 			style={embedded ? { width: "100%", height: "100%" } : undefined}
 		>
-			{/* Full-size 3D Interactive Stage (zero wasted space, zero title clutter) */}
+			{/* Full-size 3D Interactive Stage */}
 			<div
 				onMouseMove={handleMouseMove}
 				onMouseLeave={handleMouseLeave}
 				onClick={() => setFlipped((f) => !f)}
 				role="button"
 				tabIndex={0}
-				aria-label={flipped ? "Ver cara frontal" : "Girar cromo para ver reverso"}
+				aria-label={
+					flipped ? "Ver cara frontal" : "Girar cromo para ver reverso"
+				}
 				onKeyDown={(e) => {
 					if (e.key === "Enter" || e.key === " ") {
 						e.preventDefault();
@@ -74,15 +186,16 @@ export function ClevergyCardWidget({
 						"radial-gradient(circle at 50% 45%, #242424 0%, #101010 100%)",
 				}}
 			>
-				{/* Outer tilt wrapper filling the card */}
 				<div
-					className="relative h-full aspect-[5/7] max-w-full transition-transform duration-150 ease-out"
+					className={cn(
+						"relative h-full aspect-[5/7] max-w-full transition-all duration-200 ease-out",
+						switching && "scale-95 opacity-60",
+					)}
 					style={{
-						transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) scale(${tilt.active ? 1.02 : 1})`,
+						transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) scale(${tilt.active && !switching ? 1.02 : 1})`,
 						transformStyle: "preserve-3d",
 					}}
 				>
-					{/* Inner 180deg flip wrapper */}
 					<div
 						className="relative h-full w-full"
 						style={{
@@ -101,8 +214,8 @@ export function ClevergyCardWidget({
 							}}
 						>
 							<img
-								src={frontSrc}
-								alt={`${title} - Anverso`}
+								src={activeFront}
+								alt={`${activeTitle} - Anverso`}
 								className="h-full w-full object-cover"
 							/>
 							<div
@@ -126,8 +239,8 @@ export function ClevergyCardWidget({
 							}}
 						>
 							<img
-								src={backSrc}
-								alt={`${title} - Reverso`}
+								src={activeBack}
+								alt={`${activeTitle} - Reverso`}
 								className="h-full w-full object-cover"
 							/>
 							<div
@@ -143,21 +256,44 @@ export function ClevergyCardWidget({
 				</div>
 			</div>
 
-			{/* Single minimal floating flip button */}
-			<button
-				type="button"
-				onClick={() => setFlipped((f) => !f)}
-				aria-label={flipped ? "Ver anverso" : "Girar cromo"}
-				title={flipped ? "Ver anverso" : "Girar cromo"}
-				className="absolute right-3.5 bottom-3.5 z-20 inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white text-black transition-opacity duration-150 hover:opacity-90 active:scale-[0.95]"
+			{/* Centered floating mini-dock: Girar + Otro aleatorio */}
+			<div
+				className="absolute bottom-3.5 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/70 p-1 backdrop-blur-md"
+				style={{ border: "1px solid rgba(255,255,255,0.16)" }}
 			>
-				<RotateCw
-					className={cn(
-						"h-3.5 w-3.5 transition-transform duration-500",
-						flipped && "rotate-180",
-					)}
-				/>
-			</button>
+				<button
+					type="button"
+					onClick={() => setFlipped((f) => !f)}
+					aria-label={flipped ? "Ver anverso" : "Girar cromo"}
+					className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium text-white/90 transition hover:bg-white/15 hover:text-white active:scale-[0.96]"
+				>
+					<RotateCw
+						className={cn(
+							"h-3.5 w-3.5 transition-transform duration-500",
+							flipped && "rotate-180",
+						)}
+					/>
+					<span>Girar</span>
+				</button>
+
+				{!frontSrc && (
+					<button
+						type="button"
+						disabled={switching}
+						onClick={() => void pickRandomCard()}
+						aria-label="Ver otro cromo aleatorio"
+						className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-white px-3 text-xs font-medium text-black transition-opacity hover:opacity-90 active:scale-[0.96] disabled:cursor-wait disabled:opacity-65"
+					>
+						<Shuffle
+							className={cn(
+								"h-3.5 w-3.5",
+								switching && "animate-spin",
+							)}
+						/>
+						<span>Otro</span>
+					</button>
+				)}
+			</div>
 		</article>
 	);
 }

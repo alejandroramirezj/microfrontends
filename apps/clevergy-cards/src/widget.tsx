@@ -35,6 +35,7 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 		<StrictMode>
 			<ClevergyCardWidget
 				embedded
+				card={p.card || undefined}
 				frontSrc={p.front || undefined}
 				backSrc={p.back || undefined}
 				title={p.title || undefined}
