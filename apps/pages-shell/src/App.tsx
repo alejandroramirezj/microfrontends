@@ -58,7 +58,9 @@ export function App() {
 							key={item.id}
 							className={`p-0 ${item.spanClass}`}
 						>
-							<MfeWidget name={item.mfeName} baseUrl={ROUTER_BASE_URL} />
+							<div className="absolute inset-0">
+								<MfeWidget name={item.mfeName} baseUrl={ROUTER_BASE_URL} />
+							</div>
 							<a
 								href={item.standaloneUrl}
 								target="_blank"

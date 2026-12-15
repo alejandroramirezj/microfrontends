@@ -116,7 +116,7 @@ export function PerretexWidget({
 	return (
 		<article
 			className={cn(
-				"group relative flex h-full min-h-[440px] w-full flex-col overflow-hidden bg-neutral-900 text-white select-none",
+				"group relative flex flex-1 h-full min-h-[440px] w-full flex-col overflow-hidden bg-neutral-900 text-white select-none",
 				embedded ? "rounded-none" : "max-w-[420px] rounded-[28px] shadow-xl",
 				className,
 			)}
