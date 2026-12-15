@@ -1,19 +1,11 @@
 import { MfeWidget } from "@microfrontends/embed/react";
-import { ArrowUpRight } from "lucide-react";
 import { useState } from "react";
 import { EmbedCodeCard, type MfeParams } from "@/components/EmbedCodeCard";
 import { GalleryCard } from "@/components/ui/bento-card";
-import {
-	MICROFRONTENDS,
-	ROUTER_BASE_URL,
-} from "@/registry/microfrontends";
+import { MICROFRONTENDS, ROUTER_BASE_URL } from "@/registry/microfrontends";
 
 export function App() {
-	const [firstMfe, secondMfe, ...extraMfes] = MICROFRONTENDS;
-	const [paramsByMfe, setParamsByMfe] = useState<Record<string, MfeParams>>({
-		perretex: {},
-		recetaspati: {},
-	});
+	const [paramsByMfe, setParamsByMfe] = useState<Record<string, MfeParams>>({});
 
 	function handleChangeParams(mfeName: string, nextParams: MfeParams) {
 		setParamsByMfe((prev) => ({
@@ -22,11 +14,26 @@ export function App() {
 		}));
 	}
 
+	// Distribute microfrontends evenly across the 4 masonry columns
+	// Col 0 has Intro card at top, Col 3 has Playground/Embed card at top
+	const [perretex, recetas, wally, clevergyCards, mosca3d, ...rest] =
+		MICROFRONTENDS;
+
+	const col0 = [wally, ...rest.filter((_, i) => i % 4 === 0)].filter(Boolean);
+	const col1 = [perretex, mosca3d, ...rest.filter((_, i) => i % 4 === 1)].filter(
+		Boolean,
+	);
+	const col2 = [
+		recetas,
+		clevergyCards,
+		...rest.filter((_, i) => i % 4 === 2),
+	].filter(Boolean);
+	const col3 = [...rest.filter((_, i) => i % 4 === 3)].filter(Boolean);
+
 	return (
 		<main className="min-h-screen w-full bg-black p-5 text-white">
-			{/* Full-bleed 4-column masonry with uniform 20px gutters */}
 			<div className="grid grid-cols-1 items-start gap-5 sm:grid-cols-2 lg:grid-cols-4">
-				{/* Column 0: Identity + Active index */}
+				{/* Column 0: Identity + MFEs */}
 				<div className="flex flex-col gap-5">
 					<GalleryCard className="p-5">
 						<div className="flex items-center gap-3">
@@ -46,134 +53,66 @@ export function App() {
 						</p>
 					</GalleryCard>
 
-					<GalleryCard className="p-5">
-						<div className="flex items-center justify-between">
-							<span className="text-xs font-medium text-white/55">
-								Activos
-							</span>
-							<span className="text-[11px] text-white/55">
-								{MICROFRONTENDS.length}
-							</span>
-						</div>
-
-						<ul className="mt-3 divide-y divide-white/10">
-							{MICROFRONTENDS.map((mfe) => (
-								<li
-									key={mfe.id}
-									className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0"
-								>
-									<div className="min-w-0">
-										<p className="truncate text-sm font-medium text-white">
-											{mfe.title}
-										</p>
-										<p className="truncate text-[11px] text-white/55">
-											{mfe.name} · {mfe.route}
-										</p>
-									</div>
-									<a
-										href={mfe.standaloneUrl}
-										target="_blank"
-										rel="noopener noreferrer"
-										className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/80 transition-colors hover:bg-white/20 hover:text-white"
-										title={`Abrir ${mfe.title}`}
-									>
-										<ArrowUpRight className="h-3.5 w-3.5" />
-									</a>
-								</li>
-							))}
-						</ul>
-					</GalleryCard>
-
-					{extraMfes
-						.filter((_, i) => i % 4 === 3)
-						.map((item) => (
-							<GalleryCard key={item.id} className={item.aspectClass}>
-								<div className="absolute inset-0">
-									<MfeWidget
-										name={item.mfeName}
-										baseUrl={ROUTER_BASE_URL}
-										params={paramsByMfe[item.mfeName]}
-									/>
-								</div>
-							</GalleryCard>
-						))}
-				</div>
-
-				{/* Column 1: Perretex MFE */}
-				<div className="flex flex-col gap-5">
-					{firstMfe && (
-						<GalleryCard className={firstMfe.aspectClass}>
+					{col0.map((item) => (
+						<GalleryCard key={item.id} className={item.aspectClass}>
 							<div className="absolute inset-0">
 								<MfeWidget
-									name={firstMfe.mfeName}
+									name={item.mfeName}
 									baseUrl={ROUTER_BASE_URL}
-									params={paramsByMfe[firstMfe.mfeName]}
+									params={paramsByMfe[item.mfeName]}
 								/>
 							</div>
 						</GalleryCard>
-					)}
-					{extraMfes
-						.filter((_, i) => i % 4 === 0)
-						.map((item) => (
-							<GalleryCard key={item.id} className={item.aspectClass}>
-								<div className="absolute inset-0">
-									<MfeWidget
-										name={item.mfeName}
-										baseUrl={ROUTER_BASE_URL}
-										params={paramsByMfe[item.mfeName]}
-									/>
-								</div>
-							</GalleryCard>
-						))}
+					))}
 				</div>
 
-				{/* Column 2: Recetas Pati MFE */}
+				{/* Column 1 */}
 				<div className="flex flex-col gap-5">
-					{secondMfe && (
-						<GalleryCard className={secondMfe.aspectClass}>
+					{col1.map((item) => (
+						<GalleryCard key={item.id} className={item.aspectClass}>
 							<div className="absolute inset-0">
 								<MfeWidget
-									name={secondMfe.mfeName}
+									name={item.mfeName}
 									baseUrl={ROUTER_BASE_URL}
-									params={paramsByMfe[secondMfe.mfeName]}
+									params={paramsByMfe[item.mfeName]}
 								/>
 							</div>
 						</GalleryCard>
-					)}
-					{extraMfes
-						.filter((_, i) => i % 4 === 1)
-						.map((item) => (
-							<GalleryCard key={item.id} className={item.aspectClass}>
-								<div className="absolute inset-0">
-									<MfeWidget
-										name={item.mfeName}
-										baseUrl={ROUTER_BASE_URL}
-										params={paramsByMfe[item.mfeName]}
-									/>
-								</div>
-							</GalleryCard>
-						))}
+					))}
 				</div>
 
-				{/* Column 3: Interactive Playground & Embed card */}
+				{/* Column 2 */}
+				<div className="flex flex-col gap-5">
+					{col2.map((item) => (
+						<GalleryCard key={item.id} className={item.aspectClass}>
+							<div className="absolute inset-0">
+								<MfeWidget
+									name={item.mfeName}
+									baseUrl={ROUTER_BASE_URL}
+									params={paramsByMfe[item.mfeName]}
+								/>
+							</div>
+						</GalleryCard>
+					))}
+				</div>
+
+				{/* Column 3: Interactive Playground & Embed + overflow MFEs */}
 				<div className="flex flex-col gap-5">
 					<EmbedCodeCard
 						paramsByMfe={paramsByMfe}
 						onChangeParams={handleChangeParams}
 					/>
-					{extraMfes
-						.filter((_, i) => i % 4 === 2)
-						.map((item) => (
-							<GalleryCard key={item.id} className={item.aspectClass}>
-								<div className="absolute inset-0">
-									<MfeWidget
-										name={item.mfeName}
-										baseUrl={ROUTER_BASE_URL}
-										params={paramsByMfe[item.mfeName]}
-									/>
-								</div>
-							</GalleryCard>
-						))}
+					{col3.map((item) => (
+						<GalleryCard key={item.id} className={item.aspectClass}>
+							<div className="absolute inset-0">
+								<MfeWidget
+									name={item.mfeName}
+									baseUrl={ROUTER_BASE_URL}
+									params={paramsByMfe[item.mfeName]}
+								/>
+							</div>
+						</GalleryCard>
+					))}
 				</div>
 			</div>
 		</main>
