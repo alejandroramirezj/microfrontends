@@ -19,9 +19,18 @@ export function App() {
 				{/* Column 0: Identity */}
 				<div className="flex flex-col gap-5">
 					<GalleryCard className="p-5">
-						<h1 className="text-xl font-semibold tracking-[-0.3px] text-white">
-							Microfrontends
-						</h1>
+						<div className="flex items-center gap-3">
+							<img
+								src="https://media.alerami.com/microfrontends/logo.svg"
+								alt="Logo de Microfrontends"
+								width={34}
+								height={34}
+								className="h-[34px] w-[34px] shrink-0 rounded-[9px]"
+							/>
+							<h1 className="text-xl font-semibold tracking-[-0.3px] text-white">
+								Microfrontends
+							</h1>
+						</div>
 						<p className="mt-3 text-sm leading-5 text-white/60">
 							Colección de microfrontends independientes desplegados en{" "}
 							<a
