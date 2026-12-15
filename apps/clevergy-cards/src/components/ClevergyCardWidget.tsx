@@ -2,7 +2,10 @@ import { RotateCw, Shuffle } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
-const CARDS_BASE = "https://clevergy-cards.pages.dev/assets/cards";
+const CARDS_BASE =
+	"https://media.alerami.com/assets/proyectos/clevergy-cards/cards";
+const CATALOG_URL =
+	"https://media.alerami.com/assets/proyectos/clevergy-cards/catalog.json";
 
 const ALL_CARDS = [
 	"Mrbug",
@@ -90,6 +93,7 @@ export function ClevergyCardWidget({
 	backSrc,
 	title,
 }: ClevergyCardWidgetProps) {
+	const [catalogSlugs, setCatalogSlugs] = useState<string[]>([...ALL_CARDS]);
 	const [currentSlug, setCurrentSlug] = useState<string>(
 		() =>
 			card ||
@@ -104,6 +108,26 @@ export function ClevergyCardWidget({
 		gy: 50,
 		active: false,
 	});
+
+	// Refresh catalog dynamically from R2 so new cards added to catalog.json appear automatically
+	useEffect(() => {
+		let cancelled = false;
+		fetch(CATALOG_URL)
+			.then((r) => (r.ok ? r.json() : null))
+			.then((data: { cards?: Array<{ slug?: string }> } | null) => {
+				if (cancelled || !data?.cards?.length) return;
+				const slugs = data.cards
+					.map((c) => c.slug)
+					.filter((s): s is string => Boolean(s));
+				if (slugs.length > 0) setCatalogSlugs(slugs);
+			})
+			.catch(() => {
+				// fallback to built-in 50-card list
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, []);
 
 	useEffect(() => {
 		if (card) {
@@ -125,15 +149,16 @@ export function ClevergyCardWidget({
 	const pickRandomCard = useCallback(async () => {
 		if (switching) return;
 		setSwitching(true);
-		const candidates = ALL_CARDS.filter((c) => c !== currentSlug);
-		const next = candidates[Math.floor(Math.random() * candidates.length)];
+		const candidates = catalogSlugs.filter((c) => c !== currentSlug);
+		const pool = candidates.length > 0 ? candidates : catalogSlugs;
+		const next = pool[Math.floor(Math.random() * pool.length)];
 		const nextUrls = cardUrls(next);
 		await preload(nextUrls.front);
 		void preload(nextUrls.back);
 		setFlipped(false);
 		setCurrentSlug(next);
 		setSwitching(false);
-	}, [currentSlug, switching]);
+	}, [catalogSlugs, currentSlug, switching]);
 
 	function handleMouseMove(e: React.MouseEvent<HTMLDivElement>) {
 		const rect = e.currentTarget.getBoundingClientRect();
