@@ -9,15 +9,14 @@ import {
 } from "@/registry/microfrontends";
 
 export function App() {
-	// Distribute extra future microfrontends evenly across columns 1, 2, 3
-	const extraMfes = MICROFRONTENDS.slice(1);
 	const primaryMfe = MICROFRONTENDS[0];
+	const extraMfes = MICROFRONTENDS.slice(1);
 
 	return (
 		<main className="min-h-screen w-full bg-black p-5 text-white">
 			{/* Full-bleed 4-column masonry with uniform 20px gutters (dannpetty.com rhythm) */}
 			<div className="grid grid-cols-1 items-start gap-5 sm:grid-cols-2 lg:grid-cols-4">
-				{/* Column 0: Identity + Links */}
+				{/* Column 0: Identity */}
 				<div className="flex flex-col gap-5">
 					<GalleryCard className="p-5">
 						<h1 className="text-xl font-semibold tracking-[-0.3px] text-white">
@@ -33,11 +32,7 @@ export function App() {
 							>
 								Cloudflare Workers
 							</a>{" "}
-							y ensamblados aquí mediante Shadow DOM y módulos ES nativos.
-						</p>
-						<p className="mt-3 text-sm leading-5 text-white/60">
-							Cada pieza vive en su propio Worker con despliegue autónomo y se
-							puede incrustar en cualquier web con una sola etiqueta HTML.
+							y ensamblados mediante Shadow DOM y módulos ES nativos.
 						</p>
 
 						<div className="mt-5 flex flex-wrap items-center gap-2">
@@ -59,19 +54,6 @@ export function App() {
 								embed.js
 							</a>
 						</div>
-					</GalleryCard>
-
-					<GalleryCard className="p-5">
-						<div className="flex items-center justify-between text-xs text-white/55">
-							<span>Runtime</span>
-							<span className="text-[11px]">Edge</span>
-						</div>
-						<p className="mt-2 text-sm font-medium text-white">
-							Cloudflare Workers + Pages
-						</p>
-						<p className="mt-0.5 text-xs text-white/55">
-							Service Bindings · Shadow DOM
-						</p>
 					</GalleryCard>
 				</div>
 
@@ -98,17 +80,29 @@ export function App() {
 						))}
 				</div>
 
-				{/* Column 2: Embed snippet + active index */}
+				{/* Column 2: Embed snippet */}
 				<div className="flex flex-col gap-5">
 					<EmbedCodeCard />
+					{extraMfes
+						.filter((_, i) => i % 3 === 1)
+						.map((item) => (
+							<GalleryCard key={item.id} className={item.aspectClass}>
+								<div className="absolute inset-0">
+									<MfeWidget name={item.mfeName} baseUrl={ROUTER_BASE_URL} />
+								</div>
+							</GalleryCard>
+						))}
+				</div>
 
+				{/* Column 3: Active index */}
+				<div className="flex flex-col gap-5">
 					<GalleryCard className="p-5">
 						<div className="flex items-center justify-between">
 							<span className="text-xs font-medium text-white/55">
 								Activos
 							</span>
 							<span className="text-[11px] text-white/55">
-								{MICROFRONTENDS.length}/{MICROFRONTENDS.length}
+								{MICROFRONTENDS.length}
 							</span>
 						</div>
 
@@ -138,48 +132,6 @@ export function App() {
 								</li>
 							))}
 						</ul>
-					</GalleryCard>
-
-					{extraMfes
-						.filter((_, i) => i % 3 === 1)
-						.map((item) => (
-							<GalleryCard key={item.id} className={item.aspectClass}>
-								<div className="absolute inset-0">
-									<MfeWidget name={item.mfeName} baseUrl={ROUTER_BASE_URL} />
-								</div>
-							</GalleryCard>
-						))}
-				</div>
-
-				{/* Column 3: Quick guide to add more MFEs */}
-				<div className="flex flex-col gap-5">
-					<GalleryCard className="p-5">
-						<div className="flex items-center justify-between text-xs text-white/55">
-							<span>Añadir MFE</span>
-							<span className="text-[11px]">3 pasos</span>
-						</div>
-						<ol className="mt-3 space-y-2.5 text-sm leading-5 text-white/60">
-							<li>
-								<span className="font-medium text-white">1.</span> Crea el
-								Worker en <code className="text-xs text-white/85">apps/</code>{" "}
-								exportando <code className="text-xs text-white/85">widget.js</code>.
-							</li>
-							<li>
-								<span className="font-medium text-white">2.</span> Añade su
-								Service Binding en{" "}
-								<code className="text-xs text-white/85">
-									router/wrangler.jsonc
-								</code>
-								.
-							</li>
-							<li>
-								<span className="font-medium text-white">3.</span> Regístralo en{" "}
-								<code className="text-xs text-white/85">
-									registry/microfrontends.ts
-								</code>
-								.
-							</li>
-						</ol>
 					</GalleryCard>
 
 					{extraMfes
