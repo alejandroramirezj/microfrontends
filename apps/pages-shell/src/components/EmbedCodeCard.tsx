@@ -44,6 +44,18 @@ export const WALLY_PRESETS: PresetOption[] = [
 	{ id: "p20", label: "Pág. 20", params: { page: "20" } },
 ];
 
+export const CARDS_PRESETS: PresetOption[] = [
+	{ id: "mrbug", label: "Mr Bug", params: {} },
+];
+
+export const MODEL_3D_PRESETS: PresetOption[] = [
+	{ id: "mosca", label: "Mosca", params: {} },
+	{ id: "juan", label: "Juan", params: { model: "juan" } },
+	{ id: "maca", label: "Maca", params: { model: "maca" } },
+	{ id: "ana", label: "Ana", params: { model: "ana" } },
+	{ id: "gonzalo", label: "Gonzalo", params: { model: "gonzalo" } },
+];
+
 function serializeAttrs(params: MfeParams): string {
 	return Object.entries(params)
 		.filter(([, v]) => Boolean(v && v.trim()))
@@ -130,7 +142,11 @@ export function EmbedCodeCard({
 			? RECETAS_PRESETS
 			: active.mfeName === "wally"
 				? WALLY_PRESETS
-				: PERRETEX_PRESETS;
+				: active.mfeName === "clevergy-cards"
+					? CARDS_PRESETS
+					: active.mfeName === "alejandro-3d"
+						? MODEL_3D_PRESETS
+						: PERRETEX_PRESETS;
 
 	const snippet = buildHtmlSnippet(active.mfeName, currentParams);
 	const aiPrompt = buildAiPrompt(active.mfeName, active.title, currentParams);
@@ -161,9 +177,11 @@ export function EmbedCodeCard({
 
 	return (
 		<GalleryCard className="p-5">
-			<div className="flex items-center justify-between gap-2">
-				<span className="text-xs font-medium text-white/55">Probar & Embed</span>
-				<div className="flex items-center gap-1 rounded-full bg-black/60 p-0.5">
+			<div className="space-y-2.5">
+				<span className="block text-xs font-medium text-white/55">
+					Probar & Embed
+				</span>
+				<div className="flex flex-wrap items-center gap-1 rounded-[14px] bg-black/60 p-1">
 					{MICROFRONTENDS.map((mfe) => (
 						<button
 							key={mfe.id}
@@ -208,8 +226,8 @@ export function EmbedCodeCard({
 				})}
 			</div>
 
-			{/* Quick live filter input (hidden for Wally) */}
-			{active.mfeName !== "wally" && (
+			{/* Quick live filter input (only for Perretex & Recetas Pati) */}
+			{(active.mfeName === "recetaspati" || active.mfeName === "perretex") && (
 				<form onSubmit={handleSearchSubmit} className="mt-2.5 flex items-center gap-1.5">
 					<div className="relative flex-1">
 						<Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-white/40" />

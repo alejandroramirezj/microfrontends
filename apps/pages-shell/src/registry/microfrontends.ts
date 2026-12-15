@@ -47,4 +47,22 @@ export const MICROFRONTENDS: MicrofrontendItem[] = [
 		standaloneUrl: `${ROUTER_BASE_URL}/wally`,
 		aspectClass: "aspect-[4/5]",
 	},
+	{
+		id: "clevergy-cards",
+		name: "mfe-clevergy-cards",
+		title: "Clevergy Cards",
+		route: "/clevergy-cards",
+		mfeName: "clevergy-cards",
+		standaloneUrl: `${ROUTER_BASE_URL}/clevergy-cards`,
+		aspectClass: "aspect-[4/5]",
+	},
+	{
+		id: "alejandro-3d",
+		name: "mfe-alejandro-3d",
+		title: "Mosca 3D",
+		route: "/alejandro-3d",
+		mfeName: "alejandro-3d",
+		standaloneUrl: `${ROUTER_BASE_URL}/alejandro-3d`,
+		aspectClass: "aspect-[4/5]",
+	},
 ];

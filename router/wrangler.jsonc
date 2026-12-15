@@ -22,10 +22,18 @@
 		{
 			"binding": "MFE_WALLY",
 			"service": "mfe-wally"
+		},
+		{
+			"binding": "MFE_CLEVERGY_CARDS",
+			"service": "mfe-clevergy-cards"
+		},
+		{
+			"binding": "MFE_ALEJANDRO_3D",
+			"service": "mfe-alejandro-3d"
 		}
 	],
 	"vars": {
-		"ROUTES": "{\"smoothTransitions\":true,\"routes\":[{\"binding\":\"MFE_PERRETEX\",\"path\":\"/perretex\",\"preload\":true},{\"binding\":\"MFE_RECETASPATI\",\"path\":\"/recetaspati\",\"preload\":true},{\"binding\":\"MFE_WALLY\",\"path\":\"/wally\",\"preload\":true}]}"
+		"ROUTES": "{\"smoothTransitions\":true,\"routes\":[{\"binding\":\"MFE_PERRETEX\",\"path\":\"/perretex\",\"preload\":true},{\"binding\":\"MFE_RECETASPATI\",\"path\":\"/recetaspati\",\"preload\":true},{\"binding\":\"MFE_WALLY\",\"path\":\"/wally\",\"preload\":true},{\"binding\":\"MFE_CLEVERGY_CARDS\",\"path\":\"/clevergy-cards\",\"preload\":true},{\"binding\":\"MFE_ALEJANDRO_3D\",\"path\":\"/alejandro-3d\",\"preload\":true}]}"
 	},
 	"observability": {
 		"enabled": true,

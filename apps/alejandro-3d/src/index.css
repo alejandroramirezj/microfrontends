@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+@layer base {
+  :host,
+  body {
+    font-family: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+}
+
+model-viewer {
+  --poster-color: transparent;
+  --progress-bar-color: rgba(255, 255, 255, 0.75);
+  --progress-bar-height: 2px;
+}

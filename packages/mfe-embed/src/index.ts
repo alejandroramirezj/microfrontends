@@ -6,11 +6,15 @@ export const DEFAULT_ALLOWED_ORIGINS = [
 	"https://mfe-perretex.alejandroramirez.workers.dev",
 	"https://mfe-recetaspati.alejandroramirez.workers.dev",
 	"https://mfe-wally.alejandroramirez.workers.dev",
+	"https://mfe-clevergy-cards.alejandroramirez.workers.dev",
+	"https://mfe-alejandro-3d.alejandroramirez.workers.dev",
 	"http://localhost:8787",
 	"http://localhost:5173",
 	"http://localhost:5174",
 	"http://localhost:5175",
 	"http://localhost:5176",
+	"http://localhost:5177",
+	"http://localhost:5178",
 ];
 
 export interface MfeMountContext {
