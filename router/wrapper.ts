@@ -1,5 +1,7 @@
 import router from "./index";
 
+const PAGES_HUB_URL = "https://microfrontends-hub.pages.dev";
+
 interface RouterEnv {
 	ASSETS?: Fetcher;
 	[key: string]: unknown;
@@ -12,6 +14,10 @@ export default {
 		ctx: ExecutionContext,
 	): Promise<Response> {
 		const url = new URL(request.url);
+
+		if (url.pathname === "/" || url.pathname === "") {
+			return Response.redirect(PAGES_HUB_URL, 302);
+		}
 
 		if (url.pathname === "/embed.js" && env.ASSETS) {
 			const assetRes = await env.ASSETS.fetch(request);

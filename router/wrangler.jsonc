@@ -12,16 +12,12 @@
 	},
 	"services": [
 		{
-			"binding": "MFE_HUB",
-			"service": "mfe-hub"
-		},
-		{
 			"binding": "MFE_PERRETEX",
 			"service": "mfe-perretex"
 		}
 	],
 	"vars": {
-		"ROUTES": "{\"smoothTransitions\":true,\"routes\":[{\"binding\":\"MFE_PERRETEX\",\"path\":\"/perretex\",\"preload\":true},{\"binding\":\"MFE_HUB\",\"path\":\"/\",\"preload\":true}]}"
+		"ROUTES": "{\"smoothTransitions\":true,\"routes\":[{\"binding\":\"MFE_PERRETEX\",\"path\":\"/perretex\",\"preload\":true}]}"
 	},
 	"observability": {
 		"enabled": true,
