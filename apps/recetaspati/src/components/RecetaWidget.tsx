@@ -298,89 +298,93 @@ export function RecetaWidget({
 				}}
 			/>
 
-			{/* Multi-recipe counter & arrows (only shown when >1 recipe matched) */}
-			{hasMultiple && !sheetOpen && (
-				<div className="relative z-10 flex items-center justify-end gap-1.5 p-4">
-					<div className="inline-flex items-center gap-1 rounded-full bg-black/60 p-1 backdrop-blur-md">
-						<button
-							type="button"
-							aria-label="Receta anterior"
-							onClick={() =>
-								void showRecipeAt(
-									recipes,
-									(activeIndex - 1 + recipes.length) % recipes.length,
-								)
-							}
-							className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-white/80 transition hover:bg-white/15 hover:text-white"
-						>
-							<ChevronLeft className="h-3.5 w-3.5" />
-						</button>
-						<span className="px-1.5 text-[11px] font-medium tabular-nums text-white/90">
-							{activeIndex + 1} / {recipes.length}
-						</span>
-						<button
-							type="button"
-							aria-label="Receta siguiente"
-							onClick={() =>
-								void showRecipeAt(recipes, (activeIndex + 1) % recipes.length)
-							}
-							className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-white/80 transition hover:bg-white/15 hover:text-white"
-						>
-							<ChevronRight className="h-3.5 w-3.5" />
-						</button>
-					</div>
-				</div>
-			)}
-
-			{/* Bottom info + actions */}
-			<div className="relative mt-auto flex items-end justify-between gap-3 p-5">
-				<div
-					className="min-w-0 space-y-1"
-					style={{ textShadow: "0 1px 10px rgba(0,0,0,0.55)" }}
+			{/* Bottom: full-width title + clean action row (zero top clutter, no category) */}
+			<div className="relative mt-auto flex flex-col gap-3 p-5">
+				<button
+					type="button"
+					onClick={() => hasDetails && setSheetOpen(true)}
+					style={{ textShadow: "0 1px 10px rgba(0,0,0,0.6)" }}
+					className="line-clamp-2 block w-full cursor-pointer text-left text-[17px] font-semibold tracking-[-0.3px] text-white leading-snug hover:underline decoration-white/50 underline-offset-2"
 				>
-					<button
-						type="button"
-						onClick={() => hasDetails && setSheetOpen(true)}
-						className="line-clamp-2 block cursor-pointer text-left text-[17px] font-semibold tracking-[-0.3px] text-white leading-snug hover:underline decoration-white/50 underline-offset-2"
-					>
-						{activeRecipe.title}
-					</button>
-					<p className="truncate text-[13px] font-normal text-white/75">
-						{metaParts.join(" · ")}
-					</p>
-					{error && <p className="pt-1 text-[11px] text-red-300">{error}</p>}
-				</div>
+					{activeRecipe.title}
+				</button>
 
-				<div className="flex shrink-0 items-center gap-1.5">
-					{hasDetails && (
+				{error && <p className="text-[11px] text-red-300">{error}</p>}
+
+				<div className="flex items-center gap-2">
+					{hasDetails ? (
 						<button
 							type="button"
 							onClick={() => setSheetOpen(true)}
 							aria-label="Ver ingredientes y pasos"
-							className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-black/55 px-3 text-xs font-medium text-white backdrop-blur-md transition hover:bg-black/75"
-							style={{ border: "1px solid rgba(255,255,255,0.16)" }}
+							className="inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-white px-4 text-xs font-medium text-black transition-opacity duration-150 hover:opacity-90 active:scale-[0.98]"
 						>
 							<BookOpen className="h-3.5 w-3.5" />
-							<span>Ver</span>
+							<span>Ver receta</span>
 						</button>
+					) : (
+						<a
+							href={activeRecipe.recipeUrl}
+							target="_blank"
+							rel="noopener noreferrer"
+							className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-white px-4 text-xs font-medium text-black transition-opacity duration-150 hover:opacity-90"
+						>
+							<span>Ver receta</span>
+							<ArrowUpRight className="h-3.5 w-3.5" />
+						</a>
 					)}
 
-					{!isFilteredMode && (
-						<button
-							type="button"
-							disabled={switching}
-							onClick={() => void fetchRandomRecipe(false)}
-							aria-label="Ver otra receta"
-							className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-medium text-black transition-opacity duration-150 hover:opacity-90 active:scale-[0.97] disabled:cursor-wait disabled:opacity-70"
+					{hasMultiple ? (
+						<div
+							className="inline-flex h-9 shrink-0 items-center gap-0.5 rounded-full bg-black/60 px-1 backdrop-blur-md"
+							style={{ border: "1px solid rgba(255,255,255,0.16)" }}
 						>
-							<RefreshCw
-								className={cn(
-									"h-3.5 w-3.5 text-black/75 transition-transform duration-300",
-									switching && "animate-spin",
-								)}
-							/>
-							<span>{switching ? "..." : "Otra"}</span>
-						</button>
+							<button
+								type="button"
+								aria-label="Receta anterior"
+								onClick={() =>
+									void showRecipeAt(
+										recipes,
+										(activeIndex - 1 + recipes.length) % recipes.length,
+									)
+								}
+								className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white/85 transition hover:bg-white/15 hover:text-white"
+							>
+								<ChevronLeft className="h-3.5 w-3.5" />
+							</button>
+							<span className="px-1 text-[11px] font-medium tabular-nums text-white/90">
+								{activeIndex + 1}/{recipes.length}
+							</span>
+							<button
+								type="button"
+								aria-label="Receta siguiente"
+								onClick={() =>
+									void showRecipeAt(recipes, (activeIndex + 1) % recipes.length)
+								}
+								className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white/85 transition hover:bg-white/15 hover:text-white"
+							>
+								<ChevronRight className="h-3.5 w-3.5" />
+							</button>
+						</div>
+					) : (
+						!isFilteredMode && (
+							<button
+								type="button"
+								disabled={switching}
+								onClick={() => void fetchRandomRecipe(false)}
+								aria-label="Ver otra receta"
+								title="Otra receta"
+								className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-md transition hover:bg-black/80 active:scale-[0.95] disabled:cursor-wait disabled:opacity-60"
+								style={{ border: "1px solid rgba(255,255,255,0.16)" }}
+							>
+								<RefreshCw
+									className={cn(
+										"h-3.5 w-3.5 transition-transform duration-300",
+										switching && "animate-spin",
+									)}
+								/>
+							</button>
+						)
 					)}
 				</div>
 			</div>
