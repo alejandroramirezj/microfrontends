@@ -1,14 +1,17 @@
 import { Check, Copy, Sparkle } from "lucide-react";
 import { useState } from "react";
 import { GalleryCard } from "@/components/ui/bento-card";
-import { ROUTER_BASE_URL } from "@/registry/microfrontends";
+import { MICROFRONTENDS, ROUTER_BASE_URL } from "@/registry/microfrontends";
 
 const EMBED_URL = `${ROUTER_BASE_URL}/embed.js`;
 
-const HTML_SNIPPET = `<script type="module" src="${EMBED_URL}"></script>
-<mfe-widget name="perretex" style="max-width:380px"></mfe-widget>`;
+function buildHtmlSnippet(mfeName: string): string {
+	return `<script type="module" src="${EMBED_URL}"></script>
+<mfe-widget name="${mfeName}" style="max-width:380px"></mfe-widget>`;
+}
 
-const AI_PROMPT = `Integra en mi web el microfrontend "perretex" (tarjeta con un perro aleatorio de Perretex y un botón para cambiarlo).
+function buildAiPrompt(mfeName: string, title: string): string {
+	return `Integra en mi web el microfrontend "${mfeName}" (${title}).
 
 Es un Web Component con Shadow DOM: no usa iframes, trae sus propios estilos encapsulados y no choca con el CSS de la web.
 
@@ -16,7 +19,7 @@ Es un Web Component con Shadow DOM: no usa iframes, trae sus propios estilos enc
 <script type="module" src="${EMBED_URL}"></script>
 
 2) Coloca el componente donde quieras que aparezca:
-<mfe-widget name="perretex"></mfe-widget>
+<mfe-widget name="${mfeName}"></mfe-widget>
 
 Tamaño y estilo:
 - Ocupa el 100% del ancho de su contenedor con proporción 4:5 por defecto. Limita el ancho con CSS, por ejemplo: style="max-width:380px".
@@ -25,16 +28,23 @@ Tamaño y estilo:
 
 Según el framework:
 - HTML, WordPress o Astro: pega los dos fragmentos tal cual.
-- React o Next.js: carga el script con useEffect (o con <Script type="module" strategy="afterInteractive"> de next/script) y renderiza <mfe-widget name="perretex" />. En Next.js hazlo en un componente con "use client".
+- React o Next.js: carga el script con useEffect (o con <Script type="module" strategy="afterInteractive"> de next/script) y renderiza <mfe-widget name="${mfeName}" />. En Next.js hazlo en un componente con "use client".
 - TypeScript con JSX: declara el elemento para evitar errores de tipos:
   declare global { namespace JSX { interface IntrinsicElements { "mfe-widget": React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> & { name?: string } } } }
 
 No hace falta API key, CORS ni ninguna configuración en el servidor.`;
+}
 
 type CopyTarget = "html" | "ai" | null;
 
 export function EmbedCodeCard() {
+	const [selected, setSelected] = useState(MICROFRONTENDS[0].mfeName);
 	const [copied, setCopied] = useState<CopyTarget>(null);
+
+	const active =
+		MICROFRONTENDS.find((m) => m.mfeName === selected) ?? MICROFRONTENDS[0];
+	const snippet = buildHtmlSnippet(active.mfeName);
+	const aiPrompt = buildAiPrompt(active.mfeName, active.title);
 
 	async function copy(text: string, target: Exclude<CopyTarget, null>) {
 		try {
@@ -48,20 +58,38 @@ export function EmbedCodeCard() {
 
 	return (
 		<GalleryCard className="p-5">
-			<span className="text-xs font-medium text-white/55">Embed</span>
+			<div className="flex items-center justify-between gap-2">
+				<span className="text-xs font-medium text-white/55">Embed</span>
+				<div className="flex items-center gap-1 rounded-full bg-black/60 p-0.5">
+					{MICROFRONTENDS.map((mfe) => (
+						<button
+							key={mfe.id}
+							type="button"
+							onClick={() => setSelected(mfe.mfeName)}
+							className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+								selected === mfe.mfeName
+									? "bg-white text-black"
+									: "text-white/60 hover:text-white"
+							}`}
+						>
+							{mfe.title}
+						</button>
+					))}
+				</div>
+			</div>
 
 			<p className="mt-2.5 text-sm leading-5 text-white/60">
 				Pega estas dos líneas en cualquier web. Sin iframes ni configuración.
 			</p>
 
 			<pre className="mt-3.5 whitespace-pre-wrap break-all rounded-[10px] bg-black/70 p-3 text-[11px] leading-relaxed text-white/80">
-				<code>{HTML_SNIPPET}</code>
+				<code>{snippet}</code>
 			</pre>
 
 			<div className="mt-3.5 grid grid-cols-2 gap-2">
 				<button
 					type="button"
-					onClick={() => void copy(HTML_SNIPPET, "html")}
+					onClick={() => void copy(snippet, "html")}
 					className="inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-white/10 text-xs font-medium text-white transition-colors hover:bg-white/20"
 				>
 					{copied === "html" ? (
@@ -73,7 +101,7 @@ export function EmbedCodeCard() {
 				</button>
 				<button
 					type="button"
-					onClick={() => void copy(AI_PROMPT, "ai")}
+					onClick={() => void copy(aiPrompt, "ai")}
 					className="inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-white text-xs font-medium text-black transition-opacity hover:opacity-90"
 				>
 					{copied === "ai" ? (

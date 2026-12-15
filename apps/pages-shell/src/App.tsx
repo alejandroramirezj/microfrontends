@@ -9,14 +9,13 @@ import {
 } from "@/registry/microfrontends";
 
 export function App() {
-	const primaryMfe = MICROFRONTENDS[0];
-	const extraMfes = MICROFRONTENDS.slice(1);
+	const [firstMfe, secondMfe, ...extraMfes] = MICROFRONTENDS;
 
 	return (
 		<main className="min-h-screen w-full bg-black p-5 text-white">
-			{/* Full-bleed 4-column masonry with uniform 20px gutters (dannpetty.com rhythm) */}
+			{/* Full-bleed 4-column masonry with uniform 20px gutters */}
 			<div className="grid grid-cols-1 items-start gap-5 sm:grid-cols-2 lg:grid-cols-4">
-				{/* Column 0: Identity */}
+				{/* Column 0: Identity + Active index */}
 				<div className="flex flex-col gap-5">
 					<GalleryCard className="p-5">
 						<div className="flex items-center gap-3">
@@ -64,47 +63,7 @@ export function App() {
 							</a>
 						</div>
 					</GalleryCard>
-				</div>
 
-				{/* Column 1: Primary live Microfrontend (Perretex) */}
-				<div className="flex flex-col gap-5">
-					{primaryMfe && (
-						<GalleryCard className={primaryMfe.aspectClass}>
-							<div className="absolute inset-0">
-								<MfeWidget
-									name={primaryMfe.mfeName}
-									baseUrl={ROUTER_BASE_URL}
-								/>
-							</div>
-						</GalleryCard>
-					)}
-					{extraMfes
-						.filter((_, i) => i % 3 === 0)
-						.map((item) => (
-							<GalleryCard key={item.id} className={item.aspectClass}>
-								<div className="absolute inset-0">
-									<MfeWidget name={item.mfeName} baseUrl={ROUTER_BASE_URL} />
-								</div>
-							</GalleryCard>
-						))}
-				</div>
-
-				{/* Column 2: Embed snippet */}
-				<div className="flex flex-col gap-5">
-					<EmbedCodeCard />
-					{extraMfes
-						.filter((_, i) => i % 3 === 1)
-						.map((item) => (
-							<GalleryCard key={item.id} className={item.aspectClass}>
-								<div className="absolute inset-0">
-									<MfeWidget name={item.mfeName} baseUrl={ROUTER_BASE_URL} />
-								</div>
-							</GalleryCard>
-						))}
-				</div>
-
-				{/* Column 3: Active index */}
-				<div className="flex flex-col gap-5">
 					<GalleryCard className="p-5">
 						<div className="flex items-center justify-between">
 							<span className="text-xs font-medium text-white/55">
@@ -144,7 +103,61 @@ export function App() {
 					</GalleryCard>
 
 					{extraMfes
-						.filter((_, i) => i % 3 === 2)
+						.filter((_, i) => i % 4 === 3)
+						.map((item) => (
+							<GalleryCard key={item.id} className={item.aspectClass}>
+								<div className="absolute inset-0">
+									<MfeWidget name={item.mfeName} baseUrl={ROUTER_BASE_URL} />
+								</div>
+							</GalleryCard>
+						))}
+				</div>
+
+				{/* Column 1: Perretex MFE */}
+				<div className="flex flex-col gap-5">
+					{firstMfe && (
+						<GalleryCard className={firstMfe.aspectClass}>
+							<div className="absolute inset-0">
+								<MfeWidget name={firstMfe.mfeName} baseUrl={ROUTER_BASE_URL} />
+							</div>
+						</GalleryCard>
+					)}
+					{extraMfes
+						.filter((_, i) => i % 4 === 0)
+						.map((item) => (
+							<GalleryCard key={item.id} className={item.aspectClass}>
+								<div className="absolute inset-0">
+									<MfeWidget name={item.mfeName} baseUrl={ROUTER_BASE_URL} />
+								</div>
+							</GalleryCard>
+						))}
+				</div>
+
+				{/* Column 2: Recetas Pati MFE */}
+				<div className="flex flex-col gap-5">
+					{secondMfe && (
+						<GalleryCard className={secondMfe.aspectClass}>
+							<div className="absolute inset-0">
+								<MfeWidget name={secondMfe.mfeName} baseUrl={ROUTER_BASE_URL} />
+							</div>
+						</GalleryCard>
+					)}
+					{extraMfes
+						.filter((_, i) => i % 4 === 1)
+						.map((item) => (
+							<GalleryCard key={item.id} className={item.aspectClass}>
+								<div className="absolute inset-0">
+									<MfeWidget name={item.mfeName} baseUrl={ROUTER_BASE_URL} />
+								</div>
+							</GalleryCard>
+						))}
+				</div>
+
+				{/* Column 3: Embed card */}
+				<div className="flex flex-col gap-5">
+					<EmbedCodeCard />
+					{extraMfes
+						.filter((_, i) => i % 4 === 2)
 						.map((item) => (
 							<GalleryCard key={item.id} className={item.aspectClass}>
 								<div className="absolute inset-0">

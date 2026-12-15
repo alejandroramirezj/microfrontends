@@ -7,8 +7,6 @@ export interface MicrofrontendItem {
 	standaloneUrl: string;
 	/** Aspect ratio class for masonry alignment (e.g. aspect-[4/5], aspect-square, aspect-video) */
 	aspectClass: string;
-	/** Optional column index (0-3) or 'auto' */
-	column?: number;
 }
 
 export const ROUTER_BASE_URL =
@@ -30,6 +28,14 @@ export const MICROFRONTENDS: MicrofrontendItem[] = [
 		mfeName: "perretex",
 		standaloneUrl: `${ROUTER_BASE_URL}/perretex`,
 		aspectClass: "aspect-[4/5]",
-		column: 1,
+	},
+	{
+		id: "recetaspati",
+		name: "mfe-recetaspati",
+		title: "Recetas Pati",
+		route: "/recetaspati",
+		mfeName: "recetaspati",
+		standaloneUrl: `${ROUTER_BASE_URL}/recetaspati`,
+		aspectClass: "aspect-[4/5]",
 	},
 ];
