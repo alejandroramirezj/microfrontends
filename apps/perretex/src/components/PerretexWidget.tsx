@@ -1,4 +1,4 @@
-import { RefreshCw } from "lucide-react";
+import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -8,6 +8,7 @@ export interface DogData {
 	breed: string;
 	ageLabel: string;
 	image: string;
+	images?: string[];
 	zone?: string;
 }
 
@@ -43,6 +44,7 @@ export function PerretexWidget({
 	className,
 }: PerretexWidgetProps) {
 	const [dog, setDog] = useState<DogData | null>(null);
+	const [photoIndex, setPhotoIndex] = useState(0);
 	const [loading, setLoading] = useState(true);
 	const [switching, setSwitching] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -75,6 +77,14 @@ export function PerretexWidget({
 					await preloadImage(next.image);
 					currentIdRef.current = next.id;
 					setDog(next);
+					setPhotoIndex(0);
+
+					// Preload secondary photos in the background for instant switching
+					if (next.images && next.images.length > 1) {
+						for (const extra of next.images.slice(1)) {
+							void preloadImage(extra);
+						}
+					}
 				}
 			} catch {
 				setError("No se pudo cargar otro perro.");
@@ -110,7 +120,25 @@ export function PerretexWidget({
 		);
 	}
 
+	const photos =
+		dog?.images && dog.images.length > 0
+			? dog.images
+			: dog?.image
+				? [dog.image]
+				: [];
+	const hasGallery = photos.length > 1;
+	const activePhoto = photos[photoIndex] ?? dog?.image ?? "";
 	const metaParts = [dog?.breed, dog?.ageLabel].filter(Boolean);
+
+	function prevPhoto() {
+		if (!hasGallery) return;
+		setPhotoIndex((i) => (i - 1 + photos.length) % photos.length);
+	}
+
+	function nextPhoto() {
+		if (!hasGallery) return;
+		setPhotoIndex((i) => (i + 1) % photos.length);
+	}
 
 	return (
 		<article
@@ -123,17 +151,72 @@ export function PerretexWidget({
 			)}
 			style={embedded ? { width: "100%", height: "100%" } : undefined}
 		>
-			{dog?.image && (
+			{activePhoto && (
 				<img
-					src={dog.image}
-					alt={`Foto de ${dog.name}, ${dog.breed}`}
+					src={activePhoto}
+					alt={`Foto ${photoIndex + 1} de ${dog?.name}, ${dog?.breed}`}
 					className={cn(
-						"absolute inset-0 h-full w-full object-cover transition-all duration-500 ease-out",
+						"absolute inset-0 h-full w-full object-cover transition-all duration-300 ease-out",
 						switching
 							? "scale-[1.03] opacity-70 blur-[1px]"
 							: "scale-100 opacity-100",
 					)}
 				/>
+			)}
+
+			{/* Top subtle scrim + Instagram Stories segmented bars (only when dog has >1 photo) */}
+			{hasGallery && (
+				<>
+					<div
+						className="pointer-events-none absolute inset-x-0 top-0 h-16"
+						style={{
+							background:
+								"linear-gradient(to bottom, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0) 100%)",
+						}}
+					/>
+					<div className="relative z-20 flex items-center gap-1.5 px-4 pt-3.5">
+						{photos.map((url, idx) => (
+							<button
+								key={`${url}-${idx}`}
+								type="button"
+								onClick={() => setPhotoIndex(idx)}
+								aria-label={`Ver foto ${idx + 1} de ${photos.length}`}
+								className="group/bar flex-1 cursor-pointer py-1.5"
+							>
+								<span
+									className={cn(
+										"block h-[2.5px] w-full rounded-full transition-all duration-200",
+										idx === photoIndex
+											? "bg-white"
+											: "bg-white/35 group-hover/bar:bg-white/65",
+									)}
+								/>
+							</button>
+						))}
+					</div>
+
+					{/* Tap zones (left/right halves) + subtle hover arrows */}
+					<button
+						type="button"
+						onClick={prevPhoto}
+						aria-label="Foto anterior"
+						className="absolute inset-y-12 left-0 z-10 flex w-1/3 cursor-pointer items-center justify-start pl-3 text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-visible:opacity-100"
+					>
+						<span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/50 backdrop-blur-md">
+							<ChevronLeft className="h-4 w-4" />
+						</span>
+					</button>
+					<button
+						type="button"
+						onClick={nextPhoto}
+						aria-label="Foto siguiente"
+						className="absolute inset-y-12 right-0 z-10 flex w-1/3 cursor-pointer items-center justify-end pr-3 text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-visible:opacity-100"
+					>
+						<span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/50 backdrop-blur-md">
+							<ChevronRight className="h-4 w-4" />
+						</span>
+					</button>
+				</>
 			)}
 
 			<div
@@ -144,7 +227,7 @@ export function PerretexWidget({
 				}}
 			/>
 
-			<div className="relative mt-auto flex items-end justify-between gap-3 p-5">
+			<div className="relative z-20 mt-auto flex items-end justify-between gap-3 p-5">
 				<div
 					className="min-w-0 space-y-0.5"
 					style={{ textShadow: "0 1px 10px rgba(0,0,0,0.55)" }}

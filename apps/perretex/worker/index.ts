@@ -15,6 +15,7 @@ interface PerretexApiResponse {
 		age_unit?: string | null;
 		zone?: string | null;
 		photo_url?: string;
+		images?: string[];
 	};
 }
 
@@ -63,6 +64,11 @@ export default {
 
 				const data = (await res.json()) as PerretexApiResponse;
 				const dog = data.dog ?? {};
+				const primaryImage = data.image || dog.photo_url || data.message || "";
+				const rawImages = Array.isArray(dog.images) ? dog.images : [];
+				const images = Array.from(
+					new Set([primaryImage, ...rawImages].filter((u): u is string => Boolean(u && u.trim()))),
+				);
 
 				return Response.json(
 					{
@@ -70,7 +76,8 @@ export default {
 						name: dog.name?.trim() || "Perrito misterioso",
 						breed: dog.breed?.trim() || "Raza única",
 						ageLabel: formatAge(dog.age, dog.age_unit),
-						image: data.image || dog.photo_url || data.message || "",
+						image: primaryImage,
+						images,
 						zone: dog.zone?.trim() || "",
 					},
 					{
