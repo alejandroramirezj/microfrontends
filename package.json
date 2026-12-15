@@ -12,13 +12,15 @@
     "build:embed": "npm --workspace=packages/mfe-embed run build",
     "build:perretex": "npm --workspace=apps/perretex run build",
     "build:recetaspati": "npm --workspace=apps/recetaspati run build",
+    "build:wally": "npm --workspace=apps/wally run build",
     "build:pages": "npm --workspace=apps/pages-shell run build",
-    "build": "npm run build:embed && npm run build:perretex && npm run build:recetaspati && npm run build:pages",
+    "build": "npm run build:embed && npm run build:perretex && npm run build:recetaspati && npm run build:wally && npm run build:pages",
     "deploy:perretex": "npm --workspace=apps/perretex run deploy",
     "deploy:recetaspati": "npm --workspace=apps/recetaspati run deploy",
+    "deploy:wally": "npm --workspace=apps/wally run deploy",
     "deploy:router": "npm --workspace=router run deploy",
     "deploy:pages": "npm --workspace=apps/pages-shell run deploy",
-    "deploy": "npm run build && npm run deploy:perretex && npm run deploy:recetaspati && npm run deploy:router && npm run deploy:pages"
+    "deploy": "npm run build && npm run deploy:perretex && npm run deploy:recetaspati && npm run deploy:wally && npm run deploy:router && npm run deploy:pages"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260409.1",

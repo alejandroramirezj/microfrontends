@@ -38,4 +38,13 @@ export const MICROFRONTENDS: MicrofrontendItem[] = [
 		standaloneUrl: `${ROUTER_BASE_URL}/recetaspati`,
 		aspectClass: "aspect-[4/5]",
 	},
+	{
+		id: "wally",
+		name: "mfe-wally",
+		title: "Wally",
+		route: "/wally",
+		mfeName: "wally",
+		standaloneUrl: `${ROUTER_BASE_URL}/wally`,
+		aspectClass: "aspect-[4/5]",
+	},
 ];

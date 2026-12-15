@@ -18,10 +18,14 @@
 		{
 			"binding": "MFE_RECETASPATI",
 			"service": "mfe-recetaspati"
+		},
+		{
+			"binding": "MFE_WALLY",
+			"service": "mfe-wally"
 		}
 	],
 	"vars": {
-		"ROUTES": "{\"smoothTransitions\":true,\"routes\":[{\"binding\":\"MFE_PERRETEX\",\"path\":\"/perretex\",\"preload\":true},{\"binding\":\"MFE_RECETASPATI\",\"path\":\"/recetaspati\",\"preload\":true}]}"
+		"ROUTES": "{\"smoothTransitions\":true,\"routes\":[{\"binding\":\"MFE_PERRETEX\",\"path\":\"/perretex\",\"preload\":true},{\"binding\":\"MFE_RECETASPATI\",\"path\":\"/recetaspati\",\"preload\":true},{\"binding\":\"MFE_WALLY\",\"path\":\"/wally\",\"preload\":true}]}"
 	},
 	"observability": {
 		"enabled": true,

@@ -5,10 +5,12 @@ export const DEFAULT_ALLOWED_ORIGINS = [
 	DEFAULT_MFE_BASE_URL,
 	"https://mfe-perretex.alejandroramirez.workers.dev",
 	"https://mfe-recetaspati.alejandroramirez.workers.dev",
+	"https://mfe-wally.alejandroramirez.workers.dev",
 	"http://localhost:8787",
 	"http://localhost:5173",
 	"http://localhost:5174",
 	"http://localhost:5175",
+	"http://localhost:5176",
 ];
 
 export interface MfeMountContext {

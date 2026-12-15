@@ -37,6 +37,13 @@ export const RECETAS_PRESETS: PresetOption[] = [
 	},
 ];
 
+export const WALLY_PRESETS: PresetOption[] = [
+	{ id: "cover", label: "Portada", params: {} },
+	{ id: "p6", label: "Pág. 6", params: { page: "6" } },
+	{ id: "p12", label: "Pág. 12", params: { page: "12" } },
+	{ id: "p20", label: "Pág. 20", params: { page: "20" } },
+];
+
 function serializeAttrs(params: MfeParams): string {
 	return Object.entries(params)
 		.filter(([, v]) => Boolean(v && v.trim()))
@@ -72,7 +79,11 @@ Si cambias estos atributos dinámicamente (por ejemplo con setAttribute tras res
 - Por edad exacta o rango: <mfe-widget name="perretex" age="3"></mfe-widget> o min-age="1" max-age="5"
 - Por zona: <mfe-widget name="perretex" zone="Madrid"></mfe-widget>
 - Se pueden combinar varios atributos a la vez y actualizarse dinámicamente con setAttribute.\n`
-				: "";
+				: mfeName === "wally"
+					? `\nAtributo opcional:
+- Abrir directamente en una página concreta (1 a 24): <mfe-widget name="wally" page="12"></mfe-widget>
+Al pulsar el libro se abre un visor interactivo a doble página con zoom y navegación con flechas del teclado.\n`
+					: "";
 
 	return `Integra en mi web el microfrontend "${mfeName}" (${title}).
 
@@ -115,7 +126,11 @@ export function EmbedCodeCard({
 		MICROFRONTENDS.find((m) => m.mfeName === selected) ?? MICROFRONTENDS[0];
 	const currentParams = paramsByMfe[active.mfeName] ?? {};
 	const presets =
-		active.mfeName === "recetaspati" ? RECETAS_PRESETS : PERRETEX_PRESETS;
+		active.mfeName === "recetaspati"
+			? RECETAS_PRESETS
+			: active.mfeName === "wally"
+				? WALLY_PRESETS
+				: PERRETEX_PRESETS;
 
 	const snippet = buildHtmlSnippet(active.mfeName, currentParams);
 	const aiPrompt = buildAiPrompt(active.mfeName, active.title, currentParams);
@@ -193,29 +208,31 @@ export function EmbedCodeCard({
 				})}
 			</div>
 
-			{/* Quick live filter input */}
-			<form onSubmit={handleSearchSubmit} className="mt-2.5 flex items-center gap-1.5">
-				<div className="relative flex-1">
-					<Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-white/40" />
-					<input
-						type="text"
-						value={searchText}
-						onChange={(e) => setSearchText(e.target.value)}
-						placeholder={
-							active.mfeName === "recetaspati"
-								? "Buscar ingrediente (ej. boniato)..."
-								: "Filtrar raza (ej. shiba, bulldog)..."
-						}
-						className="h-8 w-full rounded-full bg-black/70 pr-3 pl-8 text-xs text-white placeholder:text-white/35 focus:outline-none focus:ring-1 focus:ring-white/30"
-					/>
-				</div>
-				<button
-					type="submit"
-					className="h-8 shrink-0 cursor-pointer rounded-full bg-white/10 px-3 text-[11px] font-medium text-white transition hover:bg-white/20"
-				>
-					Probar
-				</button>
-			</form>
+			{/* Quick live filter input (hidden for Wally) */}
+			{active.mfeName !== "wally" && (
+				<form onSubmit={handleSearchSubmit} className="mt-2.5 flex items-center gap-1.5">
+					<div className="relative flex-1">
+						<Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-white/40" />
+						<input
+							type="text"
+							value={searchText}
+							onChange={(e) => setSearchText(e.target.value)}
+							placeholder={
+								active.mfeName === "recetaspati"
+									? "Buscar ingrediente (ej. boniato)..."
+									: "Filtrar raza (ej. shiba, bulldog)..."
+							}
+							className="h-8 w-full rounded-full bg-black/70 pr-3 pl-8 text-xs text-white placeholder:text-white/35 focus:outline-none focus:ring-1 focus:ring-white/30"
+						/>
+					</div>
+					<button
+						type="submit"
+						className="h-8 shrink-0 cursor-pointer rounded-full bg-white/10 px-3 text-[11px] font-medium text-white transition hover:bg-white/20"
+					>
+						Probar
+					</button>
+				</form>
+			)}
 
 			<pre className="mt-3.5 whitespace-pre-wrap break-all rounded-[10px] bg-black/70 p-3 text-[11px] leading-relaxed text-white/80">
 				<code>{snippet}</code>
