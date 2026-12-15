@@ -1,0 +1,36 @@
+{
+  "name": "@microfrontends/embed",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Web Component (<mfe-widget>) y componente React seguro para incrustar microfrontends de Cloudflare en cualquier web",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
+    },
+    "./cdn": "./dist/embed.global.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && npx esbuild src/embed-entry.ts --bundle --minify --format=esm --target=es2020 --outfile=dist/embed.global.js && mkdir -p ../../router/public && cp dist/embed.global.js ../../router/public/embed.js"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "esbuild": "^0.25.0",
+    "react": "^19.1.0"
+  }
+}
