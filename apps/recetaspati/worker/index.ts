@@ -316,8 +316,10 @@ export default {
 
 		if (url.pathname.startsWith("/api/media/")) {
 			const key = decodeURIComponent(url.pathname.slice("/api/media/".length));
-			if (!key || key.includes("..")) {
-				return new Response("Invalid key", { status: 400 });
+			const isAllowedPrefix =
+				key.startsWith("recipe-images/") || key.startsWith("brand/");
+			if (!key || key.includes("..") || !isAllowedPrefix) {
+				return new Response("Forbidden", { status: 403 });
 			}
 
 			const object = await env.RECETAS_MEDIA.get(key);
@@ -330,6 +332,7 @@ export default {
 			headers.set("etag", object.httpEtag);
 			headers.set("cache-control", "public, max-age=86400");
 			headers.set("access-control-allow-origin", "*");
+			headers.set("x-content-type-options", "nosniff");
 			return new Response(object.body, { headers });
 		}
 

@@ -197,7 +197,12 @@ export class MfeWidgetElement extends HTMLElement {
 		} catch (err) {
 			if (token !== this.loadToken) return;
 			const msg = err instanceof Error ? err.message : String(err);
-			mountEl.innerHTML = `<div style="padding:16px;border-radius:20px;background:#fef2f2;color:#991b1b;font-family:system-ui,sans-serif;font-size:13px;border:1px solid #fecaca;">Error cargando microfrontend: ${msg}</div>`;
+			mountEl.innerHTML = "";
+			const box = document.createElement("div");
+			box.style.cssText =
+				"padding:16px;border-radius:20px;background:#fef2f2;color:#991b1b;font-family:system-ui,sans-serif;font-size:13px;border:1px solid #fecaca;";
+			box.textContent = `Error cargando microfrontend: ${msg}`;
+			mountEl.appendChild(box);
 		}
 	}
 }
