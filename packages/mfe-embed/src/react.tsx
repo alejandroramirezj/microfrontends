@@ -9,6 +9,8 @@ export interface MfeWidgetProps {
 	src?: string;
 	baseUrl?: string;
 	className?: string;
+	/** Optional custom attributes forwarded to the microfrontend (e.g. slug, slugs, query, category) */
+	params?: Record<string, string | undefined>;
 }
 
 export function MfeWidget({
@@ -16,8 +18,10 @@ export function MfeWidget({
 	src,
 	baseUrl = DEFAULT_MFE_BASE_URL,
 	className = "",
+	params,
 }: MfeWidgetProps) {
 	const hostRef = useRef<HTMLDivElement | null>(null);
+	const paramsKey = JSON.stringify(params ?? {});
 
 	useEffect(() => {
 		registerMfeWidget("mfe-widget");
@@ -32,13 +36,21 @@ export function MfeWidget({
 		if (src) el.setAttribute("src", src);
 		if (baseUrl) el.setAttribute("base-url", baseUrl);
 
+		if (params) {
+			for (const [key, value] of Object.entries(params)) {
+				if (value !== undefined && value !== "") {
+					el.setAttribute(key, value);
+				}
+			}
+		}
+
 		host.innerHTML = "";
 		host.appendChild(el);
 
 		return () => {
 			host.innerHTML = "";
 		};
-	}, [name, src, baseUrl]);
+	}, [name, src, baseUrl, paramsKey]);
 
 	return (
 		<div

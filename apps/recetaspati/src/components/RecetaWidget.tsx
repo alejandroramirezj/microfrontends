@@ -1,6 +1,24 @@
-import { RefreshCw } from "lucide-react";
+import {
+	ArrowUpRight,
+	BookOpen,
+	Check,
+	ChevronLeft,
+	ChevronRight,
+	RefreshCw,
+	X,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+
+export interface RecipeIngredient {
+	name: string;
+	quantity?: string;
+}
+
+export interface RecipeStep {
+	title?: string;
+	body: string;
+}
 
 export interface RecipeData {
 	id: string;
@@ -11,12 +29,19 @@ export interface RecipeData {
 	servings: number | null;
 	imagePath: string;
 	recipeUrl: string;
+	ingredients: RecipeIngredient[];
+	steps: RecipeStep[];
 }
 
 export interface RecetaWidgetProps {
 	apiBaseUrl?: string;
 	embedded?: boolean;
 	className?: string;
+	slug?: string;
+	slugs?: string;
+	query?: string;
+	category?: string;
+	limit?: string;
 }
 
 function preloadImage(src: string): Promise<void> {
@@ -47,15 +72,57 @@ export function RecetaWidget({
 	apiBaseUrl,
 	embedded = false,
 	className,
+	slug,
+	slugs,
+	query,
+	category,
+	limit,
 }: RecetaWidgetProps) {
-	const [recipe, setRecipe] = useState<RecipeData | null>(null);
+	const isFilteredMode = Boolean(slug || slugs || query || category);
+
+	const [recipes, setRecipes] = useState<RecipeData[]>([]);
+	const [activeIndex, setActiveIndex] = useState(0);
 	const [imageSrc, setImageSrc] = useState("");
 	const [loading, setLoading] = useState(true);
 	const [switching, setSwitching] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+
+	// Internal sheet state (Ingredients + Steps carousel)
+	const [sheetOpen, setSheetOpen] = useState(false);
+	const [sheetTab, setSheetTab] = useState<"ingredients" | "steps">(
+		"ingredients",
+	);
+	const [checkedIngredients, setCheckedIngredients] = useState<
+		Record<number, boolean>
+	>({});
+	const [stepIndex, setStepIndex] = useState(0);
+
 	const currentIdRef = useRef<string | null>(null);
 
-	const fetchRecipe = useCallback(
+	const activeRecipe = recipes[activeIndex] ?? null;
+
+	const resetSheetForRecipe = useCallback(() => {
+		setCheckedIngredients({});
+		setStepIndex(0);
+	}, []);
+
+	const showRecipeAt = useCallback(
+		async (list: RecipeData[], nextIdx: number) => {
+			const target = list[nextIdx];
+			if (!target) return;
+			setSwitching(true);
+			const nextImg = resolveImageUrl(target.imagePath, apiBaseUrl);
+			await preloadImage(nextImg);
+			currentIdRef.current = target.id;
+			setActiveIndex(nextIdx);
+			setImageSrc(nextImg);
+			resetSheetForRecipe();
+			setSwitching(false);
+		},
+		[apiBaseUrl, resetSheetForRecipe],
+	);
+
+	const fetchRandomRecipe = useCallback(
 		async (isInitial = false) => {
 			if (isInitial) {
 				setLoading(true);
@@ -80,8 +147,10 @@ export function RecetaWidget({
 
 				await preloadImage(nextImg);
 				currentIdRef.current = data.id;
-				setRecipe(data);
+				setRecipes([data]);
+				setActiveIndex(0);
 				setImageSrc(nextImg);
+				resetSheetForRecipe();
 			} catch {
 				setError("No se pudo cargar otra receta.");
 			} finally {
@@ -89,14 +158,60 @@ export function RecetaWidget({
 				setSwitching(false);
 			}
 		},
-		[apiBaseUrl],
+		[apiBaseUrl, resetSheetForRecipe],
 	);
 
-	useEffect(() => {
-		void fetchRecipe(true);
-	}, [fetchRecipe]);
+	const fetchFilteredRecipes = useCallback(async () => {
+		setLoading(true);
+		setError(null);
+		setSheetOpen(false);
 
-	if (loading && !recipe) {
+		try {
+			const base = resolveBase(apiBaseUrl);
+			const params = new URLSearchParams();
+			if (slug) params.set("slug", slug);
+			if (slugs) params.set("slugs", slugs);
+			if (query) params.set("query", query);
+			if (category) params.set("category", category);
+			if (limit) params.set("limit", limit);
+
+			const res = await fetch(`${base}/api/recipes?${params.toString()}`, {
+				cache: "no-store",
+			});
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			const data = (await res.json()) as { recipes?: RecipeData[] };
+			const list = data.recipes ?? [];
+
+			if (list.length === 0) {
+				setRecipes([]);
+				setImageSrc("");
+				setError("No se encontraron recetas para ese filtro.");
+				return;
+			}
+
+			const firstImg = resolveImageUrl(list[0].imagePath, apiBaseUrl);
+			await preloadImage(firstImg);
+			currentIdRef.current = list[0].id;
+			setRecipes(list);
+			setActiveIndex(0);
+			setImageSrc(firstImg);
+			resetSheetForRecipe();
+		} catch {
+			setError("Error cargando recetas.");
+		} finally {
+			setLoading(false);
+		}
+	}, [apiBaseUrl, slug, slugs, query, category, limit, resetSheetForRecipe]);
+
+	useEffect(() => {
+		if (isFilteredMode) {
+			void fetchFilteredRecipes();
+		} else {
+			void fetchRandomRecipe(true);
+		}
+	}, [isFilteredMode, fetchFilteredRecipes, fetchRandomRecipe]);
+
+	if (loading && !activeRecipe) {
 		return (
 			<div
 				className={cn(
@@ -117,7 +232,39 @@ export function RecetaWidget({
 		);
 	}
 
-	const metaParts = [recipe?.category, recipe?.timeLabel].filter(Boolean);
+	if (!activeRecipe) {
+		return (
+			<div
+				className={cn(
+					"relative flex h-full w-full flex-col items-center justify-center bg-[#1a1a1a] p-6 text-center text-white",
+					embedded
+						? "rounded-none"
+						: "aspect-[4/5] max-w-[380px] rounded-[20px] border border-white/10",
+					className,
+				)}
+				style={embedded ? { width: "100%", height: "100%" } : undefined}
+			>
+				<p className="text-sm font-medium text-white/80">
+					{error || "Sin resultados"}
+				</p>
+				<button
+					type="button"
+					onClick={() => void fetchRandomRecipe(false)}
+					className="mt-4 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-white px-4 text-xs font-medium text-black"
+				>
+					Ver receta aleatoria
+				</button>
+			</div>
+		);
+	}
+
+	const metaParts = [activeRecipe.category, activeRecipe.timeLabel].filter(
+		Boolean,
+	);
+	const hasMultiple = recipes.length > 1;
+	const hasDetails =
+		activeRecipe.ingredients.length > 0 || activeRecipe.steps.length > 0;
+	const currentStep = activeRecipe.steps[stepIndex];
 
 	return (
 		<article
@@ -133,7 +280,7 @@ export function RecetaWidget({
 			{imageSrc && (
 				<img
 					src={imageSrc}
-					alt={recipe?.title ?? "Receta de Pati"}
+					alt={activeRecipe.title}
 					className={cn(
 						"absolute inset-0 h-full w-full object-cover transition-all duration-500 ease-out",
 						switching
@@ -144,50 +291,268 @@ export function RecetaWidget({
 			)}
 
 			<div
-				className="pointer-events-none absolute inset-x-0 bottom-0 h-48"
+				className="pointer-events-none absolute inset-x-0 bottom-0 h-52"
 				style={{
 					background:
-						"linear-gradient(to top, rgba(0,0,0,0.90) 0%, rgba(0,0,0,0.54) 50%, rgba(0,0,0,0) 100%)",
+						"linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.56) 52%, rgba(0,0,0,0) 100%)",
 				}}
 			/>
 
+			{/* Multi-recipe counter & arrows (only shown when >1 recipe matched) */}
+			{hasMultiple && !sheetOpen && (
+				<div className="relative z-10 flex items-center justify-end gap-1.5 p-4">
+					<div className="inline-flex items-center gap-1 rounded-full bg-black/60 p-1 backdrop-blur-md">
+						<button
+							type="button"
+							aria-label="Receta anterior"
+							onClick={() =>
+								void showRecipeAt(
+									recipes,
+									(activeIndex - 1 + recipes.length) % recipes.length,
+								)
+							}
+							className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-white/80 transition hover:bg-white/15 hover:text-white"
+						>
+							<ChevronLeft className="h-3.5 w-3.5" />
+						</button>
+						<span className="px-1.5 text-[11px] font-medium tabular-nums text-white/90">
+							{activeIndex + 1} / {recipes.length}
+						</span>
+						<button
+							type="button"
+							aria-label="Receta siguiente"
+							onClick={() =>
+								void showRecipeAt(recipes, (activeIndex + 1) % recipes.length)
+							}
+							className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-white/80 transition hover:bg-white/15 hover:text-white"
+						>
+							<ChevronRight className="h-3.5 w-3.5" />
+						</button>
+					</div>
+				</div>
+			)}
+
+			{/* Bottom info + actions */}
 			<div className="relative mt-auto flex items-end justify-between gap-3 p-5">
 				<div
 					className="min-w-0 space-y-1"
 					style={{ textShadow: "0 1px 10px rgba(0,0,0,0.55)" }}
 				>
-					<a
-						href={recipe?.recipeUrl}
-						target="_blank"
-						rel="noopener noreferrer"
-						className="line-clamp-2 block text-[17px] font-semibold tracking-[-0.3px] text-white leading-snug hover:underline decoration-white/50 underline-offset-2"
+					<button
+						type="button"
+						onClick={() => hasDetails && setSheetOpen(true)}
+						className="line-clamp-2 block cursor-pointer text-left text-[17px] font-semibold tracking-[-0.3px] text-white leading-snug hover:underline decoration-white/50 underline-offset-2"
 					>
-						{recipe?.title}
-					</a>
+						{activeRecipe.title}
+					</button>
 					<p className="truncate text-[13px] font-normal text-white/75">
 						{metaParts.join(" · ")}
 					</p>
-					{error && (
-						<p className="pt-1 text-[11px] text-red-300">{error}</p>
-					)}
+					{error && <p className="pt-1 text-[11px] text-red-300">{error}</p>}
 				</div>
 
-				<button
-					type="button"
-					disabled={switching}
-					onClick={() => void fetchRecipe(false)}
-					aria-label="Ver otra receta"
-					className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-medium text-black transition-opacity duration-150 hover:opacity-90 active:scale-[0.97] disabled:cursor-wait disabled:opacity-70"
-				>
-					<RefreshCw
-						className={cn(
-							"h-3.5 w-3.5 text-black/75 transition-transform duration-300",
-							switching && "animate-spin",
-						)}
-					/>
-					<span>{switching ? "..." : "Otra"}</span>
-				</button>
+				<div className="flex shrink-0 items-center gap-1.5">
+					{hasDetails && (
+						<button
+							type="button"
+							onClick={() => setSheetOpen(true)}
+							aria-label="Ver ingredientes y pasos"
+							className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-black/55 px-3 text-xs font-medium text-white backdrop-blur-md transition hover:bg-black/75"
+							style={{ border: "1px solid rgba(255,255,255,0.16)" }}
+						>
+							<BookOpen className="h-3.5 w-3.5" />
+							<span>Ver</span>
+						</button>
+					)}
+
+					{!isFilteredMode && (
+						<button
+							type="button"
+							disabled={switching}
+							onClick={() => void fetchRandomRecipe(false)}
+							aria-label="Ver otra receta"
+							className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-medium text-black transition-opacity duration-150 hover:opacity-90 active:scale-[0.97] disabled:cursor-wait disabled:opacity-70"
+						>
+							<RefreshCw
+								className={cn(
+									"h-3.5 w-3.5 text-black/75 transition-transform duration-300",
+									switching && "animate-spin",
+								)}
+							/>
+							<span>{switching ? "..." : "Otra"}</span>
+						</button>
+					)}
+				</div>
 			</div>
+
+			{/* Internal Recipe Sheet: Checkable Ingredients + Step-by-Step Carousel */}
+			{sheetOpen && (
+				<div
+					className="absolute inset-0 z-20 flex flex-col p-5 text-white"
+					style={{
+						backgroundColor: "rgba(18, 18, 18, 0.96)",
+						backdropFilter: "blur(14px)",
+					}}
+				>
+					<div className="flex items-start justify-between gap-3">
+						<div className="min-w-0">
+							<h3 className="line-clamp-2 text-[15px] font-semibold tracking-[-0.2px] leading-snug text-white">
+								{activeRecipe.title}
+							</h3>
+							<p className="mt-0.5 text-[11px] text-white/55">
+								{metaParts.join(" · ")}
+							</p>
+						</div>
+						<button
+							type="button"
+							onClick={() => setSheetOpen(false)}
+							aria-label="Cerrar receta"
+							className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white/80 transition hover:bg-white/20 hover:text-white"
+						>
+							<X className="h-3.5 w-3.5" />
+						</button>
+					</div>
+
+					{/* Minimal segmented tabs */}
+					<div className="mt-3.5 grid grid-cols-2 gap-1 rounded-full bg-black/60 p-1">
+						<button
+							type="button"
+							onClick={() => setSheetTab("ingredients")}
+							className={cn(
+								"cursor-pointer rounded-full py-1.5 text-xs font-medium transition-colors",
+								sheetTab === "ingredients"
+									? "bg-white text-black"
+									: "text-white/65 hover:text-white",
+							)}
+						>
+							Ingredientes ({activeRecipe.ingredients.length})
+						</button>
+						<button
+							type="button"
+							onClick={() => setSheetTab("steps")}
+							className={cn(
+								"cursor-pointer rounded-full py-1.5 text-xs font-medium transition-colors",
+								sheetTab === "steps"
+									? "bg-white text-black"
+									: "text-white/65 hover:text-white",
+							)}
+						>
+							Pasos ({activeRecipe.steps.length})
+						</button>
+					</div>
+
+					{/* Tab content */}
+					{sheetTab === "ingredients" ? (
+						<ul className="mt-3.5 flex-1 space-y-1.5 overflow-y-auto pr-1">
+							{activeRecipe.ingredients.map((ing, idx) => {
+								const checked = Boolean(checkedIngredients[idx]);
+								return (
+									<li key={`${ing.name}-${idx}`}>
+										<button
+											type="button"
+											onClick={() =>
+												setCheckedIngredients((prev) => ({
+													...prev,
+													[idx]: !prev[idx],
+												}))
+											}
+											className="flex w-full cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 text-left transition hover:bg-white/5"
+										>
+											<span
+												className={cn(
+													"mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors",
+													checked
+														? "border-white bg-white text-black"
+														: "border-white/30 bg-transparent",
+												)}
+											>
+												{checked && <Check className="h-3 w-3 stroke-[2.5]" />}
+											</span>
+											<span
+												className={cn(
+													"text-[13px] leading-snug transition-opacity",
+													checked ? "line-through opacity-45" : "text-white/90",
+												)}
+											>
+												{ing.quantity ? (
+													<>
+														<span className="font-medium text-white">
+															{ing.quantity}
+														</span>{" "}
+														{ing.name}
+													</>
+												) : (
+													ing.name
+												)}
+											</span>
+										</button>
+									</li>
+								);
+							})}
+						</ul>
+					) : (
+						<div className="mt-4 flex flex-1 flex-col justify-between overflow-hidden">
+							{currentStep ? (
+								<div className="flex-1 overflow-y-auto pr-1">
+									<div className="text-[11px] font-medium text-white/50">
+										Paso {stepIndex + 1} de {activeRecipe.steps.length}
+									</div>
+									{currentStep.title && (
+										<h4 className="mt-1 text-sm font-semibold text-white">
+											{currentStep.title}
+										</h4>
+									)}
+									<p className="mt-2 text-[13px] leading-relaxed text-white/80">
+										{currentStep.body}
+									</p>
+								</div>
+							) : (
+								<p className="text-xs text-white/55">Sin pasos disponibles.</p>
+							)}
+
+							{activeRecipe.steps.length > 1 && (
+								<div className="mt-3 flex items-center justify-between gap-2 pt-2">
+									<button
+										type="button"
+										disabled={stepIndex === 0}
+										onClick={() => setStepIndex((i) => Math.max(0, i - 1))}
+										className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-white/10 px-3 text-xs font-medium text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-35"
+									>
+										<ChevronLeft className="h-3.5 w-3.5" />
+										Anterior
+									</button>
+									<button
+										type="button"
+										disabled={stepIndex >= activeRecipe.steps.length - 1}
+										onClick={() =>
+											setStepIndex((i) =>
+												Math.min(activeRecipe.steps.length - 1, i + 1),
+											)
+										}
+										className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-white px-3 text-xs font-medium text-black transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
+									>
+										Siguiente
+										<ChevronRight className="h-3.5 w-3.5" />
+									</button>
+								</div>
+							)}
+						</div>
+					)}
+
+					{/* Sheet footer link */}
+					<div className="mt-3 flex items-center justify-between border-t border-white/10 pt-3">
+						<a
+							href={activeRecipe.recipeUrl}
+							target="_blank"
+							rel="noopener noreferrer"
+							className="inline-flex items-center gap-1 text-xs font-medium text-white/75 transition hover:text-white"
+						>
+							Abrir en recetaspati.com
+							<ArrowUpRight className="h-3.5 w-3.5" />
+						</a>
+					</div>
+				</div>
+			)}
 		</article>
 	);
 }

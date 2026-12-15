@@ -4,19 +4,25 @@ export const DEFAULT_MFE_BASE_URL =
 export const DEFAULT_ALLOWED_ORIGINS = [
 	DEFAULT_MFE_BASE_URL,
 	"https://mfe-perretex.alejandroramirez.workers.dev",
+	"https://mfe-recetaspati.alejandroramirez.workers.dev",
 	"http://localhost:8787",
 	"http://localhost:5173",
 	"http://localhost:5174",
+	"http://localhost:5175",
 ];
 
 export interface MfeMountContext {
 	apiBaseUrl: string;
 	shadowRoot: ShadowRoot;
+	/** Custom attributes passed on <mfe-widget> (e.g. slug, slugs, query, category, limit) */
+	props: Record<string, string>;
 }
 
 export interface MfeModule {
 	mount: (container: HTMLElement, ctx: MfeMountContext) => () => void;
 }
+
+const RESERVED_ATTRS = new Set(["name", "src", "base-url", "class", "style", "id"]);
 
 export function resolveSafeModuleUrl(
 	name: string | null,
@@ -60,10 +66,10 @@ export function resolveSafeModuleUrl(
 }
 
 export class MfeWidgetElement extends HTMLElement {
-	static observedAttributes = ["name", "src", "base-url"];
-
 	private unmountFn: (() => void) | null = null;
 	private loadToken = 0;
+	private observer: MutationObserver | null = null;
+	private lastSignature = "";
 
 	constructor() {
 		super();
@@ -71,17 +77,38 @@ export class MfeWidgetElement extends HTMLElement {
 	}
 
 	connectedCallback() {
+		this.observer = new MutationObserver(() => {
+			const sig = this.computeSignature();
+			if (sig !== this.lastSignature) {
+				void this.loadMicrofrontend();
+			}
+		});
+		this.observer.observe(this, { attributes: true });
 		void this.loadMicrofrontend();
 	}
 
 	disconnectedCallback() {
+		this.observer?.disconnect();
+		this.observer = null;
 		this.cleanup();
 	}
 
-	attributeChangedCallback() {
-		if (this.isConnected) {
-			void this.loadMicrofrontend();
+	private extractProps(): Record<string, string> {
+		const props: Record<string, string> = {};
+		for (const attr of Array.from(this.attributes)) {
+			if (!RESERVED_ATTRS.has(attr.name)) {
+				props[attr.name] = attr.value;
+			}
 		}
+		return props;
+	}
+
+	private computeSignature(): string {
+		const name = this.getAttribute("name") || "";
+		const src = this.getAttribute("src") || "";
+		const baseUrl = this.getAttribute("base-url") || "";
+		const props = this.extractProps();
+		return JSON.stringify({ name, src, baseUrl, props });
 	}
 
 	private cleanup() {
@@ -100,12 +127,14 @@ export class MfeWidgetElement extends HTMLElement {
 		const root = this.shadowRoot;
 		if (!root) return;
 
+		this.lastSignature = this.computeSignature();
 		this.cleanup();
 		const token = this.loadToken;
 
 		const name = this.getAttribute("name");
 		const src = this.getAttribute("src");
 		const baseUrl = this.getAttribute("base-url") || DEFAULT_MFE_BASE_URL;
+		const props = this.extractProps();
 		const resolved = resolveSafeModuleUrl(name, src, baseUrl);
 
 		if (!resolved) {
@@ -163,6 +192,7 @@ export class MfeWidgetElement extends HTMLElement {
 			this.unmountFn = mod.mount(mountEl, {
 				apiBaseUrl: resolved.apiBaseUrl,
 				shadowRoot: root,
+				props,
 			});
 		} catch (err) {
 			if (token !== this.loadToken) return;

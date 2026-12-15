@@ -11,6 +11,17 @@ function buildHtmlSnippet(mfeName: string): string {
 }
 
 function buildAiPrompt(mfeName: string, title: string): string {
+	const extraParams =
+		mfeName === "recetaspati"
+			? `\nAtributos dinámicos opcionales (ideales para conectar con un input o respuesta de MCP):
+- Aleatorio: <mfe-widget name="recetaspati"></mfe-widget>
+- Una receta concreta: <mfe-widget name="recetaspati" slug="cheesecake-de-lotus"></mfe-widget>
+- Varias recetas concretas (carrusel 1/N): <mfe-widget name="recetaspati" slugs="slug-1,slug-2,slug-3"></mfe-widget>
+- Búsqueda por ingrediente/texto: <mfe-widget name="recetaspati" query="boniato"></mfe-widget>
+- Filtro por categoría: <mfe-widget name="recetaspati" category="Postres"></mfe-widget>
+Si cambias estos atributos dinámicamente (por ejemplo con setAttribute tras responder un MCP), el microfrontend se actualiza en vivo.\n`
+			: "";
+
 	return `Integra en mi web el microfrontend "${mfeName}" (${title}).
 
 Es un Web Component con Shadow DOM: no usa iframes, trae sus propios estilos encapsulados y no choca con el CSS de la web.
@@ -20,7 +31,7 @@ Es un Web Component con Shadow DOM: no usa iframes, trae sus propios estilos enc
 
 2) Coloca el componente donde quieras que aparezca:
 <mfe-widget name="${mfeName}"></mfe-widget>
-
+${extraParams}
 Tamaño y estilo:
 - Ocupa el 100% del ancho de su contenedor con proporción 4:5 por defecto. Limita el ancho con CSS, por ejemplo: style="max-width:380px".
 - Si el contenedor ya tiene una altura fija (por ejemplo una celda de una rejilla), pon en el elemento: style="height:100%" y se ajustará a ella.
@@ -30,7 +41,7 @@ Según el framework:
 - HTML, WordPress o Astro: pega los dos fragmentos tal cual.
 - React o Next.js: carga el script con useEffect (o con <Script type="module" strategy="afterInteractive"> de next/script) y renderiza <mfe-widget name="${mfeName}" />. En Next.js hazlo en un componente con "use client".
 - TypeScript con JSX: declara el elemento para evitar errores de tipos:
-  declare global { namespace JSX { interface IntrinsicElements { "mfe-widget": React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> & { name?: string } } } }
+  declare global { namespace JSX { interface IntrinsicElements { "mfe-widget": React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> & { name?: string; slug?: string; slugs?: string; query?: string; category?: string } } } }
 
 No hace falta API key, CORS ni ninguna configuración en el servidor.`;
 }
