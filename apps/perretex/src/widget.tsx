@@ -8,7 +8,26 @@ export interface MfeMountContext {
 	shadowRoot: ShadowRoot;
 }
 
+const PROPERTY_STYLE_ID = "mfe-perretex-tw-properties";
+
+/**
+ * Tailwind v4 registra variables con `@property`, pero los navegadores ignoran
+ * `@property` dentro de un Shadow Root. Como el registro es global, lo subimos
+ * al <head> del documento una sola vez para que el widget funcione en cualquier web.
+ */
+function hoistPropertyRules() {
+	if (document.getElementById(PROPERTY_STYLE_ID)) return;
+	const rules = styles.match(/@property\s+[^{]+\{[^}]*\}/g);
+	if (!rules?.length) return;
+	const tag = document.createElement("style");
+	tag.id = PROPERTY_STYLE_ID;
+	tag.textContent = rules.join("\n");
+	document.head.appendChild(tag);
+}
+
 export function mount(container: HTMLElement, ctx: MfeMountContext) {
+	hoistPropertyRules();
+
 	const styleTag = document.createElement("style");
 	styleTag.textContent = styles;
 	ctx.shadowRoot.appendChild(styleTag);

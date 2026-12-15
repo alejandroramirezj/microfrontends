@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Prueba de embed · web externa</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 40px 20px;
+        font-family: Georgia, serif;
+        background: #f3efe6;
+        color: #222;
+      }
+      main { max-width: 720px; margin: 0 auto; }
+      h1 { font-weight: normal; }
+    </style>
+    <script type="module" src="https://microfrontends-router.alejandroramirez.workers.dev/embed.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Una web cualquiera</h1>
+      <p>Esta página no usa Tailwind ni React. Solo carga embed.js y coloca el componente.</p>
+      <mfe-widget name="perretex" style="max-width:380px"></mfe-widget>
+      <p>Texto después del widget para comprobar que el layout no se rompe.</p>
+    </main>
+  </body>
+</html>

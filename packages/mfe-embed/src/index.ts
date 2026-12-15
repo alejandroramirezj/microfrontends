@@ -115,7 +115,14 @@ export class MfeWidgetElement extends HTMLElement {
 
 		root.innerHTML = `
       <style>
-        :host { display: block; width: 100%; height: 100%; }
+        :host {
+          display: block;
+          width: 100%;
+          aspect-ratio: var(--mfe-aspect, 4 / 5);
+          border-radius: var(--mfe-radius, 20px);
+          overflow: hidden;
+          isolation: isolate;
+        }
         .mfe-mount {
           position: relative;
           display: flex;
