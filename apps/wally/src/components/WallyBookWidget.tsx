@@ -1,7 +1,7 @@
 import {
-	BookOpen,
 	ChevronLeft,
 	ChevronRight,
+	Maximize2,
 	Minus,
 	Plus,
 	RotateCcw,
@@ -60,25 +60,50 @@ function preload(url: string) {
 export function WallyBookWidget({
 	embedded = false,
 	className,
-	initialPage,
+	initialPage = 1,
 }: WallyBookWidgetProps) {
 	const spreads = useMemo(() => buildSpreads(TOTAL_PAGES), []);
 
-	const initialSpreadIdx = useMemo(() => {
-		if (!initialPage || initialPage <= 1) return 0;
-		const idx = spreads.findIndex(
-			(s) => s.left === initialPage || s.right === initialPage,
-		);
-		return idx >= 0 ? idx : 0;
-	}, [initialPage, spreads]);
+	// Inline card page (1..24)
+	const [inlinePage, setInlinePage] = useState(
+		Math.max(1, Math.min(TOTAL_PAGES, initialPage)),
+	);
+	const [inlineFlip, setInlineFlip] = useState<"next" | "prev" | null>(null);
 
+	// Full double-page book modal
 	const [isOpen, setIsOpen] = useState(false);
-	const [spreadIdx, setSpreadIdx] = useState(initialSpreadIdx);
+	const [spreadIdx, setSpreadIdx] = useState(0);
 	const [flipDir, setFlipDir] = useState<"next" | "prev" | null>(null);
 	const [zoom, setZoom] = useState(1);
 
 	const dialogRef = useRef<HTMLDialogElement | null>(null);
 	const currentSpread = spreads[spreadIdx] ?? spreads[0];
+
+	const openBookAtCurrentPage = useCallback(() => {
+		const idx = spreads.findIndex(
+			(s) => s.left === inlinePage || s.right === inlinePage,
+		);
+		setSpreadIdx(idx >= 0 ? idx : 0);
+		setFlipDir(null);
+		setZoom(1);
+		setIsOpen(true);
+	}, [inlinePage, spreads]);
+
+	const inlineNext = useCallback(() => {
+		setInlinePage((p) => {
+			if (p >= TOTAL_PAGES) return p;
+			setInlineFlip("next");
+			return p + 1;
+		});
+	}, []);
+
+	const inlinePrev = useCallback(() => {
+		setInlinePage((p) => {
+			if (p <= 1) return p;
+			setInlineFlip("prev");
+			return p - 1;
+		});
+	}, []);
 
 	const goNext = useCallback(() => {
 		setSpreadIdx((prev) => {
@@ -109,7 +134,13 @@ export function WallyBookWidget({
 		}
 	}, [isOpen]);
 
-	// Keyboard arrows when book is open
+	// Preload adjacent inline pages
+	useEffect(() => {
+		if (inlinePage < TOTAL_PAGES) preload(pageUrl(inlinePage + 1, false));
+		if (inlinePage > 1) preload(pageUrl(inlinePage - 1, false));
+	}, [inlinePage]);
+
+	// Keyboard arrows when book modal is open
 	useEffect(() => {
 		if (!isOpen) return;
 		function onKeyDown(e: KeyboardEvent) {
@@ -147,66 +178,69 @@ export function WallyBookWidget({
 			)}
 			style={embedded ? { width: "100%", height: "100%" } : undefined}
 		>
-			{/* Tactile closed hardcover book preview */}
-			<button
-				type="button"
-				onClick={() => setIsOpen(true)}
-				aria-label="Abrir libro de Wally"
-				className="relative flex flex-1 cursor-pointer items-center justify-center overflow-hidden p-5 pb-20"
-				style={{
-					background:
-						"radial-gradient(circle at 50% 35%, #242424 0%, #111111 100%)",
-				}}
-			>
-				<div
-					className="relative h-full max-h-[275px] aspect-[3/4] overflow-hidden rounded-r-[10px] rounded-l-[3px] bg-white transition-transform duration-300 ease-out group-hover:-rotate-1 group-hover:scale-[1.03]"
-					style={{
-						boxShadow:
-							"-6px 12px 28px rgba(0,0,0,0.65), 2px 0 0 rgba(255,255,255,0.22)",
-					}}
-				>
-					<img
-						src={pageUrl(1, false)}
-						alt="Portada de ¿Dónde están los Clevergers?"
-						className="h-full w-full object-cover"
-					/>
-					{/* Hardcover spine crease highlight on left edge */}
-					<div
-						className="pointer-events-none absolute inset-y-0 left-0 w-4"
-						style={{
-							background:
-								"linear-gradient(to right, rgba(0,0,0,0.42) 0%, rgba(255,255,255,0.22) 32%, rgba(0,0,0,0.14) 55%, transparent 100%)",
-						}}
-					/>
-				</div>
-			</button>
-
-			{/* Clean bottom gradient + title + Abrir libro button */}
+			{/* Full-size book filling the card (zero wasted space, zero title clutter) */}
 			<div
-				className="pointer-events-none absolute inset-x-0 bottom-0 h-32"
-				style={{
-					background:
-						"linear-gradient(to top, rgba(17,17,17,0.98) 0%, rgba(17,17,17,0.75) 55%, rgba(17,17,17,0) 100%)",
-				}}
-			/>
+				key={`inline-${inlinePage}-${inlineFlip ?? "init"}`}
+				className={cn(
+					"relative flex-1 w-full h-full overflow-hidden",
+					inlineFlip === "next" && "wally-flip-next",
+					inlineFlip === "prev" && "wally-flip-prev",
+				)}
+			>
+				<img
+					src={pageUrl(inlinePage, false)}
+					alt={`Página ${inlinePage} del libro de Wally`}
+					onClick={openBookAtCurrentPage}
+					className="h-full w-full cursor-pointer object-cover transition-transform duration-300 ease-out group-hover:scale-[1.015]"
+				/>
 
-			<div className="relative z-10 mt-auto flex items-end justify-between gap-3 p-5">
-				<div className="min-w-0 space-y-0.5">
-					<h2 className="truncate text-[17px] font-semibold tracking-[-0.3px] text-white leading-tight">
-						Libro de Wally
-					</h2>
-					<p className="truncate text-[13px] text-white/60">
-						24 páginas · Clevergers
-					</p>
+				{/* Subtle hardcover spine crease on left edge */}
+				<div
+					className="pointer-events-none absolute inset-y-0 left-0 w-4"
+					style={{
+						background:
+							"linear-gradient(to right, rgba(0,0,0,0.42) 0%, rgba(255,255,255,0.2) 32%, rgba(0,0,0,0.12) 55%, transparent 100%)",
+					}}
+				/>
+			</div>
+
+			{/* Minimal floating controls at bottom: inline page-turn + expand to full double-page book */}
+			<div className="pointer-events-none absolute inset-x-3.5 bottom-3.5 z-20 flex items-center justify-between gap-2">
+				<div
+					className="pointer-events-auto inline-flex h-9 items-center gap-0.5 rounded-full bg-black/65 px-1 backdrop-blur-md"
+					style={{ border: "1px solid rgba(255,255,255,0.16)" }}
+				>
+					<button
+						type="button"
+						disabled={inlinePage <= 1}
+						onClick={inlinePrev}
+						aria-label="Página anterior"
+						className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white/85 transition hover:bg-white/15 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+					>
+						<ChevronLeft className="h-4 w-4" />
+					</button>
+					<span className="px-1.5 text-[11px] font-medium tabular-nums text-white/90">
+						{inlinePage}/{TOTAL_PAGES}
+					</span>
+					<button
+						type="button"
+						disabled={inlinePage >= TOTAL_PAGES}
+						onClick={inlineNext}
+						aria-label="Página siguiente"
+						className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white/85 transition hover:bg-white/15 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+					>
+						<ChevronRight className="h-4 w-4" />
+					</button>
 				</div>
 
 				<button
 					type="button"
-					onClick={() => setIsOpen(true)}
-					className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-medium text-black transition-opacity duration-150 hover:opacity-90 active:scale-[0.97]"
+					onClick={openBookAtCurrentPage}
+					aria-label="Abrir libro a doble página"
+					title="Abrir libro a doble página"
+					className="pointer-events-auto inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white text-black transition-opacity duration-150 hover:opacity-90 active:scale-[0.95]"
 				>
-					<BookOpen className="h-3.5 w-3.5" />
-					<span>Abrir</span>
+					<Maximize2 className="h-3.5 w-3.5" />
 				</button>
 			</div>
 
@@ -227,19 +261,16 @@ export function WallyBookWidget({
 					<div className="flex h-full flex-col">
 						{/* Top bar: status + zoom + close */}
 						<div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-3">
-							<div className="flex items-center gap-2.5 min-w-0">
-								<span className="truncate text-sm font-semibold text-white">
-									¿Dónde están los Clevergers?
-								</span>
-								<span className="hidden rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-white/75 sm:inline-block">
-									{currentSpread.label}
-								</span>
-							</div>
+							<span className="text-xs font-medium tabular-nums text-white/75">
+								{currentSpread.label}
+							</span>
 
 							<div className="flex items-center gap-1.5">
 								<button
 									type="button"
-									onClick={() => setZoom((z) => Math.max(1, +(z - 0.5).toFixed(1)))}
+									onClick={() =>
+										setZoom((z) => Math.max(1, +(z - 0.5).toFixed(1)))
+									}
 									disabled={zoom <= 1}
 									aria-label="Alejar"
 									className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white/80 transition hover:bg-white/20 disabled:opacity-35"
@@ -251,7 +282,9 @@ export function WallyBookWidget({
 								</span>
 								<button
 									type="button"
-									onClick={() => setZoom((z) => Math.min(2.5, +(z + 0.5).toFixed(1)))}
+									onClick={() =>
+										setZoom((z) => Math.min(2.5, +(z + 0.5).toFixed(1)))
+									}
 									disabled={zoom >= 2.5}
 									aria-label="Acercar"
 									className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white/80 transition hover:bg-white/20 disabled:opacity-35"
@@ -325,7 +358,6 @@ export function WallyBookWidget({
 										/>
 									)}
 
-									{/* Realistic center gutter shadow when viewing a double spread */}
 									{currentSpread.left && currentSpread.right && (
 										<div
 											className="pointer-events-none absolute inset-y-0 left-1/2 w-10 -translate-x-1/2"

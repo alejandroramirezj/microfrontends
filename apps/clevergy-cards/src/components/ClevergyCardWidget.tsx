@@ -1,4 +1,4 @@
-import { ArrowUpRight, RotateCw } from "lucide-react";
+import { RotateCw } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -30,8 +30,8 @@ export function ClevergyCardWidget({
 		const px = (e.clientX - rect.left) / rect.width;
 		const py = (e.clientY - rect.top) / rect.height;
 		setTilt({
-			rx: (0.5 - py) * 16,
-			ry: (px - 0.5) * 18,
+			rx: (0.5 - py) * 14,
+			ry: (px - 0.5) * 16,
 			gx: px * 100,
 			gy: py * 100,
 			active: true,
@@ -53,7 +53,7 @@ export function ClevergyCardWidget({
 			)}
 			style={embedded ? { width: "100%", height: "100%" } : undefined}
 		>
-			{/* 3D Interactive Stage */}
+			{/* Full-size 3D Interactive Stage (zero wasted space, zero title clutter) */}
 			<div
 				onMouseMove={handleMouseMove}
 				onMouseLeave={handleMouseLeave}
@@ -67,18 +67,18 @@ export function ClevergyCardWidget({
 						setFlipped((f) => !f);
 					}
 				}}
-				className="relative flex flex-1 cursor-pointer items-center justify-center p-5 pb-20"
+				className="relative flex flex-1 cursor-pointer items-center justify-center p-3"
 				style={{
 					perspective: "1100px",
 					background:
-						"radial-gradient(circle at 50% 38%, #262626 0%, #101010 100%)",
+						"radial-gradient(circle at 50% 45%, #242424 0%, #101010 100%)",
 				}}
 			>
-				{/* Outer tilt wrapper */}
+				{/* Outer tilt wrapper filling the card */}
 				<div
-					className="relative h-full max-h-[280px] aspect-[5/7] transition-transform duration-150 ease-out"
+					className="relative h-full aspect-[5/7] max-w-full transition-transform duration-150 ease-out"
 					style={{
-						transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) scale(${tilt.active ? 1.03 : 1})`,
+						transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) scale(${tilt.active ? 1.02 : 1})`,
 						transformStyle: "preserve-3d",
 					}}
 				>
@@ -97,7 +97,7 @@ export function ClevergyCardWidget({
 							style={{
 								backfaceVisibility: "hidden",
 								WebkitBackfaceVisibility: "hidden",
-								boxShadow: "0 18px 36px rgba(0,0,0,0.65)",
+								boxShadow: "0 16px 32px rgba(0,0,0,0.65)",
 							}}
 						>
 							<img
@@ -122,7 +122,7 @@ export function ClevergyCardWidget({
 								backfaceVisibility: "hidden",
 								WebkitBackfaceVisibility: "hidden",
 								transform: "rotateY(180deg)",
-								boxShadow: "0 18px 36px rgba(0,0,0,0.65)",
+								boxShadow: "0 16px 32px rgba(0,0,0,0.65)",
 							}}
 						>
 							<img
@@ -143,51 +143,21 @@ export function ClevergyCardWidget({
 				</div>
 			</div>
 
-			{/* Bottom gradient + title + Girar pill */}
-			<div
-				className="pointer-events-none absolute inset-x-0 bottom-0 h-28"
-				style={{
-					background:
-						"linear-gradient(to top, rgba(16,16,16,0.98) 0%, rgba(16,16,16,0.7) 55%, transparent 100%)",
-				}}
-			/>
-
-			<div className="relative z-10 mt-auto flex items-end justify-between gap-3 p-5">
-				<div className="min-w-0 space-y-0.5">
-					<div className="flex items-center gap-1.5">
-						<h2 className="truncate text-[17px] font-semibold tracking-[-0.3px] text-white leading-tight">
-							Clevergy Cards
-						</h2>
-						<a
-							href="https://clevergy-cards.pages.dev/"
-							target="_blank"
-							rel="noopener noreferrer"
-							onClick={(e) => e.stopPropagation()}
-							aria-label="Ver los 50 cromos"
-							className="text-white/45 transition hover:text-white"
-						>
-							<ArrowUpRight className="h-3.5 w-3.5" />
-						</a>
-					</div>
-					<p className="truncate text-[13px] text-white/60">
-						{title} · {flipped ? "Reverso" : "Anverso"}
-					</p>
-				</div>
-
-				<button
-					type="button"
-					onClick={() => setFlipped((f) => !f)}
-					className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-medium text-black transition-opacity duration-150 hover:opacity-90 active:scale-[0.97]"
-				>
-					<RotateCw
-						className={cn(
-							"h-3.5 w-3.5 text-black/75 transition-transform duration-500",
-							flipped && "rotate-180",
-						)}
-					/>
-					<span>Girar</span>
-				</button>
-			</div>
+			{/* Single minimal floating flip button */}
+			<button
+				type="button"
+				onClick={() => setFlipped((f) => !f)}
+				aria-label={flipped ? "Ver anverso" : "Girar cromo"}
+				title={flipped ? "Ver anverso" : "Girar cromo"}
+				className="absolute right-3.5 bottom-3.5 z-20 inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white text-black transition-opacity duration-150 hover:opacity-90 active:scale-[0.95]"
+			>
+				<RotateCw
+					className={cn(
+						"h-3.5 w-3.5 transition-transform duration-500",
+						flipped && "rotate-180",
+					)}
+				/>
+			</button>
 		</article>
 	);
 }
