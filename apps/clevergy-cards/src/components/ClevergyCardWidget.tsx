@@ -1,4 +1,4 @@
-import { RotateCw, Shuffle } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -281,44 +281,24 @@ export function ClevergyCardWidget({
 				</div>
 			</div>
 
-			{/* Centered floating mini-dock: Girar + Otro aleatorio */}
-			<div
-				className="absolute bottom-3.5 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/70 p-1 backdrop-blur-md"
-				style={{ border: "1px solid rgba(255,255,255,0.16)" }}
-			>
+			{/* Single "Otro" button aligned bottom-right like the rest of the MFEs (click card to flip) */}
+			{!frontSrc && (
 				<button
 					type="button"
-					onClick={() => setFlipped((f) => !f)}
-					aria-label={flipped ? "Ver anverso" : "Girar cromo"}
-					className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium text-white/90 transition hover:bg-white/15 hover:text-white active:scale-[0.96]"
+					disabled={switching}
+					onClick={() => void pickRandomCard()}
+					aria-label="Ver otro cromo aleatorio"
+					className="absolute right-4 bottom-4 z-20 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-medium text-black transition-opacity duration-150 hover:opacity-90 active:scale-[0.97] disabled:cursor-wait disabled:opacity-65"
 				>
-					<RotateCw
+					<RefreshCw
 						className={cn(
-							"h-3.5 w-3.5 transition-transform duration-500",
-							flipped && "rotate-180",
+							"h-3.5 w-3.5 text-black/75 transition-transform duration-300",
+							switching && "animate-spin",
 						)}
 					/>
-					<span>Girar</span>
+					<span>{switching ? "..." : "Otro"}</span>
 				</button>
-
-				{!frontSrc && (
-					<button
-						type="button"
-						disabled={switching}
-						onClick={() => void pickRandomCard()}
-						aria-label="Ver otro cromo aleatorio"
-						className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-white px-3 text-xs font-medium text-black transition-opacity hover:opacity-90 active:scale-[0.96] disabled:cursor-wait disabled:opacity-65"
-					>
-						<Shuffle
-							className={cn(
-								"h-3.5 w-3.5",
-								switching && "animate-spin",
-							)}
-						/>
-						<span>Otro</span>
-					</button>
-				)}
-			</div>
+			)}
 		</article>
 	);
 }
