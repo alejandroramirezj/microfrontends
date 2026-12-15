@@ -115,12 +115,13 @@ export function PerretexWidget({
 	return (
 		<article
 			className={cn(
-				"group relative flex h-full w-full flex-col overflow-hidden bg-[#1a1a1a] text-white select-none",
+				"group relative flex flex-1 h-full w-full flex-col overflow-hidden bg-[#1a1a1a] text-white select-none",
 				embedded
-					? "rounded-none"
+					? "min-h-full rounded-none"
 					: "aspect-[4/5] max-w-[380px] rounded-[20px] border border-white/10",
 				className,
 			)}
+			style={embedded ? { position: "absolute", inset: 0 } : undefined}
 		>
 			{dog?.image && (
 				<img
@@ -135,7 +136,13 @@ export function PerretexWidget({
 				/>
 			)}
 
-			<div className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
+			<div
+				className="pointer-events-none absolute inset-x-0 bottom-0 h-40"
+				style={{
+					background:
+						"linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.42) 50%, rgba(0,0,0,0) 100%)",
+				}}
+			/>
 
 			<div className="relative mt-auto flex items-end justify-between gap-3 p-5">
 				<div className="min-w-0 space-y-0.5">

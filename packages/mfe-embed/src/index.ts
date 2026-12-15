@@ -115,11 +115,23 @@ export class MfeWidgetElement extends HTMLElement {
 
 		root.innerHTML = `
       <style>
-        :host { display: flex; flex-direction: column; width: 100%; height: 100%; contain: layout style; }
-        .mfe-mount { flex: 1; display: flex; flex-direction: column; width: 100%; height: 100%; }
+        :host { display: block; width: 100%; height: 100%; }
+        .mfe-mount {
+          position: relative;
+          display: flex;
+          flex-direction: column;
+          width: 100%;
+          height: 100%;
+          min-height: 100%;
+        }
+        .mfe-mount > * {
+          flex: 1 1 auto;
+          width: 100%;
+          min-height: 100%;
+        }
         .mfe-skeleton {
-          flex: 1; width: 100%; height: 100%; min-height: 360px; border-radius: 24px;
-          background: linear-gradient(90deg, #f4f4f5 25%, #e4e4e7 50%, #f4f4f5 75%);
+          flex: 1 1 auto; width: 100%; height: 100%; min-height: 360px;
+          background: linear-gradient(90deg, #1a1a1a 25%, #262626 50%, #1a1a1a 75%);
           background-size: 200% 100%;
           animation: mfe-shimmer 1.4s ease-in-out infinite;
         }
