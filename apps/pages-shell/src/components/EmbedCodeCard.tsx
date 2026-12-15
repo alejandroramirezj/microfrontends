@@ -1,16 +1,61 @@
-import { Check, Copy, Sparkle } from "lucide-react";
+import { Check, Copy, Search, Sparkle } from "lucide-react";
 import { useState } from "react";
 import { GalleryCard } from "@/components/ui/bento-card";
 import { MICROFRONTENDS, ROUTER_BASE_URL } from "@/registry/microfrontends";
 
 const EMBED_URL = `${ROUTER_BASE_URL}/embed.js`;
 
-function buildHtmlSnippet(mfeName: string): string {
-	return `<script type="module" src="${EMBED_URL}"></script>
-<mfe-widget name="${mfeName}" style="max-width:380px"></mfe-widget>`;
+export type MfeParams = Record<string, string | undefined>;
+
+export interface PresetOption {
+	id: string;
+	label: string;
+	params: MfeParams;
 }
 
-function buildAiPrompt(mfeName: string, title: string): string {
+export const PERRETEX_PRESETS: PresetOption[] = [
+	{ id: "random", label: "Aleatorio", params: {} },
+	{ id: "bulldog", label: "Bulldog", params: { breed: "bulldog" } },
+	{ id: "small", label: "Pequeños", params: { size: "pequeño" } },
+	{ id: "young", label: "≤ 2 años", params: { "max-age": "2" } },
+	{ id: "madrid", label: "Madrid", params: { zone: "Madrid" } },
+];
+
+export const RECETAS_PRESETS: PresetOption[] = [
+	{ id: "random", label: "Aleatorio", params: {} },
+	{ id: "boniato", label: "Boniato", params: { query: "boniato" } },
+	{ id: "postres", label: "Postres", params: { category: "Postres" } },
+	{
+		id: "cheesecake",
+		label: "1 receta",
+		params: { slug: "cheesecake-de-lotus" },
+	},
+	{
+		id: "multi",
+		label: "Multi (2)",
+		params: { slugs: "cheesecake-de-lotus,galletas-saludables-en-air-fryer" },
+	},
+];
+
+function serializeAttrs(params: MfeParams): string {
+	return Object.entries(params)
+		.filter(([, v]) => Boolean(v && v.trim()))
+		.map(([k, v]) => ` ${k}="${v}"`)
+		.join("");
+}
+
+function buildHtmlSnippet(mfeName: string, params: MfeParams): string {
+	const attrs = serializeAttrs(params);
+	return `<script type="module" src="${EMBED_URL}"></script>
+<mfe-widget name="${mfeName}"${attrs} style="max-width:380px"></mfe-widget>`;
+}
+
+function buildAiPrompt(
+	mfeName: string,
+	title: string,
+	params: MfeParams,
+): string {
+	const attrs = serializeAttrs(params);
 	const extraParams =
 		mfeName === "recetaspati"
 			? `\nAtributos dinámicos opcionales (ideales para conectar con un input o respuesta de MCP):
@@ -37,7 +82,7 @@ Es un Web Component con Shadow DOM: no usa iframes, trae sus propios estilos enc
 <script type="module" src="${EMBED_URL}"></script>
 
 2) Coloca el componente donde quieras que aparezca:
-<mfe-widget name="${mfeName}"></mfe-widget>
+<mfe-widget name="${mfeName}"${attrs}></mfe-widget>
 ${extraParams}
 Tamaño y estilo:
 - Ocupa el 100% del ancho de su contenedor con proporción 4:5 por defecto. Limita el ancho con CSS, por ejemplo: style="max-width:380px".
@@ -46,23 +91,38 @@ Tamaño y estilo:
 
 Según el framework:
 - HTML, WordPress o Astro: pega los dos fragmentos tal cual.
-- React o Next.js: carga el script con useEffect (o con <Script type="module" strategy="afterInteractive"> de next/script) y renderiza <mfe-widget name="${mfeName}" />. En Next.js hazlo en un componente con "use client".
-- TypeScript con JSX: declara el elemento para evitar errores de tipos:
-  declare global { namespace JSX { interface IntrinsicElements { "mfe-widget": React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> & { name?: string; slug?: string; slugs?: string; query?: string; category?: string } } } }
+- React o Next.js: carga el script con useEffect (o con <Script type="module" strategy="afterInteractive"> de next/script) y renderiza <mfe-widget name="${mfeName}"${attrs} />. En Next.js hazlo en un componente con "use client".
 
 No hace falta API key, CORS ni ninguna configuración en el servidor.`;
 }
 
 type CopyTarget = "html" | "ai" | null;
 
-export function EmbedCodeCard() {
+export interface EmbedCodeCardProps {
+	paramsByMfe: Record<string, MfeParams>;
+	onChangeParams: (mfeName: string, nextParams: MfeParams) => void;
+}
+
+export function EmbedCodeCard({
+	paramsByMfe,
+	onChangeParams,
+}: EmbedCodeCardProps) {
 	const [selected, setSelected] = useState(MICROFRONTENDS[0].mfeName);
+	const [searchText, setSearchText] = useState("");
 	const [copied, setCopied] = useState<CopyTarget>(null);
 
 	const active =
 		MICROFRONTENDS.find((m) => m.mfeName === selected) ?? MICROFRONTENDS[0];
-	const snippet = buildHtmlSnippet(active.mfeName);
-	const aiPrompt = buildAiPrompt(active.mfeName, active.title);
+	const currentParams = paramsByMfe[active.mfeName] ?? {};
+	const presets =
+		active.mfeName === "recetaspati" ? RECETAS_PRESETS : PERRETEX_PRESETS;
+
+	const snippet = buildHtmlSnippet(active.mfeName, currentParams);
+	const aiPrompt = buildAiPrompt(active.mfeName, active.title, currentParams);
+
+	function isPresetActive(preset: PresetOption): boolean {
+		return JSON.stringify(preset.params) === JSON.stringify(currentParams);
+	}
 
 	async function copy(text: string, target: Exclude<CopyTarget, null>) {
 		try {
@@ -74,16 +134,29 @@ export function EmbedCodeCard() {
 		}
 	}
 
+	function handleSearchSubmit(e: React.FormEvent) {
+		e.preventDefault();
+		const q = searchText.trim();
+		if (active.mfeName === "recetaspati") {
+			onChangeParams("recetaspati", q ? { query: q } : {});
+		} else if (active.mfeName === "perretex") {
+			onChangeParams("perretex", q ? { breed: q } : {});
+		}
+	}
+
 	return (
 		<GalleryCard className="p-5">
 			<div className="flex items-center justify-between gap-2">
-				<span className="text-xs font-medium text-white/55">Embed</span>
+				<span className="text-xs font-medium text-white/55">Probar & Embed</span>
 				<div className="flex items-center gap-1 rounded-full bg-black/60 p-0.5">
 					{MICROFRONTENDS.map((mfe) => (
 						<button
 							key={mfe.id}
 							type="button"
-							onClick={() => setSelected(mfe.mfeName)}
+							onClick={() => {
+								setSelected(mfe.mfeName);
+								setSearchText("");
+							}}
 							className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
 								selected === mfe.mfeName
 									? "bg-white text-black"
@@ -96,9 +169,53 @@ export function EmbedCodeCard() {
 				</div>
 			</div>
 
-			<p className="mt-2.5 text-sm leading-5 text-white/60">
-				Pega estas dos líneas en cualquier web. Sin iframes ni configuración.
-			</p>
+			{/* Visual preset pills (live-updates the MFE card on screen) */}
+			<div className="mt-3.5 flex flex-wrap gap-1.5">
+				{presets.map((preset) => {
+					const activePreset = isPresetActive(preset);
+					return (
+						<button
+							key={preset.id}
+							type="button"
+							onClick={() => {
+								setSearchText("");
+								onChangeParams(active.mfeName, preset.params);
+							}}
+							className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+								activePreset
+									? "bg-white text-black"
+									: "bg-white/10 text-white/75 hover:bg-white/20 hover:text-white"
+							}`}
+						>
+							{preset.label}
+						</button>
+					);
+				})}
+			</div>
+
+			{/* Quick live filter input */}
+			<form onSubmit={handleSearchSubmit} className="mt-2.5 flex items-center gap-1.5">
+				<div className="relative flex-1">
+					<Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-white/40" />
+					<input
+						type="text"
+						value={searchText}
+						onChange={(e) => setSearchText(e.target.value)}
+						placeholder={
+							active.mfeName === "recetaspati"
+								? "Buscar ingrediente (ej. boniato)..."
+								: "Filtrar raza (ej. shiba, bulldog)..."
+						}
+						className="h-8 w-full rounded-full bg-black/70 pr-3 pl-8 text-xs text-white placeholder:text-white/35 focus:outline-none focus:ring-1 focus:ring-white/30"
+					/>
+				</div>
+				<button
+					type="submit"
+					className="h-8 shrink-0 cursor-pointer rounded-full bg-white/10 px-3 text-[11px] font-medium text-white transition hover:bg-white/20"
+				>
+					Probar
+				</button>
+			</form>
 
 			<pre className="mt-3.5 whitespace-pre-wrap break-all rounded-[10px] bg-black/70 p-3 text-[11px] leading-relaxed text-white/80">
 				<code>{snippet}</code>

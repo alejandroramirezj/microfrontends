@@ -1,6 +1,7 @@
 import { MfeWidget } from "@microfrontends/embed/react";
 import { ArrowUpRight } from "lucide-react";
-import { EmbedCodeCard } from "@/components/EmbedCodeCard";
+import { useState } from "react";
+import { EmbedCodeCard, type MfeParams } from "@/components/EmbedCodeCard";
 import { GalleryCard } from "@/components/ui/bento-card";
 import {
 	MICROFRONTENDS,
@@ -10,6 +11,17 @@ import {
 
 export function App() {
 	const [firstMfe, secondMfe, ...extraMfes] = MICROFRONTENDS;
+	const [paramsByMfe, setParamsByMfe] = useState<Record<string, MfeParams>>({
+		perretex: {},
+		recetaspati: {},
+	});
+
+	function handleChangeParams(mfeName: string, nextParams: MfeParams) {
+		setParamsByMfe((prev) => ({
+			...prev,
+			[mfeName]: nextParams,
+		}));
+	}
 
 	return (
 		<main className="min-h-screen w-full bg-black p-5 text-white">
@@ -107,7 +119,11 @@ export function App() {
 						.map((item) => (
 							<GalleryCard key={item.id} className={item.aspectClass}>
 								<div className="absolute inset-0">
-									<MfeWidget name={item.mfeName} baseUrl={ROUTER_BASE_URL} />
+									<MfeWidget
+										name={item.mfeName}
+										baseUrl={ROUTER_BASE_URL}
+										params={paramsByMfe[item.mfeName]}
+									/>
 								</div>
 							</GalleryCard>
 						))}
@@ -118,7 +134,11 @@ export function App() {
 					{firstMfe && (
 						<GalleryCard className={firstMfe.aspectClass}>
 							<div className="absolute inset-0">
-								<MfeWidget name={firstMfe.mfeName} baseUrl={ROUTER_BASE_URL} />
+								<MfeWidget
+									name={firstMfe.mfeName}
+									baseUrl={ROUTER_BASE_URL}
+									params={paramsByMfe[firstMfe.mfeName]}
+								/>
 							</div>
 						</GalleryCard>
 					)}
@@ -127,7 +147,11 @@ export function App() {
 						.map((item) => (
 							<GalleryCard key={item.id} className={item.aspectClass}>
 								<div className="absolute inset-0">
-									<MfeWidget name={item.mfeName} baseUrl={ROUTER_BASE_URL} />
+									<MfeWidget
+										name={item.mfeName}
+										baseUrl={ROUTER_BASE_URL}
+										params={paramsByMfe[item.mfeName]}
+									/>
 								</div>
 							</GalleryCard>
 						))}
@@ -138,7 +162,11 @@ export function App() {
 					{secondMfe && (
 						<GalleryCard className={secondMfe.aspectClass}>
 							<div className="absolute inset-0">
-								<MfeWidget name={secondMfe.mfeName} baseUrl={ROUTER_BASE_URL} />
+								<MfeWidget
+									name={secondMfe.mfeName}
+									baseUrl={ROUTER_BASE_URL}
+									params={paramsByMfe[secondMfe.mfeName]}
+								/>
 							</div>
 						</GalleryCard>
 					)}
@@ -147,21 +175,32 @@ export function App() {
 						.map((item) => (
 							<GalleryCard key={item.id} className={item.aspectClass}>
 								<div className="absolute inset-0">
-									<MfeWidget name={item.mfeName} baseUrl={ROUTER_BASE_URL} />
+									<MfeWidget
+										name={item.mfeName}
+										baseUrl={ROUTER_BASE_URL}
+										params={paramsByMfe[item.mfeName]}
+									/>
 								</div>
 							</GalleryCard>
 						))}
 				</div>
 
-				{/* Column 3: Embed card */}
+				{/* Column 3: Interactive Playground & Embed card */}
 				<div className="flex flex-col gap-5">
-					<EmbedCodeCard />
+					<EmbedCodeCard
+						paramsByMfe={paramsByMfe}
+						onChangeParams={handleChangeParams}
+					/>
 					{extraMfes
 						.filter((_, i) => i % 4 === 2)
 						.map((item) => (
 							<GalleryCard key={item.id} className={item.aspectClass}>
 								<div className="absolute inset-0">
-									<MfeWidget name={item.mfeName} baseUrl={ROUTER_BASE_URL} />
+									<MfeWidget
+										name={item.mfeName}
+										baseUrl={ROUTER_BASE_URL}
+										params={paramsByMfe[item.mfeName]}
+									/>
 								</div>
 							</GalleryCard>
 						))}
