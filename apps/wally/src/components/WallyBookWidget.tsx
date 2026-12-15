@@ -178,30 +178,41 @@ export function WallyBookWidget({
 			)}
 			style={embedded ? { width: "100%", height: "100%" } : undefined}
 		>
-			{/* Full-size book filling the card (zero wasted space, zero title clutter) */}
+			{/* Full-size uncropped book filling the card (object-contain so nothing is ever cropped) */}
 			<div
-				key={`inline-${inlinePage}-${inlineFlip ?? "init"}`}
-				className={cn(
-					"relative flex-1 w-full h-full overflow-hidden",
-					inlineFlip === "next" && "wally-flip-next",
-					inlineFlip === "prev" && "wally-flip-prev",
-				)}
+				className="relative flex flex-1 w-full h-full items-center justify-center overflow-hidden p-2.5"
+				style={{
+					background:
+						"radial-gradient(circle at 50% 45%, #242424 0%, #101010 100%)",
+				}}
 			>
-				<img
-					src={pageUrl(inlinePage, false)}
-					alt={`Página ${inlinePage} del libro de Wally`}
-					onClick={openBookAtCurrentPage}
-					className="h-full w-full cursor-pointer object-cover transition-transform duration-300 ease-out group-hover:scale-[1.015]"
-				/>
-
-				{/* Subtle hardcover spine crease on left edge */}
 				<div
-					className="pointer-events-none absolute inset-y-0 left-0 w-4"
+					key={`inline-${inlinePage}-${inlineFlip ?? "init"}`}
+					onClick={openBookAtCurrentPage}
+					className={cn(
+						"relative h-full max-w-full cursor-pointer overflow-hidden rounded-r-[10px] rounded-l-[3px] transition-transform duration-300 ease-out group-hover:scale-[1.015]",
+						inlineFlip === "next" && "wally-flip-next",
+						inlineFlip === "prev" && "wally-flip-prev",
+					)}
 					style={{
-						background:
-							"linear-gradient(to right, rgba(0,0,0,0.42) 0%, rgba(255,255,255,0.2) 32%, rgba(0,0,0,0.12) 55%, transparent 100%)",
+						boxShadow: "-4px 10px 24px rgba(0,0,0,0.6)",
 					}}
-				/>
+				>
+					<img
+						src={pageUrl(inlinePage, false)}
+						alt={`Página ${inlinePage} del libro de Wally`}
+						className="block h-full w-auto max-w-full object-contain"
+					/>
+
+					{/* Subtle hardcover spine crease on left edge */}
+					<div
+						className="pointer-events-none absolute inset-y-0 left-0 w-3.5"
+						style={{
+							background:
+								"linear-gradient(to right, rgba(0,0,0,0.42) 0%, rgba(255,255,255,0.2) 32%, rgba(0,0,0,0.12) 55%, transparent 100%)",
+						}}
+					/>
+				</div>
 			</div>
 
 			{/* Minimal floating controls at bottom: inline page-turn + expand to full double-page book */}
