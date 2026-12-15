@@ -25,6 +25,9 @@ export function MfeWidget({
 		if (!host) return;
 
 		const el = document.createElement("mfe-widget");
+		el.style.display = "block";
+		el.style.width = "100%";
+		el.style.height = "100%";
 		if (name) el.setAttribute("name", name);
 		if (src) el.setAttribute("src", src);
 		if (baseUrl) el.setAttribute("base-url", baseUrl);

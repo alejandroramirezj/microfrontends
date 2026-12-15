@@ -2,7 +2,9 @@
 
 @layer base {
   body {
-    font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-family: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    background-color: #000000;
+    color: #ffffff;
   }
   code,
   pre {

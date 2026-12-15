@@ -1,6 +1,5 @@
 import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Skeleton } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 export interface DogData {
@@ -95,17 +94,17 @@ export function PerretexWidget({
 		return (
 			<div
 				className={cn(
-					"relative flex h-full min-h-[440px] w-full flex-col justify-end overflow-hidden rounded-[28px] bg-neutral-100 p-5",
+					"relative flex h-full w-full flex-col justify-end overflow-hidden bg-[#1a1a1a] p-5",
+					embedded ? "rounded-none" : "min-h-[440px] rounded-[20px]",
 					className,
 				)}
 			>
-				<Skeleton className="absolute inset-0 rounded-none" />
-				<div className="relative flex items-end justify-between gap-4">
+				<div className="flex items-end justify-between gap-4">
 					<div className="space-y-2">
-						<Skeleton className="h-7 w-36 rounded-lg bg-neutral-300/80" />
-						<Skeleton className="h-4 w-48 rounded-md bg-neutral-300/70" />
+						<div className="h-5 w-28 animate-pulse rounded bg-white/10" />
+						<div className="h-3.5 w-40 animate-pulse rounded bg-white/10" />
 					</div>
-					<Skeleton className="h-10 w-28 rounded-full bg-neutral-300/80" />
+					<div className="h-9 w-20 animate-pulse rounded-full bg-white/15" />
 				</div>
 			</div>
 		);
@@ -116,12 +115,13 @@ export function PerretexWidget({
 	return (
 		<article
 			className={cn(
-				"group relative flex flex-1 h-full min-h-[440px] w-full flex-col overflow-hidden bg-neutral-900 text-white select-none",
-				embedded ? "rounded-none" : "max-w-[420px] rounded-[28px] shadow-xl",
+				"group relative flex h-full w-full flex-col overflow-hidden bg-[#1a1a1a] text-white select-none",
+				embedded
+					? "rounded-none"
+					: "aspect-[4/5] max-w-[380px] rounded-[20px] border border-white/10",
 				className,
 			)}
 		>
-			{/* Clean full-bleed photo */}
 			{dog?.image && (
 				<img
 					src={dog.image}
@@ -135,20 +135,18 @@ export function PerretexWidget({
 				/>
 			)}
 
-			{/* Subtle bottom-only editorial gradient so the photo breathes */}
-			<div className="pointer-events-none absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
+			<div className="pointer-events-none absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-black/80 via-black/35 to-transparent" />
 
-			{/* Single clean footer row: Name + Breed · Age on left, crisp tactile button on right */}
-			<div className="relative mt-auto flex items-end justify-between gap-4 p-5 sm:p-6">
-				<div className="min-w-0 space-y-1">
-					<h2 className="truncate text-2xl font-bold tracking-tight text-white sm:text-[26px] leading-tight">
+			<div className="relative mt-auto flex items-end justify-between gap-3 p-5">
+				<div className="min-w-0 space-y-0.5">
+					<h2 className="truncate text-lg font-semibold tracking-[-0.3px] text-white leading-tight">
 						{dog?.name}
 					</h2>
-					<p className="truncate text-sm font-medium text-white/80">
+					<p className="truncate text-[13px] font-normal text-white/75">
 						{metaParts.join(" · ")}
 					</p>
 					{error && (
-						<p className="pt-1 text-xs font-medium text-red-300">{error}</p>
+						<p className="pt-1 text-[11px] text-red-300">{error}</p>
 					)}
 				</div>
 
@@ -157,15 +155,15 @@ export function PerretexWidget({
 					disabled={switching}
 					onClick={() => void fetchDog(false)}
 					aria-label="Ver otro perro"
-					className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-white px-4 text-[13px] font-semibold text-neutral-950 shadow-[0_8px_24px_rgba(0,0,0,0.28)] transition-all duration-200 hover:bg-neutral-100 hover:scale-[1.02] active:scale-[0.97] disabled:cursor-wait disabled:opacity-80"
+					className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-medium text-black transition-opacity duration-150 hover:opacity-90 active:scale-[0.97] disabled:cursor-wait disabled:opacity-70"
 				>
 					<RefreshCw
 						className={cn(
-							"h-3.5 w-3.5 text-neutral-700 transition-transform duration-300",
+							"h-3.5 w-3.5 text-black/75 transition-transform duration-300",
 							switching && "animate-spin",
 						)}
 					/>
-					<span>{switching ? "Cargando" : "Otro"}</span>
+					<span>{switching ? "..." : "Otro"}</span>
 				</button>
 			</div>
 		</article>

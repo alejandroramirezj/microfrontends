@@ -1,144 +1,198 @@
 import { MfeWidget } from "@microfrontends/embed/react";
-import { ArrowUpRight, Layers, Plus, Sparkles } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { EmbedCodeCard } from "@/components/EmbedCodeCard";
-import { Badge, BentoCard } from "@/components/ui/bento-card";
-import { MICROFRONTENDS, ROUTER_BASE_URL } from "@/registry/microfrontends";
+import { GalleryCard } from "@/components/ui/bento-card";
+import {
+	MICROFRONTENDS,
+	REPO_URL,
+	ROUTER_BASE_URL,
+} from "@/registry/microfrontends";
 
 export function App() {
+	// Distribute extra future microfrontends evenly across columns 1, 2, 3
+	const extraMfes = MICROFRONTENDS.slice(1);
+	const primaryMfe = MICROFRONTENDS[0];
+
 	return (
-		<div className="min-h-screen bg-[#f5f4f0] px-4 py-8 text-neutral-950 sm:px-6 lg:px-10 lg:py-12">
-			<div className="mx-auto max-w-6xl">
-				{/* Dann Petty-inspired clean editorial Bento Grid */}
-				<div className="grid auto-rows-[minmax(220px,auto)] grid-cols-1 gap-5 md:grid-cols-12">
-					{/* 1. Intro / Brand Tile */}
-					<BentoCard className="justify-between p-7 md:col-span-6 lg:col-span-7">
-						<div className="flex items-center justify-between gap-3">
-							<Badge className="border-neutral-200 bg-neutral-100 text-neutral-800">
-								<Sparkles className="h-3.5 w-3.5 text-orange-500" />
-								Cloudflare Pages + Workers MFE
-							</Badge>
-							<span className="text-xs font-semibold text-neutral-400">
-								{MICROFRONTENDS.length} activo
-								{MICROFRONTENDS.length === 1 ? "" : "s"}
-							</span>
-						</div>
-
-						<div className="my-6 space-y-3">
-							<h1 className="text-3xl font-extrabold tracking-tight text-neutral-950 sm:text-4xl lg:text-[42px] lg:leading-[1.08]">
-								Microfrontends vivos,
-								<br />
-								<span className="text-neutral-400">
-									alineados en un mismo lienzo.
-								</span>
-							</h1>
-							<p className="max-w-xl text-sm leading-relaxed text-neutral-600 sm:text-base">
-								Cada tarjeta es un <strong>Cloudflare Worker</strong>{" "}
-								independiente montado en el DOM real mediante{" "}
-								<strong>Web Components + Shadow DOM</strong>. Cero iframes,
-								despliegue autónomo por commit y reutilizable en cualquier web.
-							</p>
-						</div>
-
-						<div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-neutral-500">
-							<span className="rounded-full bg-neutral-100 px-3 py-1">
-								React + Tailwind + shadcn/ui
-							</span>
-							<span className="rounded-full bg-neutral-100 px-3 py-1">
-								Service Bindings
-							</span>
-							<span className="rounded-full bg-neutral-100 px-3 py-1">
-								Shadow DOM ES Modules
-							</span>
-						</div>
-					</BentoCard>
-
-					{/* 2. Dynamic Microfrontends from Registry */}
-					{MICROFRONTENDS.map((item) => (
-						<BentoCard
-							key={item.id}
-							className={`p-0 ${item.spanClass}`}
-						>
-							<div className="absolute inset-0">
-								<MfeWidget name={item.mfeName} baseUrl={ROUTER_BASE_URL} />
-							</div>
+		<main className="min-h-screen w-full bg-black p-5 text-white">
+			{/* Full-bleed 4-column masonry with uniform 20px gutters (dannpetty.com rhythm) */}
+			<div className="grid grid-cols-1 items-start gap-5 sm:grid-cols-2 lg:grid-cols-4">
+				{/* Column 0: Identity + Links */}
+				<div className="flex flex-col gap-5">
+					<GalleryCard className="p-5">
+						<h1 className="text-xl font-semibold tracking-[-0.3px] text-white">
+							Microfrontends
+						</h1>
+						<p className="mt-3 text-sm leading-5 text-white/60">
+							Colección de microfrontends independientes desplegados en{" "}
 							<a
-								href={item.standaloneUrl}
+								href="https://developers.cloudflare.com/workers/framework-guides/web-apps/microfrontends/"
 								target="_blank"
 								rel="noopener noreferrer"
-								title={`Abrir ${item.title} en pestaña propia`}
-								className="absolute right-3 bottom-3 z-20 hidden h-8 w-8 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-md transition hover:bg-black/80"
+								className="text-white underline decoration-white/30 underline-offset-2 transition-colors hover:decoration-white"
 							>
-								<ArrowUpRight className="h-4 w-4" />
-							</a>
-						</BentoCard>
-					))}
+								Cloudflare Workers
+							</a>{" "}
+							y ensamblados aquí mediante Shadow DOM y módulos ES nativos.
+						</p>
+						<p className="mt-3 text-sm leading-5 text-white/60">
+							Cada pieza vive en su propio Worker con despliegue autónomo y se
+							puede incrustar en cualquier web con una sola etiqueta HTML.
+						</p>
 
-					{/* 3. Embed Snippet Tile */}
-					<EmbedCodeCard className="md:col-span-6 lg:col-span-7" />
-
-					{/* 4. Next Microfrontend Slot */}
-					<BentoCard className="justify-between border-dashed border-neutral-300 bg-white/60 p-6 md:col-span-6 lg:col-span-4">
-						<div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-neutral-900 text-white">
-							<Plus className="h-5 w-5" />
-						</div>
-						<div className="mt-6 space-y-1.5">
-							<h3 className="text-lg font-bold tracking-tight text-neutral-950">
-								Siguiente Microfrontend
-							</h3>
-							<p className="text-sm text-neutral-500">
-								Crea una carpeta en <code>apps/tu-mfe</code>, añádela al router
-								y regístrala en <code>src/registry/microfrontends.ts</code>.
-							</p>
-						</div>
-					</BentoCard>
-
-					{/* 5. Architecture Mini Tile */}
-					<BentoCard className="justify-between bg-neutral-950 p-6 text-white md:col-span-6 lg:col-span-8">
-						<div className="flex items-center justify-between">
-							<span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-orange-400">
-								<Layers className="h-4 w-4" />
-								Flujo de publicación
-							</span>
+						<div className="mt-5 flex flex-wrap items-center gap-2">
 							<a
-								href={`${ROUTER_BASE_URL}/perretex`}
+								href={REPO_URL}
 								target="_blank"
 								rel="noopener noreferrer"
-								className="inline-flex items-center gap-1 text-xs font-semibold text-neutral-300 transition hover:text-white"
+								className="inline-flex h-8 items-center gap-1 rounded-full bg-white px-3.5 text-xs font-medium text-black transition-opacity hover:opacity-90"
 							>
-								Ver /perretex standalone
+								GitHub
 								<ArrowUpRight className="h-3.5 w-3.5" />
 							</a>
+							<a
+								href={`${ROUTER_BASE_URL}/embed.js`}
+								target="_blank"
+								rel="noopener noreferrer"
+								className="inline-flex h-8 items-center gap-1 rounded-full bg-white/10 px-3.5 text-xs font-medium text-white transition-colors hover:bg-white/20"
+							>
+								embed.js
+							</a>
+						</div>
+					</GalleryCard>
+
+					<GalleryCard className="p-5">
+						<div className="flex items-center justify-between text-xs text-white/55">
+							<span>Runtime</span>
+							<span className="text-[11px]">Edge</span>
+						</div>
+						<p className="mt-2 text-sm font-medium text-white">
+							Cloudflare Workers + Pages
+						</p>
+						<p className="mt-0.5 text-xs text-white/55">
+							Service Bindings · Shadow DOM
+						</p>
+					</GalleryCard>
+				</div>
+
+				{/* Column 1: Primary live Microfrontend (Perretex) */}
+				<div className="flex flex-col gap-5">
+					{primaryMfe && (
+						<GalleryCard className={primaryMfe.aspectClass}>
+							<div className="absolute inset-0">
+								<MfeWidget
+									name={primaryMfe.mfeName}
+									baseUrl={ROUTER_BASE_URL}
+								/>
+							</div>
+						</GalleryCard>
+					)}
+					{extraMfes
+						.filter((_, i) => i % 3 === 0)
+						.map((item) => (
+							<GalleryCard key={item.id} className={item.aspectClass}>
+								<div className="absolute inset-0">
+									<MfeWidget name={item.mfeName} baseUrl={ROUTER_BASE_URL} />
+								</div>
+							</GalleryCard>
+						))}
+				</div>
+
+				{/* Column 2: Embed snippet + active index */}
+				<div className="flex flex-col gap-5">
+					<EmbedCodeCard />
+
+					<GalleryCard className="p-5">
+						<div className="flex items-center justify-between">
+							<span className="text-xs font-medium text-white/55">
+								Activos
+							</span>
+							<span className="text-[11px] text-white/55">
+								{MICROFRONTENDS.length}/{MICROFRONTENDS.length}
+							</span>
 						</div>
 
-						<div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-							<div className="rounded-2xl border border-white/10 bg-white/5 p-3.5">
-								<div className="text-[11px] font-semibold text-neutral-400">
-									1. Worker aislado
+						<ul className="mt-3 divide-y divide-white/10">
+							{MICROFRONTENDS.map((mfe) => (
+								<li
+									key={mfe.id}
+									className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0"
+								>
+									<div className="min-w-0">
+										<p className="truncate text-sm font-medium text-white">
+											{mfe.title}
+										</p>
+										<p className="truncate text-[11px] text-white/55">
+											{mfe.name} · {mfe.route}
+										</p>
+									</div>
+									<a
+										href={mfe.standaloneUrl}
+										target="_blank"
+										rel="noopener noreferrer"
+										className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/80 transition-colors hover:bg-white/20 hover:text-white"
+										title={`Abrir ${mfe.title}`}
+									>
+										<ArrowUpRight className="h-3.5 w-3.5" />
+									</a>
+								</li>
+							))}
+						</ul>
+					</GalleryCard>
+
+					{extraMfes
+						.filter((_, i) => i % 3 === 1)
+						.map((item) => (
+							<GalleryCard key={item.id} className={item.aspectClass}>
+								<div className="absolute inset-0">
+									<MfeWidget name={item.mfeName} baseUrl={ROUTER_BASE_URL} />
 								</div>
-								<div className="mt-1 text-sm font-bold">
-									apps/perretex → widget.js
-								</div>
-							</div>
-							<div className="rounded-2xl border border-white/10 bg-white/5 p-3.5">
-								<div className="text-[11px] font-semibold text-neutral-400">
-									2. Cloudflare Router
-								</div>
-								<div className="mt-1 text-sm font-bold">
-									/embed.js + Service Bindings
-								</div>
-							</div>
-							<div className="rounded-2xl border border-white/10 bg-white/5 p-3.5">
-								<div className="text-[11px] font-semibold text-neutral-400">
-									3. Cloudflare Pages
-								</div>
-								<div className="mt-1 text-sm font-bold">
-									Bento Grid + cualquier web
-								</div>
-							</div>
+							</GalleryCard>
+						))}
+				</div>
+
+				{/* Column 3: Quick guide to add more MFEs */}
+				<div className="flex flex-col gap-5">
+					<GalleryCard className="p-5">
+						<div className="flex items-center justify-between text-xs text-white/55">
+							<span>Añadir MFE</span>
+							<span className="text-[11px]">3 pasos</span>
 						</div>
-					</BentoCard>
+						<ol className="mt-3 space-y-2.5 text-sm leading-5 text-white/60">
+							<li>
+								<span className="font-medium text-white">1.</span> Crea el
+								Worker en <code className="text-xs text-white/85">apps/</code>{" "}
+								exportando <code className="text-xs text-white/85">widget.js</code>.
+							</li>
+							<li>
+								<span className="font-medium text-white">2.</span> Añade su
+								Service Binding en{" "}
+								<code className="text-xs text-white/85">
+									router/wrangler.jsonc
+								</code>
+								.
+							</li>
+							<li>
+								<span className="font-medium text-white">3.</span> Regístralo en{" "}
+								<code className="text-xs text-white/85">
+									registry/microfrontends.ts
+								</code>
+								.
+							</li>
+						</ol>
+					</GalleryCard>
+
+					{extraMfes
+						.filter((_, i) => i % 3 === 2)
+						.map((item) => (
+							<GalleryCard key={item.id} className={item.aspectClass}>
+								<div className="absolute inset-0">
+									<MfeWidget name={item.mfeName} baseUrl={ROUTER_BASE_URL} />
+								</div>
+							</GalleryCard>
+						))}
 				</div>
 			</div>
-		</div>
+		</main>
 	);
 }

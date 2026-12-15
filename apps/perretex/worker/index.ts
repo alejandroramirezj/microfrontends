@@ -22,11 +22,18 @@ function formatAge(age?: number | string | null, unit?: string | null): string {
 	if (age === null || age === undefined || age === "") {
 		return "Edad desconocida";
 	}
-	const cleanUnit = unit?.trim();
+	const num = Number(age);
+	const cleanUnit = unit?.trim().toLowerCase();
+	if (num === 1 && (!cleanUnit || cleanUnit === "años" || cleanUnit === "año")) {
+		return "1 año";
+	}
+	if (num === 1 && (cleanUnit === "meses" || cleanUnit === "mes")) {
+		return "1 mes";
+	}
 	if (cleanUnit) {
 		return `${age} ${cleanUnit}`;
 	}
-	return Number(age) === 1 ? "1 año" : `${age} años`;
+	return num === 1 ? "1 año" : `${age} años`;
 }
 
 export default {
