@@ -69,8 +69,12 @@ function serializeAttrs(params: MfeParams): string {
 
 function buildHtmlSnippet(mfeName: string, params: MfeParams): string {
 	const attrs = serializeAttrs(params);
+	const style =
+		mfeName === "clevergy-game"
+			? "max-width:360px;--mfe-aspect:3/5"
+			: "max-width:380px";
 	return `<script type="module" src="${EMBED_URL}"></script>
-<mfe-widget name="${mfeName}"${attrs} style="max-width:380px"></mfe-widget>`;
+<mfe-widget name="${mfeName}"${attrs} style="${style}"></mfe-widget>`;
 }
 
 function buildAiPrompt(

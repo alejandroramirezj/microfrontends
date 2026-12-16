@@ -72,6 +72,6 @@ export const MICROFRONTENDS: MicrofrontendItem[] = [
 		route: "/clevergy-game",
 		mfeName: "clevergy-game",
 		standaloneUrl: `${ROUTER_BASE_URL}/clevergy-game`,
-		aspectClass: "aspect-[4/5]",
+		aspectClass: "aspect-[3/5]",
 	},
 ];

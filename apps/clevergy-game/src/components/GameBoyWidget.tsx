@@ -47,7 +47,7 @@ export function ClevergyGameWidget({
 				"group relative flex flex-1 flex-col overflow-hidden bg-[#141414] text-white select-none",
 				embedded
 					? "rounded-none"
-					: "aspect-[4/5] max-w-[380px] rounded-[20px] border border-white/10",
+					: "aspect-[3/5] max-w-[360px] rounded-[20px] border border-white/10",
 				className,
 			)}
 			style={embedded ? { width: "100%", height: "100%" } : undefined}
@@ -95,46 +95,61 @@ export function ClevergyGameWidget({
 					</div>
 				</>
 			) : (
-				/* Live real Clevergy Game running in portrait Game Boy mode inside the 4:5 tile */
-				<div className="relative h-full w-full flex-1 bg-black">
-					{!frameLoaded && (
-						<div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#141414]">
-							<div className="h-7 w-7 animate-spin rounded-full border-2 border-white/20 border-t-white" />
-							<span className="text-[11px] font-medium text-white/55">
-								Cargando Clevergy Game...
+				/* Live real Clevergy Game scaled to fit the portrait Game Boy layout with zero cropping */
+				<div className="flex h-full w-full flex-1 flex-col bg-[#0e0e0e]">
+					{/* Slim 28px top frame bar above the game viewport so controls never overlap the HUD */}
+					<div
+						className="flex h-7 shrink-0 items-center justify-between bg-[#141414] px-3"
+						style={{ borderBottom: "1px solid rgba(255,255,255,0.08)" }}
+					>
+						<div className="flex items-center gap-1.5">
+							<span
+								className="h-1.5 w-1.5 rounded-full bg-red-500"
+								aria-hidden="true"
+							/>
+							<span className="text-[10px] font-medium tracking-[0.14em] text-white/55">
+								CLEVERGY GAME
 							</span>
 						</div>
-					)}
-					<iframe
-						src={GAME_URL}
-						title="Clevergy Game"
-						allow="autoplay; fullscreen; gamepad"
-						onLoad={() => setFrameLoaded(true)}
-						className="block h-full w-full border-0"
-					/>
+						<div className="flex items-center gap-1">
+							<button
+								type="button"
+								onClick={openFull}
+								aria-label="Ampliar juego"
+								title="Ampliar"
+								className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-white/65 transition hover:bg-white/10 hover:text-white"
+							>
+								<Maximize2 className="h-3 w-3" />
+							</button>
+							<button
+								type="button"
+								onClick={() => setInlinePlaying(false)}
+								aria-label="Cerrar juego"
+								title="Cerrar"
+								className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-white/65 transition hover:bg-white/10 hover:text-white"
+							>
+								<X className="h-3.5 w-3.5" />
+							</button>
+						</div>
+					</div>
 
-					{/* Minimal floating top-right controls to expand or unload */}
-					<div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1">
-						<button
-							type="button"
-							onClick={openFull}
-							aria-label="Ampliar juego"
-							title="Ampliar"
-							className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-black/70 text-white/85 backdrop-blur-md transition hover:bg-black hover:text-white"
-							style={{ border: "1px solid rgba(255,255,255,0.16)" }}
-						>
-							<Maximize2 className="h-3 w-3" />
-						</button>
-						<button
-							type="button"
-							onClick={() => setInlinePlaying(false)}
-							aria-label="Cerrar juego"
-							title="Cerrar"
-							className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-black/70 text-white/85 backdrop-blur-md transition hover:bg-black hover:text-white"
-							style={{ border: "1px solid rgba(255,255,255,0.16)" }}
-						>
-							<X className="h-3.5 w-3.5" />
-						</button>
+					{/* Native 100%×100% iframe below the top bar (no CSS transform so OOPIF compositing never clips/overflows) */}
+					<div className="relative flex-1 overflow-hidden bg-[#0e0e0e]">
+						{!frameLoaded && (
+							<div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[#141414]">
+								<div className="h-7 w-7 animate-spin rounded-full border-2 border-white/20 border-t-white" />
+								<span className="text-[11px] font-medium text-white/55">
+									Cargando Clevergy Game...
+								</span>
+							</div>
+						)}
+						<iframe
+							src={GAME_URL}
+							title="Clevergy Game"
+							allow="autoplay; fullscreen; gamepad"
+							onLoad={() => setFrameLoaded(true)}
+							className="block h-full w-full border-0"
+						/>
 					</div>
 				</div>
 			)}
