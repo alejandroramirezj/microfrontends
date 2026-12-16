@@ -28,10 +28,16 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 	styleTag.textContent = styles;
 	ctx.shadowRoot.appendChild(styleTag);
 
+	const p = ctx.props ?? {};
+
 	const root = createRoot(container);
 	root.render(
 		<StrictMode>
-			<ClevergyGameWidget embedded />
+			<ClevergyGameWidget
+				apiBaseUrl={ctx.apiBaseUrl}
+				embedded
+				world={p.world || p.mundo}
+			/>
 		</StrictMode>,
 	);
 

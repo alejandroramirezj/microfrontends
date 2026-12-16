@@ -3,13 +3,15 @@ import { createRoot } from "react-dom/client";
 import { ClevergyGameWidget } from "./components/GameBoyWidget";
 import "./index.css";
 
-const rootEl = document.getElementById("root");
-if (rootEl) {
-	createRoot(rootEl).render(
-		<StrictMode>
-			<main className="flex min-h-screen w-full items-center justify-center bg-black p-5">
-				<ClevergyGameWidget />
-			</main>
-		</StrictMode>,
-	);
-}
+const params = new URLSearchParams(window.location.search);
+
+createRoot(document.getElementById("root")!).render(
+	<StrictMode>
+		<main className="flex min-h-screen items-center justify-center bg-black p-6">
+			<ClevergyGameWidget
+				world={params.get("world") || undefined}
+				className="w-full"
+			/>
+		</main>
+	</StrictMode>,
+);

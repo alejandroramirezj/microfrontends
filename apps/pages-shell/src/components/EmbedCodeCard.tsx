@@ -57,7 +57,11 @@ export const MODEL_3D_PRESETS: PresetOption[] = [
 ];
 
 export const GAME_PRESETS: PresetOption[] = [
-	{ id: "default", label: "Clevergy Game", params: {} },
+	{ id: "default", label: "Todos (Menú)", params: {} },
+	{ id: "w1", label: "La Oficina", params: { world: "1" } },
+	{ id: "w7", label: "BoliBic Tag", params: { world: "7" } },
+	{ id: "w8", label: "Pantano S.Juan", params: { world: "8" } },
+	{ id: "w9", label: "La Integración", params: { world: "9" } },
 ];
 
 export const ANALYTICS_PRESETS: PresetOption[] = [
@@ -98,12 +102,8 @@ function serializeAttrs(params: MfeParams): string {
 
 function buildHtmlSnippet(mfeName: string, params: MfeParams): string {
 	const attrs = serializeAttrs(params);
-	const style =
-		mfeName === "clevergy-game"
-			? "max-width:360px;--mfe-aspect:3/5"
-			: "max-width:380px";
 	return `<script type="module" src="${EMBED_URL}"></script>
-<mfe-widget name="${mfeName}"${attrs} style="${style}"></mfe-widget>`;
+<mfe-widget name="${mfeName}"${attrs} style="max-width:380px"></mfe-widget>`;
 }
 
 function buildAiPrompt(
@@ -153,7 +153,11 @@ Al pulsar el libro se abre un visor interactivo a doble página con zoom y naveg
 - Período (por defecto year): <mfe-widget name="strava" period="month"></mfe-widget> (week | month | year)
 - Deporte (por defecto all): <mfe-widget name="strava" sport="run"></mfe-widget> (all | run | ride | walk | swim)
 - Tema claro/oscuro: theme="light" o theme="dark".\n`
-									: "";
+									: mfeName === "clevergy-game"
+										? `\nAtributo opcional:
+- Lanzar un mundo concreto directamente (1, 6, 7, 8 o 9) y filtrar su ranking: <mfe-widget name="clevergy-game" world="7"></mfe-widget>
+En desktop abre un modal panorámico para jugar con teclado y en móvil se abre a pantalla completa en modo Game Boy.\n`
+										: "";
 
 	return `Integra en mi web el microfrontend "${mfeName}" (${title}).
 
