@@ -110,4 +110,13 @@ export const MICROFRONTENDS: MicrofrontendItem[] = [
 		standaloneUrl: `${ROUTER_BASE_URL}/strava`,
 		aspectClass: "aspect-[4/5]",
 	},
+	{
+		id: "clevergy-carnets",
+		name: "mfe-clevergy-carnets",
+		title: "Carnets",
+		route: "/clevergy-carnets",
+		mfeName: "clevergy-carnets",
+		standaloneUrl: `${ROUTER_BASE_URL}/clevergy-carnets`,
+		aspectClass: "aspect-[5/4]",
+	},
 ];

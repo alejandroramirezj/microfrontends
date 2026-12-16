@@ -93,6 +93,14 @@ export const STRAVA_PRESETS: PresetOption[] = [
 	{ id: "ride", label: "Ciclismo", params: { sport: "ride" } },
 ];
 
+export const CARNETS_PRESETS: PresetOption[] = [
+	{ id: "random", label: "Aleatorio (19)", params: {} },
+	{ id: "alejandro", label: "Alejandro R.", params: { person: "alejandro-r" } },
+	{ id: "maca", label: "Maca Tannus", params: { person: "maca-tannus" } },
+	{ id: "manu", label: "Manu", params: { person: "manu" } },
+	{ id: "gonzalo", label: "Gonzalo", params: { person: "gonzalo" } },
+];
+
 function serializeAttrs(params: MfeParams): string {
 	return Object.entries(params)
 		.filter(([, v]) => Boolean(v && v.trim()))
@@ -102,8 +110,12 @@ function serializeAttrs(params: MfeParams): string {
 
 function buildHtmlSnippet(mfeName: string, params: MfeParams): string {
 	const attrs = serializeAttrs(params);
+	const style =
+		mfeName === "clevergy-carnets"
+			? "max-width:420px;--mfe-aspect:5/4"
+			: "max-width:380px";
 	return `<script type="module" src="${EMBED_URL}"></script>
-<mfe-widget name="${mfeName}"${attrs} style="max-width:380px"></mfe-widget>`;
+<mfe-widget name="${mfeName}"${attrs} style="${style}"></mfe-widget>`;
 }
 
 function buildAiPrompt(
@@ -157,7 +169,11 @@ Al pulsar el libro se abre un visor interactivo a doble página con zoom y naveg
 										? `\nAtributo opcional:
 - Lanzar un mundo concreto directamente (1, 6, 7, 8 o 9) y filtrar su ranking: <mfe-widget name="clevergy-game" world="7"></mfe-widget>
 En desktop abre un modal panorámico para jugar con teclado y en móvil se abre a pantalla completa en modo Game Boy.\n`
-										: "";
+										: mfeName === "clevergy-carnets"
+											? `\nAtributo opcional:
+- Mostrar el carnet de un compañero concreto: <mfe-widget name="clevergy-carnets" person="alejandro-r"></mfe-widget>
+Al pulsar el carnet gira 180° en 3D entre anverso y reverso, y con el botón ⤢ se abre en grande.\n`
+											: "";
 
 	return `Integra en mi web el microfrontend "${mfeName}" (${title}).
 
@@ -221,7 +237,9 @@ export function EmbedCodeCard({
 										? GITHUB_PRESETS
 										: active.mfeName === "strava"
 											? STRAVA_PRESETS
-											: PERRETEX_PRESETS;
+											: active.mfeName === "clevergy-carnets"
+												? CARNETS_PRESETS
+												: PERRETEX_PRESETS;
 
 	const snippet = buildHtmlSnippet(active.mfeName, currentParams);
 	const aiPrompt = buildAiPrompt(active.mfeName, active.title, currentParams);
