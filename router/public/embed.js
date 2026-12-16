@@ -1,4 +1,4 @@
-var v=Object.defineProperty;var b=(e,o,t)=>o in e?v(e,o,{enumerable:!0,configurable:!0,writable:!0,value:t}):e[o]=t;var l=(e,o,t)=>b(e,typeof o!="symbol"?o+"":o,t);var p="https://microfrontends-router.alejandroramirez.workers.dev",w=[p,"https://mfe-perretex.alejandroramirez.workers.dev","https://mfe-recetaspati.alejandroramirez.workers.dev","https://mfe-wally.alejandroramirez.workers.dev","https://mfe-clevergy-cards.alejandroramirez.workers.dev","https://mfe-alejandro-3d.alejandroramirez.workers.dev","https://mfe-clevergy-game.alejandroramirez.workers.dev","https://mfe-analytics.alejandroramirez.workers.dev","https://mfe-shrek.alejandroramirez.workers.dev","https://mfe-github-activity.alejandroramirez.workers.dev","http://localhost:8787","http://localhost:5173","http://localhost:5174","http://localhost:5175","http://localhost:5176","http://localhost:5177","http://localhost:5178"],x=new Set(["name","src","base-url","class","style","id"]);function k(e,o,t=p,n=w){let r,i;try{if(o)r=new URL(o),i=new URL(".",r);else if(e){let d=e.replace(/^\/+/,"").replace(/[^a-zA-Z0-9/_-]/g,"");r=new URL(`/${d}/widget.js`,t),i=new URL(`/${d}`,t)}else return null}catch{return null}return r.protocol!=="https:"&&r.hostname!=="localhost"||!(n.includes(r.origin)||r.origin===new URL(t).origin)?null:{moduleUrl:r.toString(),apiBaseUrl:i.toString().replace(/\/$/,"")}}var m=class extends HTMLElement{constructor(){super();l(this,"unmountFn",null);l(this,"loadToken",0);l(this,"observer",null);l(this,"lastSignature","");this.attachShadow({mode:"open"})}connectedCallback(){this.observer=new MutationObserver(()=>{this.computeSignature()!==this.lastSignature&&this.loadMicrofrontend()}),this.observer.observe(this,{attributes:!0}),this.loadMicrofrontend()}disconnectedCallback(){this.observer?.disconnect(),this.observer=null,this.cleanup()}extractProps(){let t={};for(let n of Array.from(this.attributes))x.has(n.name)||(t[n.name]=n.value);return t}computeSignature(){let t=this.getAttribute("name")||"",n=this.getAttribute("src")||"",r=this.getAttribute("base-url")||"",i=this.extractProps();return JSON.stringify({name:t,src:n,baseUrl:r,props:i})}cleanup(){if(this.loadToken++,this.unmountFn){try{this.unmountFn()}catch{}this.unmountFn=null}}async loadMicrofrontend(){let t=this.shadowRoot;if(!t)return;this.lastSignature=this.computeSignature(),this.cleanup();let n=this.loadToken,r=this.getAttribute("name"),i=this.getAttribute("src"),h=this.getAttribute("base-url")||p,d=this.extractProps(),c=k(r,i,h);if(!c){t.innerHTML='<div style="padding:16px;border-radius:20px;background:#fef2f2;color:#991b1b;font-family:system-ui,sans-serif;font-size:13px;border:1px solid #fecaca;">Origen de microfrontend no permitido o URL inv\xE1lida.</div>';return}t.innerHTML=`
+var b=Object.defineProperty;var v=(t,o,e)=>o in t?b(t,o,{enumerable:!0,configurable:!0,writable:!0,value:e}):t[o]=e;var f=(t,o,e)=>v(t,typeof o!="symbol"?o+"":o,e);var u="https://microfrontends-router.alejandroramirez.workers.dev",w=[u,"https://mfe-perretex.alejandroramirez.workers.dev","https://mfe-recetaspati.alejandroramirez.workers.dev","https://mfe-wally.alejandroramirez.workers.dev","https://mfe-clevergy-cards.alejandroramirez.workers.dev","https://mfe-alejandro-3d.alejandroramirez.workers.dev","https://mfe-clevergy-game.alejandroramirez.workers.dev","https://mfe-analytics.alejandroramirez.workers.dev","https://mfe-shrek.alejandroramirez.workers.dev","https://mfe-github-activity.alejandroramirez.workers.dev","http://localhost:8787","http://localhost:5173","http://localhost:5174","http://localhost:5175","http://localhost:5176","http://localhost:5177","http://localhost:5178"],x=new Set(["name","src","base-url","class","style","id","theme"]);function y(t,o,e=u,n=w){let r,s;try{if(o)r=new URL(o),s=new URL(".",r);else if(t){let l=t.replace(/^\/+/,"").replace(/[^a-zA-Z0-9/_-]/g,"");r=new URL(`/${l}/widget.js`,e),s=new URL(`/${l}`,e)}else return null}catch{return null}return r.protocol!=="https:"&&r.hostname!=="localhost"||!(n.includes(r.origin)||r.origin===new URL(e).origin)?null:{moduleUrl:r.toString(),apiBaseUrl:s.toString().replace(/\/$/,"")}}var m=class extends HTMLElement{constructor(){super();f(this,"unmountFn",null);f(this,"loadToken",0);f(this,"observer",null);f(this,"lastSignature","");this.attachShadow({mode:"open"})}connectedCallback(){this.observer=new MutationObserver(()=>{this.computeSignature()!==this.lastSignature&&this.loadMicrofrontend()}),this.observer.observe(this,{attributes:!0}),this.loadMicrofrontend()}disconnectedCallback(){this.observer?.disconnect(),this.observer=null,this.cleanup()}extractProps(){let e={};for(let n of Array.from(this.attributes))x.has(n.name)||(e[n.name]=n.value);return e}computeSignature(){let e=this.getAttribute("name")||"",n=this.getAttribute("src")||"",r=this.getAttribute("base-url")||"",s=this.extractProps();return JSON.stringify({name:e,src:n,baseUrl:r,props:s})}cleanup(){if(this.loadToken++,this.unmountFn){try{this.unmountFn()}catch{}this.unmountFn=null}}async loadMicrofrontend(){let e=this.shadowRoot;if(!e)return;this.lastSignature=this.computeSignature(),this.cleanup();let n=this.loadToken,r=this.getAttribute("name"),s=this.getAttribute("src"),h=this.getAttribute("base-url")||u,l=this.extractProps(),c=y(r,s,h);if(!c){e.innerHTML='<div style="padding:16px;border-radius:20px;background:#fef2f2;color:#991b1b;font-family:system-ui,sans-serif;font-size:13px;border:1px solid #fecaca;">Origen de microfrontend no permitido o URL inv\xE1lida.</div>';return}e.innerHTML=`
       <style>
         :host {
           display: block;
@@ -7,6 +7,40 @@ var v=Object.defineProperty;var b=(e,o,t)=>o in e?v(e,o,{enumerable:!0,configura
           border-radius: var(--mfe-radius, 20px);
           overflow: hidden;
           isolation: isolate;
+        }
+        :host([theme="dark"]) {
+          --mfe-surface: #141414;
+          --mfe-surface-stage: radial-gradient(circle at 50% 45%, #242424 0%, #101010 100%);
+          --mfe-surface-subtle: rgba(255, 255, 255, 0.07);
+          --mfe-scrim: linear-gradient(to top, rgba(16, 16, 16, 0.96) 0%, rgba(16, 16, 16, 0.55) 55%, transparent 100%);
+          --mfe-fg: #ffffff;
+          --mfe-fg-muted: rgba(255, 255, 255, 0.55);
+          --mfe-border: rgba(255, 255, 255, 0.1);
+          --mfe-btn-bg: #ffffff;
+          --mfe-btn-fg: #000000;
+          --mfe-shadow: 0 16px 32px rgba(0, 0, 0, 0.65);
+          --mfe-gh-0: #1f242c;
+          --mfe-gh-1: #0e4429;
+          --mfe-gh-2: #006d32;
+          --mfe-gh-3: #26a641;
+          --mfe-gh-4: #39d353;
+        }
+        :host([theme="light"]) {
+          --mfe-surface: #ffffff;
+          --mfe-surface-stage: radial-gradient(circle at 50% 45%, #ffffff 0%, #f1f2f5 100%);
+          --mfe-surface-subtle: rgba(9, 9, 11, 0.06);
+          --mfe-scrim: linear-gradient(to top, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.65) 55%, transparent 100%);
+          --mfe-fg: #09090b;
+          --mfe-fg-muted: rgba(9, 9, 11, 0.55);
+          --mfe-border: rgba(9, 9, 11, 0.08);
+          --mfe-btn-bg: #18181b;
+          --mfe-btn-fg: #ffffff;
+          --mfe-shadow: 0 14px 28px rgba(15, 23, 42, 0.16);
+          --mfe-gh-0: #ebedf0;
+          --mfe-gh-1: #9be9a8;
+          --mfe-gh-2: #40c463;
+          --mfe-gh-3: #30a14e;
+          --mfe-gh-4: #216e39;
         }
         .mfe-mount {
           position: relative;
@@ -23,14 +57,14 @@ var v=Object.defineProperty;var b=(e,o,t)=>o in e?v(e,o,{enumerable:!0,configura
         }
         .mfe-skeleton {
           flex: 1 1 auto; width: 100%; height: 100%;
-          background: linear-gradient(90deg, #1a1a1a 25%, #262626 50%, #1a1a1a 75%);
-          background-size: 200% 100%;
+          background: var(--mfe-surface, #1a1a1a);
+          opacity: 0.7;
           animation: mfe-shimmer 1.4s ease-in-out infinite;
         }
         @keyframes mfe-shimmer {
-          0% { background-position: 200% 0; }
-          100% { background-position: -200% 0; }
+          0%, 100% { opacity: 0.55; }
+          50% { opacity: 0.9; }
         }
       </style>
       <div class="mfe-mount"><div class="mfe-skeleton"></div></div>
-    `;let a=t.querySelector(".mfe-mount");if(a)try{let s=await import(c.moduleUrl);if(n!==this.loadToken)return;if(typeof s.mount!="function")throw new Error("El m\xF3dulo del microfrontend no exporta mount()");a.innerHTML="",this.unmountFn=s.mount(a,{apiBaseUrl:c.apiBaseUrl,shadowRoot:t,props:d})}catch(s){if(n!==this.loadToken)return;let g=s instanceof Error?s.message:String(s);a.innerHTML="";let u=document.createElement("div");u.style.cssText="padding:16px;border-radius:20px;background:#fef2f2;color:#991b1b;font-family:system-ui,sans-serif;font-size:13px;border:1px solid #fecaca;",u.textContent=`Error cargando microfrontend: ${g}`,a.appendChild(u)}}};function f(e="mfe-widget"){typeof window<"u"&&!customElements.get(e)&&customElements.define(e,m)}f("mfe-widget");
+    `;let i=e.querySelector(".mfe-mount");if(i)try{let a=await import(c.moduleUrl);if(n!==this.loadToken)return;if(typeof a.mount!="function")throw new Error("El m\xF3dulo del microfrontend no exporta mount()");i.innerHTML="",this.unmountFn=a.mount(i,{apiBaseUrl:c.apiBaseUrl,shadowRoot:e,props:l})}catch(a){if(n!==this.loadToken)return;let g=a instanceof Error?a.message:String(a);i.innerHTML="";let d=document.createElement("div");d.style.cssText="padding:16px;border-radius:20px;background:#fef2f2;color:#991b1b;font-family:system-ui,sans-serif;font-size:13px;border:1px solid #fecaca;",d.textContent=`Error cargando microfrontend: ${g}`,i.appendChild(d)}}};function p(t="mfe-widget"){typeof window<"u"&&!customElements.get(t)&&customElements.define(t,m)}p("mfe-widget");

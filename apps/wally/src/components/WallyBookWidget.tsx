@@ -170,20 +170,24 @@ export function WallyBookWidget({
 	return (
 		<article
 			className={cn(
-				"group relative flex flex-1 flex-col overflow-hidden bg-[#141414] text-white select-none",
+				"group relative flex flex-1 flex-col overflow-hidden select-none transition-colors duration-200",
 				embedded
 					? "rounded-none"
 					: "aspect-[4/5] max-w-[380px] rounded-[20px] border border-white/10",
 				className,
 			)}
-			style={embedded ? { width: "100%", height: "100%" } : undefined}
+			style={{
+				...(embedded ? { width: "100%", height: "100%" } : {}),
+				backgroundColor: "var(--mfe-surface, #141414)",
+				color: "var(--mfe-fg, #ffffff)",
+			}}
 		>
 			{/* Full-size uncropped book filling the card (object-contain so nothing is ever cropped) */}
 			<div
 				className="relative flex flex-1 w-full h-full items-center justify-center overflow-hidden p-2.5"
 				style={{
 					background:
-						"radial-gradient(circle at 50% 45%, #242424 0%, #101010 100%)",
+						"var(--mfe-surface-stage, radial-gradient(circle at 50% 45%, #242424 0%, #101010 100%))",
 				}}
 			>
 				<div
@@ -195,7 +199,7 @@ export function WallyBookWidget({
 						inlineFlip === "prev" && "wally-flip-prev",
 					)}
 					style={{
-						boxShadow: "-4px 10px 24px rgba(0,0,0,0.6)",
+						boxShadow: "var(--mfe-shadow, -4px 10px 24px rgba(0,0,0,0.6))",
 					}}
 				>
 					<img

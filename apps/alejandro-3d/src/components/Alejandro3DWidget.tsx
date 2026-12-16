@@ -143,20 +143,24 @@ export function Alejandro3DWidget({
 	return (
 		<article
 			className={cn(
-				"group relative flex flex-1 flex-col overflow-hidden bg-[#141414] text-white select-none",
+				"group relative flex flex-1 flex-col overflow-hidden select-none transition-colors duration-200",
 				embedded
 					? "rounded-none"
 					: "aspect-[4/5] max-w-[380px] rounded-[20px] border border-white/10",
 				className,
 			)}
-			style={embedded ? { width: "100%", height: "100%" } : undefined}
+			style={{
+				...(embedded ? { width: "100%", height: "100%" } : {}),
+				backgroundColor: "var(--mfe-surface, #141414)",
+				color: "var(--mfe-fg, #ffffff)",
+			}}
 		>
 			{/* 3D Studio canvas */}
 			<div
 				className="relative flex-1 w-full"
 				style={{
 					background:
-						"radial-gradient(circle at 50% 42%, #282828 0%, #101010 100%)",
+						"var(--mfe-surface-stage, radial-gradient(circle at 50% 42%, #282828 0%, #101010 100%))",
 				}}
 			>
 				<div
@@ -166,8 +170,17 @@ export function Alejandro3DWidget({
 
 				{!loaded && (
 					<div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 pb-16">
-						<div className="h-7 w-7 animate-spin rounded-full border-2 border-white/20 border-t-white" />
-						<span className="text-[11px] font-medium text-white/50">
+						<div
+							className="h-7 w-7 animate-spin rounded-full border-2"
+							style={{
+								borderColor: "var(--mfe-border, rgba(255,255,255,0.2))",
+								borderTopColor: "var(--mfe-fg, #ffffff)",
+							}}
+						/>
+						<span
+							className="text-[11px] font-medium"
+							style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.5))" }}
+						>
 							Cargando modelo 3D...
 						</span>
 					</div>
@@ -179,16 +192,22 @@ export function Alejandro3DWidget({
 				className="pointer-events-none absolute inset-x-0 bottom-0 h-28"
 				style={{
 					background:
-						"linear-gradient(to top, rgba(16,16,16,0.96) 0%, rgba(16,16,16,0.6) 55%, transparent 100%)",
+						"var(--mfe-scrim, linear-gradient(to top, rgba(16,16,16,0.96) 0%, rgba(16,16,16,0.6) 55%, transparent 100%))",
 				}}
 			/>
 
 			<div className="relative z-10 mt-auto flex items-end justify-between gap-3 p-5">
 				<div className="min-w-0 space-y-0.5">
-					<h2 className="truncate text-[17px] font-semibold tracking-[-0.3px] text-white leading-tight">
+					<h2
+						className="truncate text-[17px] font-semibold tracking-[-0.3px] leading-tight"
+						style={{ color: "var(--mfe-fg, #ffffff)" }}
+					>
 						{displayTitle}
 					</h2>
-					<p className="truncate text-[13px] text-white/60">
+					<p
+						className="truncate text-[13px]"
+						style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.6))" }}
+					>
 						{displaySubtitle}
 					</p>
 				</div>
@@ -198,7 +217,11 @@ export function Alejandro3DWidget({
 					onClick={() => setAutoRotate((r) => !r)}
 					aria-label={autoRotate ? "Pausar rotación" : "Activar rotación"}
 					title={autoRotate ? "Pausar rotación" : "Girar automáticamente"}
-					className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white text-black transition-opacity duration-150 hover:opacity-90 active:scale-[0.95]"
+					className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-opacity duration-150 hover:opacity-90 active:scale-[0.95]"
+					style={{
+						backgroundColor: "var(--mfe-btn-bg, #ffffff)",
+						color: "var(--mfe-btn-fg, #000000)",
+					}}
 				>
 					{autoRotate ? (
 						<Pause className="h-3.5 w-3.5" />

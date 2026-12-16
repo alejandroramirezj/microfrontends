@@ -29,20 +29,12 @@ export interface GitHubActivityWidgetProps {
 	weeks?: string;
 }
 
-const DARK_LEVELS: Record<number, string> = {
-	0: "#1f242c",
-	1: "#0e4429",
-	2: "#006d32",
-	3: "#26a641",
-	4: "#39d353",
-};
-
-const LIGHT_LEVELS: Record<number, string> = {
-	0: "#ebedf0",
-	1: "#9be9a8",
-	2: "#40c463",
-	3: "#30a14e",
-	4: "#216e39",
+const LEVEL_VARS: Record<number, string> = {
+	0: "var(--mfe-gh-0, #1f242c)",
+	1: "var(--mfe-gh-1, #0e4429)",
+	2: "var(--mfe-gh-2, #006d32)",
+	3: "var(--mfe-gh-3, #26a641)",
+	4: "var(--mfe-gh-4, #39d353)",
 };
 
 function formatDateLabel(iso: string, isEs: boolean): string {
@@ -92,8 +84,7 @@ export function GitHubActivityWidget({
 	weeks: weeksProp,
 }: GitHubActivityWidgetProps) {
 	const isEs = lang !== "en";
-	const isLight = theme === "light";
-	const palette = isLight ? LIGHT_LEVELS : DARK_LEVELS;
+	const palette = LEVEL_VARS;
 
 	const [data, setData] = useState<ContributionsResponse | null>(null);
 	const [loading, setLoading] = useState(true);
@@ -192,14 +183,17 @@ export function GitHubActivityWidget({
 		<article
 			ref={cardRef}
 			className={cn(
-				"relative flex flex-1 flex-col overflow-hidden p-5 select-none",
-				isLight ? "bg-white text-zinc-950" : "bg-[#141414] text-white",
+				"relative flex flex-1 flex-col overflow-hidden p-5 select-none transition-colors duration-200",
 				embedded
 					? "rounded-none"
 					: "aspect-[4/5] max-w-[380px] rounded-[20px] border border-white/10",
 				className,
 			)}
-			style={embedded ? { width: "100%", height: "100%" } : undefined}
+			style={{
+				...(embedded ? { width: "100%", height: "100%" } : {}),
+				backgroundColor: "var(--mfe-surface, #141414)",
+				color: "var(--mfe-fg, #ffffff)",
+			}}
 		>
 			{/* Header: GitHub icon + handle + expand full year */}
 			<div className="flex items-center justify-between gap-2">
@@ -207,10 +201,8 @@ export function GitHubActivityWidget({
 					href={`https://github.com/${username}`}
 					target="_blank"
 					rel="noopener noreferrer"
-					className={cn(
-						"inline-flex min-w-0 items-center gap-2 transition-opacity hover:opacity-80",
-						isLight ? "text-zinc-900" : "text-white",
-					)}
+					className="inline-flex min-w-0 items-center gap-2 transition-opacity hover:opacity-80"
+					style={{ color: "var(--mfe-fg, #ffffff)" }}
 				>
 					<svg
 						className="h-5 w-5 shrink-0 fill-current"
@@ -231,12 +223,11 @@ export function GitHubActivityWidget({
 						onClick={() => setModalOpen(true)}
 						aria-label={isEs ? "Ver año completo" : "View full year"}
 						title={isEs ? "Ver 52 semanas" : "View 52 weeks"}
-						className={cn(
-							"inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition",
-							isLight
-								? "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900"
-								: "bg-white/[0.07] text-white/65 hover:bg-white/15 hover:text-white",
-						)}
+						className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition hover:opacity-85"
+						style={{
+							backgroundColor: "var(--mfe-surface-subtle, rgba(255,255,255,0.07))",
+							color: "var(--mfe-fg-muted, rgba(255,255,255,0.65))",
+						}}
 					>
 						<Maximize2 className="h-3.5 w-3.5" />
 					</button>
@@ -253,14 +244,12 @@ export function GitHubActivityWidget({
 					</span>
 				</div>
 				<p
-					className={cn(
-						"mt-1 text-[12px]",
-						isLight ? "text-zinc-500" : "text-white/50",
-					)}
+					className="mt-1 text-[12px]"
+					style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.5))" }}
 				>
 					{hovered ? (
 						<>
-							<strong className={isLight ? "text-zinc-900" : "text-white"}>
+							<strong style={{ color: "var(--mfe-fg, #ffffff)" }}>
 								{hovered.count}
 							</strong>{" "}
 							{isEs ? "contribuciones el" : "contributions on"}{" "}
@@ -278,10 +267,10 @@ export function GitHubActivityWidget({
 			<div className="my-auto flex flex-col items-center justify-center py-4">
 				{loading ? (
 					<div
-						className={cn(
-							"h-[104px] w-full animate-pulse rounded-xl",
-							isLight ? "bg-zinc-100" : "bg-white/[0.05]",
-						)}
+						className="h-[104px] w-full animate-pulse rounded-xl"
+						style={{
+							backgroundColor: "var(--mfe-surface-subtle, rgba(255,255,255,0.05))",
+						}}
 					/>
 				) : (
 					<div
@@ -321,23 +310,19 @@ export function GitHubActivityWidget({
 			<div
 				className="mt-auto flex items-center justify-between gap-2 pt-3"
 				style={{
-					borderTop: isLight
-						? "1px solid rgba(0,0,0,0.06)"
-						: "1px solid rgba(255,255,255,0.08)",
+					borderTop: "1px solid var(--mfe-border, rgba(255,255,255,0.08))",
 				}}
 			>
 				<div className="flex items-center gap-3 text-[11px] tabular-nums">
 					<span
-						className={cn(
-							"inline-flex items-center gap-1 font-medium",
-							isLight ? "text-zinc-700" : "text-white/75",
-						)}
+						className="inline-flex items-center gap-1 font-medium"
+						style={{ color: "var(--mfe-fg, #ffffff)" }}
 						title={isEs ? "Racha actual" : "Current streak"}
 					>
-						<Flame className="h-3.5 w-3.5 text-emerald-400" />
+						<Flame className="h-3.5 w-3.5 text-emerald-500" />
 						{data?.currentStreak ?? 0}d
 					</span>
-					<span className={isLight ? "text-zinc-500" : "text-white/45"}>
+					<span style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.45))" }}>
 						{data?.activeDays ?? 0} {isEs ? "días activos" : "active days"}
 					</span>
 				</div>
@@ -360,11 +345,12 @@ export function GitHubActivityWidget({
 				onClick={(e) => {
 					if (e.target === dialogRef.current) setModalOpen(false);
 				}}
-				className={cn(
-					"m-auto w-[min(94vw,860px)] max-w-none overflow-hidden rounded-[22px] p-6 backdrop:bg-black/80 backdrop:backdrop-blur-md",
-					isLight ? "bg-white text-zinc-950" : "bg-[#141414] text-white",
-				)}
-				style={{ border: "1px solid rgba(255,255,255,0.12)" }}
+				className="m-auto w-[min(94vw,860px)] max-w-none overflow-hidden rounded-[22px] p-6 backdrop:bg-black/80 backdrop:backdrop-blur-md"
+				style={{
+					backgroundColor: "var(--mfe-surface, #141414)",
+					color: "var(--mfe-fg, #ffffff)",
+					border: "1px solid var(--mfe-border, rgba(255,255,255,0.12))",
+				}}
 			>
 				{modalOpen && data && (
 					<div className="space-y-4">
@@ -377,10 +363,8 @@ export function GitHubActivityWidget({
 										: "contributions in the last 12 months"}
 								</h4>
 								<p
-									className={cn(
-										"text-xs",
-										isLight ? "text-zinc-500" : "text-white/50",
-									)}
+									className="text-xs"
+									style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.5))" }}
 								>
 									@{username} · {data.activeDays}{" "}
 									{isEs ? "días activos" : "active days"} ·{" "}
@@ -392,7 +376,11 @@ export function GitHubActivityWidget({
 								type="button"
 								onClick={() => setModalOpen(false)}
 								aria-label="Cerrar"
-								className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white/75 transition hover:bg-white/20 hover:text-white"
+								className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition hover:opacity-85"
+								style={{
+									backgroundColor: "var(--mfe-surface-subtle, rgba(255,255,255,0.1))",
+									color: "var(--mfe-fg, #ffffff)",
+								}}
 							>
 								<X className="h-4 w-4" />
 							</button>
@@ -424,7 +412,10 @@ export function GitHubActivityWidget({
 							</div>
 						</div>
 
-						<div className="flex items-center justify-between text-xs text-white/55">
+						<div
+							className="flex items-center justify-between text-xs"
+							style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.55))" }}
+						>
 							<span className="font-mono">
 								{hovered
 									? `${hovered.count} ${isEs ? "contribuciones el" : "contributions on"} ${hovered.date}`

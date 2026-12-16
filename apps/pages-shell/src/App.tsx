@@ -6,7 +6,6 @@ import { GalleryCard } from "@/components/ui/bento-card";
 import { MICROFRONTENDS, ROUTER_BASE_URL } from "@/registry/microfrontends";
 
 const THEME_STORAGE_KEY = "mfe_hub_theme";
-const THEME_AWARE_MFES = new Set(["analytics", "github-activity"]);
 
 export function App() {
 	const [paramsByMfe, setParamsByMfe] = useState<Record<string, MfeParams>>({});
@@ -36,13 +35,6 @@ export function App() {
 			...prev,
 			[mfeName]: nextParams,
 		}));
-	}
-
-	function resolveParams(mfeName: string): MfeParams | undefined {
-		const userParams = paramsByMfe[mfeName];
-		if (!THEME_AWARE_MFES.has(mfeName)) return userParams;
-		if (userParams?.theme) return userParams;
-		return { ...(userParams ?? {}), theme };
 	}
 
 	// Distribute microfrontends evenly across the 4 masonry columns
@@ -116,7 +108,7 @@ export function App() {
 								<MfeWidget
 									name={item.mfeName}
 									baseUrl={ROUTER_BASE_URL}
-									params={resolveParams(item.mfeName)}
+									params={paramsByMfe[item.mfeName]}
 								/>
 							</div>
 						</GalleryCard>
@@ -131,7 +123,7 @@ export function App() {
 								<MfeWidget
 									name={item.mfeName}
 									baseUrl={ROUTER_BASE_URL}
-									params={resolveParams(item.mfeName)}
+									params={paramsByMfe[item.mfeName]}
 								/>
 							</div>
 						</GalleryCard>
@@ -146,7 +138,7 @@ export function App() {
 								<MfeWidget
 									name={item.mfeName}
 									baseUrl={ROUTER_BASE_URL}
-									params={resolveParams(item.mfeName)}
+									params={paramsByMfe[item.mfeName]}
 								/>
 							</div>
 						</GalleryCard>
@@ -166,7 +158,7 @@ export function App() {
 								<MfeWidget
 									name={item.mfeName}
 									baseUrl={ROUTER_BASE_URL}
-									params={resolveParams(item.mfeName)}
+									params={paramsByMfe[item.mfeName]}
 								/>
 							</div>
 						</GalleryCard>

@@ -195,17 +195,17 @@ export function ShrekWidget({
 	}
 
 	const bgGlow = !current
-		? "radial-gradient(circle at 50% 42%, rgba(132,204,22,0.18) 0%, #141414 70%)"
+		? "radial-gradient(circle at 50% 42%, rgba(132,204,22,0.18) 0%, var(--mfe-surface, #141414) 70%)"
 		: current.reservedByMe
-			? "radial-gradient(circle at 50% 42%, rgba(56,189,248,0.26) 0%, #141414 72%)"
+			? "radial-gradient(circle at 50% 42%, rgba(56,189,248,0.24) 0%, var(--mfe-surface, #141414) 72%)"
 			: current.available
-				? "radial-gradient(circle at 50% 42%, rgba(132,204,22,0.30) 0%, #141414 72%)"
-				: "radial-gradient(circle at 50% 42%, rgba(251,113,133,0.24) 0%, #141414 72%)";
+				? "radial-gradient(circle at 50% 42%, rgba(132,204,22,0.26) 0%, var(--mfe-surface, #141414) 72%)"
+				: "radial-gradient(circle at 50% 42%, rgba(251,113,133,0.22) 0%, var(--mfe-surface, #141414) 72%)";
 
 	return (
 		<article
 			className={cn(
-				"group relative flex flex-1 flex-col overflow-hidden bg-[#141414] text-white select-none",
+				"group relative flex flex-1 flex-col overflow-hidden select-none transition-colors duration-200",
 				embedded
 					? "rounded-none"
 					: "aspect-[4/5] max-w-[380px] rounded-[20px] border border-white/10",
@@ -213,8 +213,10 @@ export function ShrekWidget({
 			)}
 			style={{
 				...(embedded ? { width: "100%", height: "100%" } : {}),
+				backgroundColor: "var(--mfe-surface, #141414)",
+				color: "var(--mfe-fg, #ffffff)",
 				background: bgGlow,
-				transition: "background 450ms ease",
+				transition: "background 450ms ease, color 200ms ease",
 			}}
 		>
 			<style>{`
@@ -231,7 +233,10 @@ export function ShrekWidget({
 
 			{/* Top minimal bar: #001 + availability dot */}
 			<div className="relative z-10 flex items-center justify-between px-4 pt-4">
-				<span className="font-mono text-[11px] font-medium tracking-wider text-white/50">
+				<span
+					className="font-mono text-[11px] font-medium tracking-wider"
+					style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.5))" }}
+				>
 					{current ? `#${String(current.id).padStart(3, "0")}` : "#---"}
 				</span>
 
@@ -333,16 +338,22 @@ export function ShrekWidget({
 				className="pointer-events-none absolute inset-x-0 bottom-0 h-32"
 				style={{
 					background:
-						"linear-gradient(to top, rgba(12,12,12,0.95) 0%, rgba(12,12,12,0.55) 55%, transparent 100%)",
+						"var(--mfe-scrim, linear-gradient(to top, rgba(12,12,12,0.95) 0%, rgba(12,12,12,0.55) 55%, transparent 100%))",
 				}}
 			/>
 
 			<div className="relative z-10 mt-auto flex items-end justify-between gap-2 px-4 pb-4">
 				<div className="min-w-0">
-					<h3 className="truncate text-[17px] leading-tight font-semibold tracking-tight text-white">
+					<h3
+						className="truncate text-[17px] leading-tight font-semibold tracking-tight"
+						style={{ color: "var(--mfe-fg, #ffffff)" }}
+					>
 						{current?.name ?? "Fiesta Shrek"}
 					</h3>
-					<p className="mt-0.5 truncate text-[12px] text-white/55">
+					<p
+						className="mt-0.5 truncate text-[12px]"
+						style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.55))" }}
+					>
 						{current?.category ?? "49 personajes"}
 					</p>
 				</div>
@@ -353,7 +364,11 @@ export function ShrekWidget({
 						onClick={() => setModalOpen(true)}
 						aria-label="Ver detalles y reservar"
 						title="Ver detalles"
-						className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white backdrop-blur-md transition hover:bg-white/20 active:scale-[0.95]"
+						className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full backdrop-blur-md transition hover:opacity-85 active:scale-[0.95]"
+						style={{
+							backgroundColor: "var(--mfe-surface-subtle, rgba(255,255,255,0.1))",
+							color: "var(--mfe-fg, #ffffff)",
+						}}
 					>
 						<Maximize2 className="h-3.5 w-3.5" />
 					</button>
@@ -361,7 +376,11 @@ export function ShrekWidget({
 						type="button"
 						onClick={spinRandom}
 						disabled={spinning || characters.length <= 1}
-						className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-medium text-black transition hover:opacity-90 active:scale-[0.96] disabled:opacity-60"
+						className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition hover:opacity-90 active:scale-[0.96] disabled:opacity-60"
+						style={{
+							backgroundColor: "var(--mfe-btn-bg, #ffffff)",
+							color: "var(--mfe-btn-fg, #000000)",
+						}}
 					>
 						<Dices
 							className={cn("h-3.5 w-3.5", spinning && "animate-spin")}

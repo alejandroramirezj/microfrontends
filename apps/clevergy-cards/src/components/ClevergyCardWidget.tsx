@@ -180,13 +180,17 @@ export function ClevergyCardWidget({
 	return (
 		<article
 			className={cn(
-				"group relative flex flex-1 flex-col overflow-hidden bg-[#141414] text-white select-none",
+				"group relative flex flex-1 flex-col overflow-hidden select-none transition-colors duration-200",
 				embedded
 					? "rounded-none"
 					: "aspect-[4/5] max-w-[380px] rounded-[20px] border border-white/10",
 				className,
 			)}
-			style={embedded ? { width: "100%", height: "100%" } : undefined}
+			style={{
+				...(embedded ? { width: "100%", height: "100%" } : {}),
+				backgroundColor: "var(--mfe-surface, #141414)",
+				color: "var(--mfe-fg, #ffffff)",
+			}}
 		>
 			{/* Full-size 3D Interactive Stage */}
 			<div
@@ -208,7 +212,7 @@ export function ClevergyCardWidget({
 				style={{
 					perspective: "1100px",
 					background:
-						"radial-gradient(circle at 50% 45%, #242424 0%, #101010 100%)",
+						"var(--mfe-surface-stage, radial-gradient(circle at 50% 45%, #242424 0%, #101010 100%))",
 				}}
 			>
 				<div
@@ -235,7 +239,7 @@ export function ClevergyCardWidget({
 							style={{
 								backfaceVisibility: "hidden",
 								WebkitBackfaceVisibility: "hidden",
-								boxShadow: "0 16px 32px rgba(0,0,0,0.65)",
+								boxShadow: "var(--mfe-shadow, 0 16px 32px rgba(0,0,0,0.65))",
 							}}
 						>
 							<img
@@ -260,7 +264,7 @@ export function ClevergyCardWidget({
 								backfaceVisibility: "hidden",
 								WebkitBackfaceVisibility: "hidden",
 								transform: "rotateY(180deg)",
-								boxShadow: "0 16px 32px rgba(0,0,0,0.65)",
+								boxShadow: "var(--mfe-shadow, 0 16px 32px rgba(0,0,0,0.65))",
 							}}
 						>
 							<img

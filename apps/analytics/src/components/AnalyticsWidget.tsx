@@ -150,7 +150,6 @@ export function AnalyticsWidget({
 		};
 	}, [apiBaseUrl, activeSite, activePeriod]);
 
-	const isLight = theme === "light";
 	const accent = data?.site.accent ?? "#ff7849";
 
 	// Chart geometry in clean 320×150 SVG viewBox
@@ -217,16 +216,17 @@ export function AnalyticsWidget({
 	return (
 		<article
 			className={cn(
-				"relative flex flex-1 flex-col overflow-hidden select-none",
-				isLight
-					? "bg-white text-zinc-950"
-					: "bg-[#141414] text-white",
+				"relative flex flex-1 flex-col overflow-hidden select-none transition-colors duration-200",
 				embedded
 					? "rounded-none"
 					: "aspect-[4/5] max-w-[380px] rounded-[20px] border border-white/10",
 				className,
 			)}
-			style={embedded ? { width: "100%", height: "100%" } : undefined}
+			style={{
+				...(embedded ? { width: "100%", height: "100%" } : {}),
+				backgroundColor: "var(--mfe-surface, #141414)",
+				color: "var(--mfe-fg, #ffffff)",
+			}}
 		>
 			{/* Header: Favicon + Site identity + Period pills */}
 			<div className="flex items-center justify-between gap-2 px-5 pt-5">
@@ -238,25 +238,20 @@ export function AnalyticsWidget({
 									key={f.id}
 									src={f.favicon}
 									alt={f.domain}
-									className={cn(
-										"h-6 w-6 rounded-full object-cover ring-2",
-										isLight
-											? "bg-zinc-100 ring-white"
-											: "bg-zinc-900 ring-[#141414]",
-									)}
+									className="h-6 w-6 rounded-full object-cover"
+									style={{
+										backgroundColor: "var(--mfe-surface-subtle, rgba(255,255,255,0.08))",
+										boxShadow: "0 0 0 2px var(--mfe-surface, #141414)",
+									}}
 								/>
 							))}
 						</div>
 					) : (
 						<div
-							className={cn(
-								"flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg",
-								isLight ? "bg-zinc-100" : "bg-white/[0.06]",
-							)}
+							className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg"
 							style={{
-								border: isLight
-									? "1px solid rgba(0,0,0,0.08)"
-									: "1px solid rgba(255,255,255,0.1)",
+								backgroundColor: "var(--mfe-surface-subtle, rgba(255,255,255,0.06))",
+								border: "1px solid var(--mfe-border, rgba(255,255,255,0.1))",
 							}}
 						>
 							{data?.site.favicon ? (
@@ -289,10 +284,8 @@ export function AnalyticsWidget({
 							/>
 						</div>
 						<p
-							className={cn(
-								"truncate text-[11px]",
-								isLight ? "text-zinc-500" : "text-white/45",
-							)}
+							className="truncate text-[11px]"
+							style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.45))" }}
 						>
 							{data?.site.domain ?? "Cloudflare"}
 						</p>
@@ -301,10 +294,10 @@ export function AnalyticsWidget({
 
 				{/* Period pills */}
 				<div
-					className={cn(
-						"flex shrink-0 items-center gap-0.5 rounded-full p-0.5",
-						isLight ? "bg-zinc-100" : "bg-white/[0.06]",
-					)}
+					className="flex shrink-0 items-center gap-0.5 rounded-full p-0.5"
+					style={{
+						backgroundColor: "var(--mfe-surface-subtle, rgba(255,255,255,0.06))",
+					}}
 				>
 					{PERIOD_OPTIONS.map((p) => {
 						const active = activePeriod === p.id;
@@ -313,16 +306,15 @@ export function AnalyticsWidget({
 								key={p.id}
 								type="button"
 								onClick={() => setActivePeriod(p.id)}
-								className={cn(
-									"cursor-pointer rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors",
+								className="cursor-pointer rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors"
+								style={
 									active
-										? isLight
-											? "bg-zinc-900 text-white"
-											: "bg-white text-black"
-										: isLight
-											? "text-zinc-500 hover:text-zinc-900"
-											: "text-white/55 hover:text-white",
-								)}
+										? {
+												backgroundColor: "var(--mfe-btn-bg, #ffffff)",
+												color: "var(--mfe-btn-fg, #000000)",
+											}
+										: { color: "var(--mfe-fg-muted, rgba(255,255,255,0.55))" }
+								}
 							>
 								{p.label}
 							</button>
@@ -348,7 +340,7 @@ export function AnalyticsWidget({
 									data.trendPct >= 0
 										? "rgba(34,197,94,0.14)"
 										: "rgba(239,68,68,0.14)",
-								color: data.trendPct >= 0 ? "#4ade80" : "#f87171",
+								color: data.trendPct >= 0 ? "#16a34a" : "#ef4444",
 							}}
 						>
 							{data.trendPct >= 0 ? `+${data.trendPct}%` : `${data.trendPct}%`}
@@ -357,10 +349,8 @@ export function AnalyticsWidget({
 				</div>
 
 				<div
-					className={cn(
-						"mt-1.5 flex items-center gap-2 text-[12px]",
-						isLight ? "text-zinc-500" : "text-white/50",
-					)}
+					className="mt-1.5 flex items-center gap-2 text-[12px]"
+					style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.5))" }}
 				>
 					<span>
 						{hoveredPoint
@@ -410,7 +400,7 @@ export function AnalyticsWidget({
 							x2={W - PAD_X}
 							y1={PAD_TOP + (H - PAD_TOP - PAD_BOTTOM) * ratio}
 							y2={PAD_TOP + (H - PAD_TOP - PAD_BOTTOM) * ratio}
-							stroke={isLight ? "rgba(0,0,0,0.06)" : "rgba(255,255,255,0.06)"}
+							stroke="var(--mfe-border, rgba(255,255,255,0.06))"
 							strokeDasharray="3 4"
 							strokeWidth="1"
 						/>
@@ -438,7 +428,7 @@ export function AnalyticsWidget({
 								x2={hoveredPoint.x}
 								y1={PAD_TOP - 4}
 								y2={H}
-								stroke={isLight ? "rgba(0,0,0,0.18)" : "rgba(255,255,255,0.22)"}
+								stroke="var(--mfe-fg-muted, rgba(255,255,255,0.22))"
 								strokeWidth="1"
 								strokeDasharray="2 3"
 							/>
@@ -454,7 +444,7 @@ export function AnalyticsWidget({
 								cy={hoveredPoint.y}
 								r="3.8"
 								fill={accent}
-								stroke={isLight ? "#ffffff" : "#141414"}
+								stroke="var(--mfe-surface, #141414)"
 								strokeWidth="2"
 							/>
 						</g>
@@ -466,9 +456,7 @@ export function AnalyticsWidget({
 					<div
 						className="flex items-center justify-between gap-2 px-4 py-3"
 						style={{
-							borderTop: isLight
-								? "1px solid rgba(0,0,0,0.06)"
-								: "1px solid rgba(255,255,255,0.06)",
+							borderTop: "1px solid var(--mfe-border, rgba(255,255,255,0.06))",
 						}}
 					>
 						<div className="flex items-center gap-1 overflow-x-auto">
@@ -479,16 +467,17 @@ export function AnalyticsWidget({
 										key={s.id}
 										type="button"
 										onClick={() => setActiveSite(s.id)}
-										className={cn(
-											"shrink-0 cursor-pointer rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors",
+										className="shrink-0 cursor-pointer rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors"
+										style={
 											active
-												? isLight
-													? "bg-zinc-900 text-white"
-													: "bg-white/15 text-white"
-												: isLight
-													? "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
-													: "text-white/45 hover:bg-white/[0.06] hover:text-white/80",
-										)}
+												? {
+														backgroundColor: "var(--mfe-btn-bg, #ffffff)",
+														color: "var(--mfe-btn-fg, #000000)",
+													}
+												: {
+														color: "var(--mfe-fg-muted, rgba(255,255,255,0.45))",
+													}
+										}
 									>
 										{s.label}
 									</button>

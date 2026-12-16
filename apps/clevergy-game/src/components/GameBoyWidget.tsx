@@ -99,15 +99,19 @@ export function ClevergyGameWidget({
 				<div className="flex h-full w-full flex-1 flex-col bg-[#0e0e0e]">
 					{/* Slim 28px top frame bar above the game viewport so controls never overlap the HUD */}
 					<div
-						className="flex h-7 shrink-0 items-center justify-between bg-[#141414] px-3"
-						style={{ borderBottom: "1px solid rgba(255,255,255,0.08)" }}
+						className="flex h-7 shrink-0 items-center justify-between px-3"
+						style={{
+							backgroundColor: "var(--mfe-surface, #141414)",
+							borderBottom: "1px solid var(--mfe-border, rgba(255,255,255,0.08))",
+							color: "var(--mfe-fg-muted, rgba(255,255,255,0.55))",
+						}}
 					>
 						<div className="flex items-center gap-1.5">
 							<span
 								className="h-1.5 w-1.5 rounded-full bg-red-500"
 								aria-hidden="true"
 							/>
-							<span className="text-[10px] font-medium tracking-[0.14em] text-white/55">
+							<span className="text-[10px] font-medium tracking-[0.14em]">
 								CLEVERGY GAME
 							</span>
 						</div>
@@ -117,7 +121,7 @@ export function ClevergyGameWidget({
 								onClick={openFull}
 								aria-label="Ampliar juego"
 								title="Ampliar"
-								className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-white/65 transition hover:bg-white/10 hover:text-white"
+								className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full transition hover:opacity-100 opacity-75"
 							>
 								<Maximize2 className="h-3 w-3" />
 							</button>
@@ -126,7 +130,7 @@ export function ClevergyGameWidget({
 								onClick={() => setInlinePlaying(false)}
 								aria-label="Cerrar juego"
 								title="Cerrar"
-								className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-white/65 transition hover:bg-white/10 hover:text-white"
+								className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full transition hover:opacity-100 opacity-75"
 							>
 								<X className="h-3.5 w-3.5" />
 							</button>

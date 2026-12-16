@@ -32,7 +32,15 @@ export interface MfeModule {
 	mount: (container: HTMLElement, ctx: MfeMountContext) => () => void;
 }
 
-const RESERVED_ATTRS = new Set(["name", "src", "base-url", "class", "style", "id"]);
+const RESERVED_ATTRS = new Set([
+	"name",
+	"src",
+	"base-url",
+	"class",
+	"style",
+	"id",
+	"theme",
+]);
 
 export function resolveSafeModuleUrl(
 	name: string | null,
@@ -162,6 +170,40 @@ export class MfeWidgetElement extends HTMLElement {
           overflow: hidden;
           isolation: isolate;
         }
+        :host([theme="dark"]) {
+          --mfe-surface: #141414;
+          --mfe-surface-stage: radial-gradient(circle at 50% 45%, #242424 0%, #101010 100%);
+          --mfe-surface-subtle: rgba(255, 255, 255, 0.07);
+          --mfe-scrim: linear-gradient(to top, rgba(16, 16, 16, 0.96) 0%, rgba(16, 16, 16, 0.55) 55%, transparent 100%);
+          --mfe-fg: #ffffff;
+          --mfe-fg-muted: rgba(255, 255, 255, 0.55);
+          --mfe-border: rgba(255, 255, 255, 0.1);
+          --mfe-btn-bg: #ffffff;
+          --mfe-btn-fg: #000000;
+          --mfe-shadow: 0 16px 32px rgba(0, 0, 0, 0.65);
+          --mfe-gh-0: #1f242c;
+          --mfe-gh-1: #0e4429;
+          --mfe-gh-2: #006d32;
+          --mfe-gh-3: #26a641;
+          --mfe-gh-4: #39d353;
+        }
+        :host([theme="light"]) {
+          --mfe-surface: #ffffff;
+          --mfe-surface-stage: radial-gradient(circle at 50% 45%, #ffffff 0%, #f1f2f5 100%);
+          --mfe-surface-subtle: rgba(9, 9, 11, 0.06);
+          --mfe-scrim: linear-gradient(to top, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.65) 55%, transparent 100%);
+          --mfe-fg: #09090b;
+          --mfe-fg-muted: rgba(9, 9, 11, 0.55);
+          --mfe-border: rgba(9, 9, 11, 0.08);
+          --mfe-btn-bg: #18181b;
+          --mfe-btn-fg: #ffffff;
+          --mfe-shadow: 0 14px 28px rgba(15, 23, 42, 0.16);
+          --mfe-gh-0: #ebedf0;
+          --mfe-gh-1: #9be9a8;
+          --mfe-gh-2: #40c463;
+          --mfe-gh-3: #30a14e;
+          --mfe-gh-4: #216e39;
+        }
         .mfe-mount {
           position: relative;
           display: flex;
@@ -177,13 +219,13 @@ export class MfeWidgetElement extends HTMLElement {
         }
         .mfe-skeleton {
           flex: 1 1 auto; width: 100%; height: 100%;
-          background: linear-gradient(90deg, #1a1a1a 25%, #262626 50%, #1a1a1a 75%);
-          background-size: 200% 100%;
+          background: var(--mfe-surface, #1a1a1a);
+          opacity: 0.7;
           animation: mfe-shimmer 1.4s ease-in-out infinite;
         }
         @keyframes mfe-shimmer {
-          0% { background-position: 200% 0; }
-          100% { background-position: -200% 0; }
+          0%, 100% { opacity: 0.55; }
+          50% { opacity: 0.9; }
         }
       </style>
       <div class="mfe-mount"><div class="mfe-skeleton"></div></div>
