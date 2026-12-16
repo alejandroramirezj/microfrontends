@@ -63,8 +63,7 @@ export function ClevergyCarnetWidget({
 	const [catalog, setCatalog] = useState<CarnetItem[]>(DEFAULT_CARNETS);
 	const [currentSlug, setCurrentSlug] = useState<string>(() => {
 		if (person) return person.trim().toLowerCase();
-		return DEFAULT_CARNETS[Math.floor(Math.random() * DEFAULT_CARNETS.length)]
-			.slug;
+		return "alejandro-r";
 	});
 	const [flipped, setFlipped] = useState(false);
 	const [switching, setSwitching] = useState(false);

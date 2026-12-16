@@ -94,11 +94,7 @@ export function ClevergyCardWidget({
 	title,
 }: ClevergyCardWidgetProps) {
 	const [catalogSlugs, setCatalogSlugs] = useState<string[]>([...ALL_CARDS]);
-	const [currentSlug, setCurrentSlug] = useState<string>(
-		() =>
-			card ||
-			ALL_CARDS[Math.floor(Math.random() * ALL_CARDS.length)],
-	);
+	const [currentSlug, setCurrentSlug] = useState<string>(() => card || "Mrbug");
 	const [flipped, setFlipped] = useState(false);
 	const [switching, setSwitching] = useState(false);
 	const [tilt, setTilt] = useState({
