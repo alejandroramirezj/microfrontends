@@ -1,7 +1,10 @@
 import { Moon, RotateCcw, Sun } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { EmbedCodeCard, type MfeParams } from "@/components/EmbedCodeCard";
-import { SortableMfeCard } from "@/components/SortableMfeCard";
+import {
+	type DropPosition,
+	SortableMfeCard,
+} from "@/components/SortableMfeCard";
 import { GalleryCard } from "@/components/ui/bento-card";
 import {
 	MICROFRONTENDS,
@@ -10,45 +13,85 @@ import {
 } from "@/registry/microfrontends";
 
 const THEME_STORAGE_KEY = "mfe_hub_theme";
-const ORDER_STORAGE_KEY = "mfe_hub_order_v1";
+const MASONRY_STORAGE_KEY = "mfe_hub_masonry_v1";
 
-// Balanced default order across the 4 masonry columns (Col 0 has Intro, Col 3 has EmbedCodeCard)
-const DEFAULT_ORDER = [
-	"wally",
-	"perretex",
-	"recetaspati",
-	"clevergy-game",
-	"analytics",
-	"alejandro-3d",
-	"clevergy-cards",
-	"shrek",
-	"github-activity",
+type ColumnsState = [string[], string[], string[], string[]];
+
+type DropTarget =
+	| { kind: "card"; id: string; position: DropPosition }
+	| { kind: "column"; colIndex: number }
+	| null;
+
+// Balanced default 4-column masonry (Col 0 has Intro at top, Col 3 has EmbedCodeCard at top)
+const DEFAULT_COLUMNS: ColumnsState = [
+	["wally", "analytics"],
+	["perretex", "alejandro-3d", "shrek"],
+	["recetaspati", "clevergy-cards", "github-activity"],
+	["clevergy-game"],
 ];
 
-function getDefaultOrder(): string[] {
-	const allIds = MICROFRONTENDS.map((m) => m.id);
-	const ordered = DEFAULT_ORDER.filter((id) => allIds.includes(id));
-	for (const id of allIds) {
-		if (!ordered.includes(id)) ordered.push(id);
+function buildDefaultColumns(): ColumnsState {
+	const allIds = new Set(MICROFRONTENDS.map((m) => m.id));
+	const placed = new Set<string>();
+	const cols: ColumnsState = [[], [], [], []];
+
+	DEFAULT_COLUMNS.forEach((col, cIdx) => {
+		for (const id of col) {
+			if (allIds.has(id) && !placed.has(id)) {
+				cols[cIdx].push(id);
+				placed.add(id);
+			}
+		}
+	});
+
+	// Place any newly added MFE into the shortest column
+	for (const m of MICROFRONTENDS) {
+		if (!placed.has(m.id)) {
+			let shortest = 0;
+			for (let i = 1; i < 4; i++) {
+				if (cols[i].length < cols[shortest].length) shortest = i;
+			}
+			cols[shortest].push(m.id);
+			placed.add(m.id);
+		}
 	}
-	return ordered;
+	return cols;
 }
 
-function loadSavedOrder(): string[] {
-	const fallback = getDefaultOrder();
+function loadSavedColumns(): ColumnsState {
+	const fallback = buildDefaultColumns();
 	try {
-		const raw = window.localStorage.getItem(ORDER_STORAGE_KEY);
+		const raw = window.localStorage.getItem(MASONRY_STORAGE_KEY);
 		if (!raw) return fallback;
 		const parsed = JSON.parse(raw);
-		if (!Array.isArray(parsed)) return fallback;
-		const validIds = new Set(fallback);
-		const cleaned = parsed.filter(
-			(id): id is string => typeof id === "string" && validIds.has(id),
-		);
-		for (const id of fallback) {
-			if (!cleaned.includes(id)) cleaned.push(id);
+		if (!Array.isArray(parsed) || parsed.length !== 4) return fallback;
+
+		const validIds = new Set(MICROFRONTENDS.map((m) => m.id));
+		const seen = new Set<string>();
+		const cols: ColumnsState = [[], [], [], []];
+
+		for (let i = 0; i < 4; i++) {
+			const src = Array.isArray(parsed[i]) ? parsed[i] : [];
+			for (const id of src) {
+				if (typeof id === "string" && validIds.has(id) && !seen.has(id)) {
+					cols[i].push(id);
+					seen.add(id);
+				}
+			}
 		}
-		return cleaned;
+
+		// Append any new MFEs not yet in saved layout
+		for (const m of MICROFRONTENDS) {
+			if (!seen.has(m.id)) {
+				let shortest = 0;
+				for (let i = 1; i < 4; i++) {
+					if (cols[i].length < cols[shortest].length) shortest = i;
+				}
+				cols[shortest].push(m.id);
+				seen.add(m.id);
+			}
+		}
+		return cols;
 	} catch {
 		return fallback;
 	}
@@ -56,9 +99,11 @@ function loadSavedOrder(): string[] {
 
 export function App() {
 	const [paramsByMfe, setParamsByMfe] = useState<Record<string, MfeParams>>({});
-	const [order, setOrder] = useState<string[]>(() => loadSavedOrder());
+	const [columns, setColumns] = useState<ColumnsState>(() =>
+		loadSavedColumns(),
+	);
 	const [draggingId, setDraggingId] = useState<string | null>(null);
-	const [dragOverId, setDragOverId] = useState<string | null>(null);
+	const [dropTarget, setDropTarget] = useState<DropTarget>(null);
 
 	const [theme, setTheme] = useState<"dark" | "light">(() => {
 		try {
@@ -81,17 +126,17 @@ export function App() {
 
 	useEffect(() => {
 		try {
-			window.localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(order));
+			window.localStorage.setItem(MASONRY_STORAGE_KEY, JSON.stringify(columns));
 		} catch {
 			// ignore storage errors
 		}
-	}, [order]);
+	}, [columns]);
 
 	const isLight = theme === "light";
-	const defaultOrder = useMemo(() => getDefaultOrder(), []);
-	const isCustomOrder = useMemo(
-		() => order.some((id, idx) => defaultOrder[idx] !== id),
-		[order, defaultOrder],
+	const defaultColumns = useMemo(() => buildDefaultColumns(), []);
+	const isCustomLayout = useMemo(
+		() => JSON.stringify(columns) !== JSON.stringify(defaultColumns),
+		[columns, defaultColumns],
 	);
 
 	function handleChangeParams(mfeName: string, nextParams: MfeParams) {
@@ -101,28 +146,57 @@ export function App() {
 		}));
 	}
 
-	function handleDrop(targetId: string) {
-		if (!draggingId || draggingId === targetId) {
-			setDraggingId(null);
-			setDragOverId(null);
-			return;
-		}
-		setOrder((prev) => {
-			const next = [...prev];
-			const fromIdx = next.indexOf(draggingId);
-			const toIdx = next.indexOf(targetId);
-			if (fromIdx === -1 || toIdx === -1) return prev;
-			// Swap positions cleanly so columns stay balanced and intuitive
-			[next[fromIdx], next[toIdx]] = [next[toIdx], next[fromIdx]];
-			return next;
+	function moveItem(
+		sourceId: string,
+		target:
+			| { kind: "card"; targetId: string; position: DropPosition }
+			| { kind: "column"; colIndex: number },
+	) {
+		setColumns((prev) => {
+			// Remove sourceId from whichever column holds it
+			const next: ColumnsState = [
+				prev[0].filter((id) => id !== sourceId),
+				prev[1].filter((id) => id !== sourceId),
+				prev[2].filter((id) => id !== sourceId),
+				prev[3].filter((id) => id !== sourceId),
+			];
+
+			if (target.kind === "column") {
+				next[target.colIndex].push(sourceId);
+				return next;
+			}
+
+			for (let c = 0; c < 4; c++) {
+				const idx = next[c].indexOf(target.targetId);
+				if (idx !== -1) {
+					const insertAt = target.position === "before" ? idx : idx + 1;
+					next[c].splice(insertAt, 0, sourceId);
+					return next;
+				}
+			}
+			return prev;
 		});
+	}
+
+	function handleDropOnCard(targetId: string, position: DropPosition) {
+		if (draggingId && draggingId !== targetId) {
+			moveItem(draggingId, { kind: "card", targetId, position });
+		}
 		setDraggingId(null);
-		setDragOverId(null);
+		setDropTarget(null);
+	}
+
+	function handleDropOnColumn(colIndex: number) {
+		if (draggingId) {
+			moveItem(draggingId, { kind: "column", colIndex });
+		}
+		setDraggingId(null);
+		setDropTarget(null);
 	}
 
 	function handleDragEnd() {
 		setDraggingId(null);
-		setDragOverId(null);
+		setDropTarget(null);
 	}
 
 	const byId = useMemo(
@@ -130,19 +204,68 @@ export function App() {
 		[],
 	);
 
-	const orderedItems = useMemo(
-		() =>
-			order
-				.map((id) => byId.get(id))
-				.filter((m): m is MicrofrontendItem => Boolean(m)),
-		[order, byId],
-	);
+	function renderColumnItems(colIndex: number) {
+		const items = columns[colIndex]
+			.map((id) => byId.get(id))
+			.filter((m): m is MicrofrontendItem => Boolean(m));
 
-	// Distribute across the 4 masonry columns
-	const columns: MicrofrontendItem[][] = [[], [], [], []];
-	orderedItems.forEach((item, idx) => {
-		columns[idx % 4].push(item);
-	});
+		const isColEndTarget =
+			draggingId !== null &&
+			dropTarget?.kind === "column" &&
+			dropTarget.colIndex === colIndex;
+
+		return (
+			<>
+				{items.map((item) => (
+					<SortableMfeCard
+						key={item.id}
+						item={item}
+						baseUrl={ROUTER_BASE_URL}
+						params={paramsByMfe[item.mfeName]}
+						theme={theme}
+						isDragging={draggingId === item.id}
+						dropPosition={
+							dropTarget?.kind === "card" && dropTarget.id === item.id
+								? dropTarget.position
+								: null
+						}
+						onDragStart={setDraggingId}
+						onDragOverCard={(id, position) =>
+							setDropTarget({ kind: "card", id, position })
+						}
+						onDropOnCard={handleDropOnCard}
+						onDragEnd={handleDragEnd}
+					/>
+				))}
+
+				{/* Bottom column drop zone — appears while dragging so you can drop at the end of any column */}
+				{draggingId && (
+					<div
+						onDragOver={(e) => {
+							e.preventDefault();
+							e.dataTransfer.dropEffect = "move";
+							setDropTarget({ kind: "column", colIndex });
+						}}
+						onDrop={(e) => {
+							e.preventDefault();
+							handleDropOnColumn(colIndex);
+						}}
+						className={`flex min-h-[96px] items-center justify-center rounded-[20px] border-2 border-dashed text-xs font-medium transition-colors ${
+							isColEndTarget
+								? isLight
+									? "border-zinc-900 bg-zinc-200/70 text-zinc-900"
+									: "border-white/70 bg-white/10 text-white"
+								: isLight
+									? "border-zinc-300 text-zinc-400"
+									: "border-white/15 text-white/35"
+						}`}
+					>
+						Soltar aquí
+					</div>
+				)}
+			</>
+		);
+	}
 
 	return (
 		<main className="min-h-screen w-full bg-[var(--hub-bg)] p-5 text-[var(--hub-fg)] transition-colors duration-200">
@@ -165,10 +288,10 @@ export function App() {
 							</div>
 
 							<div className="flex shrink-0 items-center gap-1.5">
-								{isCustomOrder && (
+								{isCustomLayout && (
 									<button
 										type="button"
-										onClick={() => setOrder(defaultOrder)}
+										onClick={() => setColumns(defaultColumns)}
 										aria-label="Restablecer orden original"
 										title="Restablecer orden"
 										className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition-colors ${
@@ -210,60 +333,14 @@ export function App() {
 						</p>
 					</GalleryCard>
 
-					{columns[0].map((item) => (
-						<SortableMfeCard
-							key={item.id}
-							item={item}
-							baseUrl={ROUTER_BASE_URL}
-							params={paramsByMfe[item.mfeName]}
-							theme={theme}
-							isDragging={draggingId === item.id}
-							isDragOver={dragOverId === item.id}
-							onDragStart={setDraggingId}
-							onDragOver={setDragOverId}
-							onDrop={handleDrop}
-							onDragEnd={handleDragEnd}
-						/>
-					))}
+					{renderColumnItems(0)}
 				</div>
 
 				{/* Column 1 */}
-				<div className="flex flex-col gap-5">
-					{columns[1].map((item) => (
-						<SortableMfeCard
-							key={item.id}
-							item={item}
-							baseUrl={ROUTER_BASE_URL}
-							params={paramsByMfe[item.mfeName]}
-							theme={theme}
-							isDragging={draggingId === item.id}
-							isDragOver={dragOverId === item.id}
-							onDragStart={setDraggingId}
-							onDragOver={setDragOverId}
-							onDrop={handleDrop}
-							onDragEnd={handleDragEnd}
-						/>
-					))}
-				</div>
+				<div className="flex flex-col gap-5">{renderColumnItems(1)}</div>
 
 				{/* Column 2 */}
-				<div className="flex flex-col gap-5">
-					{columns[2].map((item) => (
-						<SortableMfeCard
-							key={item.id}
-							item={item}
-							baseUrl={ROUTER_BASE_URL}
-							params={paramsByMfe[item.mfeName]}
-							theme={theme}
-							isDragging={draggingId === item.id}
-							isDragOver={dragOverId === item.id}
-							onDragStart={setDraggingId}
-							onDragOver={setDragOverId}
-							onDrop={handleDrop}
-							onDragEnd={handleDragEnd}
-						/>
-					))}
-				</div>
+				<div className="flex flex-col gap-5">{renderColumnItems(2)}</div>
 
 				{/* Column 3: Interactive Playground & Embed + MFEs */}
 				<div className="flex flex-col gap-5">
@@ -272,21 +349,7 @@ export function App() {
 						onChangeParams={handleChangeParams}
 						theme={theme}
 					/>
-					{columns[3].map((item) => (
-						<SortableMfeCard
-							key={item.id}
-							item={item}
-							baseUrl={ROUTER_BASE_URL}
-							params={paramsByMfe[item.mfeName]}
-							theme={theme}
-							isDragging={draggingId === item.id}
-							isDragOver={dragOverId === item.id}
-							onDragStart={setDraggingId}
-							onDragOver={setDragOverId}
-							onDrop={handleDrop}
-							onDragEnd={handleDragEnd}
-						/>
-					))}
+					{renderColumnItems(3)}
 				</div>
 			</div>
 		</main>
