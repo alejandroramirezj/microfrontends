@@ -57,8 +57,7 @@ export const MODEL_3D_PRESETS: PresetOption[] = [
 ];
 
 export const GAME_PRESETS: PresetOption[] = [
-	{ id: "dark", label: "Oscura", params: {} },
-	{ id: "classic", label: "Clásica DMG", params: { theme: "classic" } },
+	{ id: "default", label: "Clevergy Game", params: {} },
 ];
 
 function serializeAttrs(params: MfeParams): string {

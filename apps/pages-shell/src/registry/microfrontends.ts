@@ -68,7 +68,7 @@ export const MICROFRONTENDS: MicrofrontendItem[] = [
 	{
 		id: "clevergy-game",
 		name: "mfe-clevergy-game",
-		title: "Game Boy",
+		title: "Clevergy Game",
 		route: "/clevergy-game",
 		mfeName: "clevergy-game",
 		standaloneUrl: `${ROUTER_BASE_URL}/clevergy-game`,

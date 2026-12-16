@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { GameBoyWidget } from "./components/GameBoyWidget";
+import { ClevergyGameWidget } from "./components/GameBoyWidget";
 import styles from "./index.css?inline";
 
 export interface MfeMountContext {
@@ -28,12 +28,10 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 	styleTag.textContent = styles;
 	ctx.shadowRoot.appendChild(styleTag);
 
-	const theme = ctx.props?.theme === "classic" ? "classic" : "dark";
-
 	const root = createRoot(container);
 	root.render(
 		<StrictMode>
-			<GameBoyWidget embedded theme={theme} />
+			<ClevergyGameWidget embedded />
 		</StrictMode>,
 	);
 
