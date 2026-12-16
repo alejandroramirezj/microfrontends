@@ -7,12 +7,13 @@ import {
 	RotateCcw,
 	X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-
-const R2_BASE =
-	"https://media.alerami.com/assets/proyectos/libro-de-wally/pages";
-const TOTAL_PAGES = 24;
+import {
+	TOTAL_PAGES,
+	TOTAL_SHEETS,
+	WallyBook3D,
+} from "@/three/WallyBook3D";
 
 export interface WallyBookWidgetProps {
 	embedded?: boolean;
@@ -20,41 +21,28 @@ export interface WallyBookWidgetProps {
 	initialPage?: number;
 }
 
-interface Spread {
-	label: string;
-	left: number | null;
-	right: number | null;
+function pageToSpread(page: number): number {
+	const clamped = Math.max(1, Math.min(TOTAL_PAGES, page));
+	if (clamped === 1) return 0;
+	if (clamped === TOTAL_PAGES) return TOTAL_SHEETS;
+	return Math.floor(clamped / 2);
 }
 
-function buildSpreads(totalPages: number): Spread[] {
-	const spreads: Spread[] = [
-		{ label: `Portada · 1 / ${totalPages}`, left: null, right: 1 },
-	];
-	for (let p = 2; p < totalPages; p += 2) {
-		const right = p + 1 <= totalPages ? p + 1 : null;
-		spreads.push({
-			label: right
-				? `Págs. ${p}–${right} / ${totalPages}`
-				: `Pág. ${p} / ${totalPages}`,
-			left: p,
-			right,
-		});
-	}
-	spreads.push({
-		label: `Contraportada · ${totalPages} / ${totalPages}`,
-		left: totalPages,
-		right: null,
-	});
-	return spreads;
+function formatSpreadShort(spread: number): string {
+	if (spread === 0) return `1/${TOTAL_PAGES}`;
+	if (spread === TOTAL_SHEETS) return `${TOTAL_PAGES}/${TOTAL_PAGES}`;
+	const left = spread * 2;
+	const right = left + 1;
+	return `${left}–${right}/${TOTAL_PAGES}`;
 }
 
-function pageUrl(page: number, hiRes = true): string {
-	return `${R2_BASE}/page-${page}.${hiRes ? "opt-1600" : "opt-800"}.webp`;
-}
-
-function preload(url: string) {
-	const img = new Image();
-	img.src = url;
+function formatSpreadFull(spread: number): string {
+	if (spread === 0) return `Portada · 1 / ${TOTAL_PAGES}`;
+	if (spread === TOTAL_SHEETS)
+		return `Contraportada · ${TOTAL_PAGES} / ${TOTAL_PAGES}`;
+	const left = spread * 2;
+	const right = left + 1;
+	return `Págs. ${left}–${right} / ${TOTAL_PAGES}`;
 }
 
 export function WallyBookWidget({
@@ -62,110 +50,109 @@ export function WallyBookWidget({
 	className,
 	initialPage = 1,
 }: WallyBookWidgetProps) {
-	const spreads = useMemo(() => buildSpreads(TOTAL_PAGES), []);
-
-	// Inline card page (1..24)
-	const [inlinePage, setInlinePage] = useState(
-		Math.max(1, Math.min(TOTAL_PAGES, initialPage)),
+	const [spread, setSpread] = useState(() => pageToSpread(initialPage));
+	const [modalOpen, setModalOpen] = useState(false);
+	const [modalSpread, setModalSpread] = useState(() =>
+		pageToSpread(initialPage),
 	);
-	const [inlineFlip, setInlineFlip] = useState<"next" | "prev" | null>(null);
-
-	// Full double-page book modal
-	const [isOpen, setIsOpen] = useState(false);
-	const [spreadIdx, setSpreadIdx] = useState(0);
-	const [flipDir, setFlipDir] = useState<"next" | "prev" | null>(null);
 	const [zoom, setZoom] = useState(1);
 
+	const inlineStageRef = useRef<HTMLDivElement | null>(null);
+	const inlineBookRef = useRef<WallyBook3D | null>(null);
+	const modalStageRef = useRef<HTMLDivElement | null>(null);
+	const modalBookRef = useRef<WallyBook3D | null>(null);
 	const dialogRef = useRef<HTMLDialogElement | null>(null);
-	const currentSpread = spreads[spreadIdx] ?? spreads[0];
 
-	const openBookAtCurrentPage = useCallback(() => {
-		const idx = spreads.findIndex(
-			(s) => s.left === inlinePage || s.right === inlinePage,
-		);
-		setSpreadIdx(idx >= 0 ? idx : 0);
-		setFlipDir(null);
-		setZoom(1);
-		setIsOpen(true);
-	}, [inlinePage, spreads]);
-
-	const inlineNext = useCallback(() => {
-		setInlinePage((p) => {
-			if (p >= TOTAL_PAGES) return p;
-			setInlineFlip("next");
-			return p + 1;
+	// Mount inline 3D hardcover book
+	useEffect(() => {
+		const el = inlineStageRef.current;
+		if (!el) return;
+		const book = new WallyBook3D({
+			container: el,
+			hiRes: false,
+			initialSpread: pageToSpread(initialPage),
+			interactiveOrbit: false,
+			onSpreadChange: (s) => setSpread(s),
 		});
-	}, []);
-
-	const inlinePrev = useCallback(() => {
-		setInlinePage((p) => {
-			if (p <= 1) return p;
-			setInlineFlip("prev");
-			return p - 1;
-		});
-	}, []);
-
-	const goNext = useCallback(() => {
-		setSpreadIdx((prev) => {
-			if (prev >= spreads.length - 1) return prev;
-			setFlipDir("next");
-			setZoom(1);
-			return prev + 1;
-		});
-	}, [spreads.length]);
-
-	const goPrev = useCallback(() => {
-		setSpreadIdx((prev) => {
-			if (prev <= 0) return prev;
-			setFlipDir("prev");
-			setZoom(1);
-			return prev - 1;
-		});
-	}, []);
+		inlineBookRef.current = book;
+		return () => {
+			book.dispose();
+			inlineBookRef.current = null;
+		};
+	}, [initialPage]);
 
 	// Sync native Top-Layer <dialog>
 	useEffect(() => {
 		const dialog = dialogRef.current;
 		if (!dialog) return;
-		if (isOpen && !dialog.open) {
+		if (modalOpen && !dialog.open) {
 			dialog.showModal();
-		} else if (!isOpen && dialog.open) {
+		} else if (!modalOpen && dialog.open) {
 			dialog.close();
 		}
-	}, [isOpen]);
+	}, [modalOpen]);
 
-	// Preload adjacent inline pages
+	// Mount HD 3D hardcover book inside modal when open
 	useEffect(() => {
-		if (inlinePage < TOTAL_PAGES) preload(pageUrl(inlinePage + 1, false));
-		if (inlinePage > 1) preload(pageUrl(inlinePage - 1, false));
-	}, [inlinePage]);
+		if (!modalOpen) return;
+		const el = modalStageRef.current;
+		if (!el) return;
+		const book = new WallyBook3D({
+			container: el,
+			hiRes: true,
+			initialSpread: modalSpread,
+			interactiveOrbit: true,
+			onSpreadChange: (s) => setModalSpread(s),
+		});
+		modalBookRef.current = book;
+		return () => {
+			book.dispose();
+			modalBookRef.current = null;
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [modalOpen]);
 
-	// Keyboard arrows when book modal is open
+	// Keyboard arrows inside modal
 	useEffect(() => {
-		if (!isOpen) return;
+		if (!modalOpen) return;
 		function onKeyDown(e: KeyboardEvent) {
 			if (e.key === "ArrowRight") {
 				e.preventDefault();
-				goNext();
+				modalBookRef.current?.next();
 			} else if (e.key === "ArrowLeft") {
 				e.preventDefault();
-				goPrev();
+				modalBookRef.current?.prev();
 			}
 		}
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
-	}, [isOpen, goNext, goPrev]);
+	}, [modalOpen]);
 
-	// Preload adjacent spreads when open
-	useEffect(() => {
-		if (!isOpen) return;
-		const neighbors = [spreads[spreadIdx - 1], spreads[spreadIdx + 1]];
-		for (const n of neighbors) {
-			if (!n) continue;
-			if (n.left) preload(pageUrl(n.left, true));
-			if (n.right) preload(pageUrl(n.right, true));
-		}
-	}, [isOpen, spreadIdx, spreads]);
+	function openModal() {
+		setModalSpread(spread);
+		setZoom(1);
+		setModalOpen(true);
+	}
+
+	function closeModal() {
+		setModalOpen(false);
+		setZoom(1);
+		// Sync inline book to whichever spread the user reached in HD
+		inlineBookRef.current?.setSpread(modalSpread);
+	}
+
+	function adjustZoom(delta: number) {
+		setZoom((prev) => {
+			const next = Math.max(1, Math.min(2.4, +(prev + delta).toFixed(1)));
+			modalBookRef.current?.setZoom(next);
+			return next;
+		});
+	}
+
+	function resetModalView() {
+		setZoom(1);
+		modalBookRef.current?.resetView();
+	}
 
 	return (
 		<article
@@ -182,65 +169,38 @@ export function WallyBookWidget({
 				color: "var(--mfe-fg, #ffffff)",
 			}}
 		>
-			{/* Full-size uncropped book filling the card (object-contain so nothing is ever cropped) */}
+			{/* Live Three.js 3D Hardcover Book Stage */}
 			<div
-				className="relative flex flex-1 w-full h-full items-center justify-center overflow-hidden p-2.5"
+				ref={inlineStageRef}
+				className="relative flex-1 w-full h-full cursor-grab active:cursor-grabbing"
 				style={{
 					background:
 						"var(--mfe-surface-stage, radial-gradient(circle at 50% 45%, #242424 0%, #101010 100%))",
 				}}
-			>
-				<div
-					key={`inline-${inlinePage}-${inlineFlip ?? "init"}`}
-					onClick={openBookAtCurrentPage}
-					className={cn(
-						"relative h-full max-w-full cursor-pointer overflow-hidden rounded-r-[10px] rounded-l-[3px] transition-transform duration-300 ease-out group-hover:scale-[1.015]",
-						inlineFlip === "next" && "wally-flip-next",
-						inlineFlip === "prev" && "wally-flip-prev",
-					)}
-					style={{
-						boxShadow: "var(--mfe-shadow, -4px 10px 24px rgba(0,0,0,0.6))",
-					}}
-				>
-					<img
-						src={pageUrl(inlinePage, false)}
-						alt={`Página ${inlinePage} del libro de Wally`}
-						className="block h-full w-auto max-w-full object-contain"
-					/>
+			/>
 
-					{/* Subtle hardcover spine crease on left edge */}
-					<div
-						className="pointer-events-none absolute inset-y-0 left-0 w-3.5"
-						style={{
-							background:
-								"linear-gradient(to right, rgba(0,0,0,0.42) 0%, rgba(255,255,255,0.2) 32%, rgba(0,0,0,0.12) 55%, transparent 100%)",
-						}}
-					/>
-				</div>
-			</div>
-
-			{/* Minimal floating controls at bottom: inline page-turn + expand to full double-page book */}
+			{/* Minimal floating controls at bottom: 3D page-turn + expand to HD modal */}
 			<div className="pointer-events-none absolute inset-x-3.5 bottom-3.5 z-20 flex items-center justify-between gap-2">
 				<div
-					className="pointer-events-auto inline-flex h-9 items-center gap-0.5 rounded-full bg-black/65 px-1 backdrop-blur-md"
+					className="pointer-events-auto inline-flex h-9 items-center gap-0.5 rounded-full bg-black/65 px-1 text-white backdrop-blur-md"
 					style={{ border: "1px solid rgba(255,255,255,0.16)" }}
 				>
 					<button
 						type="button"
-						disabled={inlinePage <= 1}
-						onClick={inlinePrev}
+						disabled={spread <= 0}
+						onClick={() => inlineBookRef.current?.prev()}
 						aria-label="Página anterior"
 						className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white/85 transition hover:bg-white/15 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
 					>
 						<ChevronLeft className="h-4 w-4" />
 					</button>
 					<span className="px-1.5 text-[11px] font-medium tabular-nums text-white/90">
-						{inlinePage}/{TOTAL_PAGES}
+						{formatSpreadShort(spread)}
 					</span>
 					<button
 						type="button"
-						disabled={inlinePage >= TOTAL_PAGES}
-						onClick={inlineNext}
+						disabled={spread >= TOTAL_SHEETS}
+						onClick={() => inlineBookRef.current?.next()}
 						aria-label="Página siguiente"
 						className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white/85 transition hover:bg-white/15 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
 					>
@@ -250,163 +210,166 @@ export function WallyBookWidget({
 
 				<button
 					type="button"
-					onClick={openBookAtCurrentPage}
-					aria-label="Abrir libro a doble página"
-					title="Abrir libro a doble página"
-					className="pointer-events-auto inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white text-black transition-opacity duration-150 hover:opacity-90 active:scale-[0.95]"
+					onClick={openModal}
+					aria-label="Abrir libro 3D en grande"
+					title="Abrir en grande (3D HD)"
+					className="pointer-events-auto inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-opacity duration-150 hover:opacity-90 active:scale-[0.95]"
+					style={{
+						backgroundColor: "var(--mfe-btn-bg, #ffffff)",
+						color: "var(--mfe-btn-fg, #000000)",
+					}}
 				>
 					<Maximize2 className="h-3.5 w-3.5" />
 				</button>
 			</div>
 
-			{/* Open Book Top-Layer <dialog> */}
+			{/* Full-size HD 3D Book Top-Layer <dialog> */}
 			<dialog
 				ref={dialogRef}
-				onClose={() => {
-					setIsOpen(false);
-					setZoom(1);
-				}}
+				onClose={closeModal}
 				onClick={(e) => {
-					if (e.target === dialogRef.current) setIsOpen(false);
+					if (e.target === dialogRef.current) closeModal();
 				}}
-				className="m-auto h-[min(92vh,820px)] w-[min(95vw,1120px)] max-w-none overflow-hidden rounded-[22px] bg-[#0e0e0e] p-0 text-white backdrop:bg-black/85 backdrop:backdrop-blur-md"
-				style={{ border: "1px solid rgba(255,255,255,0.12)" }}
+				className="m-auto h-[min(92vh,840px)] w-[min(95vw,1160px)] max-w-none overflow-hidden rounded-[22px] p-0 backdrop:bg-black/85 backdrop:backdrop-blur-md"
+				style={{
+					backgroundColor: "var(--mfe-surface, #101010)",
+					color: "var(--mfe-fg, #ffffff)",
+					border: "1px solid var(--mfe-border, rgba(255,255,255,0.12))",
+				}}
 			>
-				{isOpen && (
+				{modalOpen && (
 					<div className="flex h-full flex-col">
-						{/* Top bar: status + zoom + close */}
-						<div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-3">
-							<span className="text-xs font-medium tabular-nums text-white/75">
-								{currentSpread.label}
+						{/* Top bar: status + zoom + reset camera + close */}
+						<div
+							className="flex items-center justify-between gap-3 px-5 py-3"
+							style={{
+								borderBottom:
+									"1px solid var(--mfe-border, rgba(255,255,255,0.1))",
+							}}
+						>
+							<span
+								className="text-xs font-medium tabular-nums"
+								style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.75))" }}
+							>
+								{formatSpreadFull(modalSpread)} · Arrastra para rotar en 3D
 							</span>
 
 							<div className="flex items-center gap-1.5">
 								<button
 									type="button"
-									onClick={() =>
-										setZoom((z) => Math.max(1, +(z - 0.5).toFixed(1)))
-									}
+									onClick={() => adjustZoom(-0.3)}
 									disabled={zoom <= 1}
 									aria-label="Alejar"
-									className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white/80 transition hover:bg-white/20 disabled:opacity-35"
+									className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition hover:opacity-85 disabled:opacity-35"
+									style={{
+										backgroundColor:
+											"var(--mfe-surface-subtle, rgba(255,255,255,0.1))",
+										color: "var(--mfe-fg, #ffffff)",
+									}}
 								>
 									<Minus className="h-3.5 w-3.5" />
 								</button>
-								<span className="min-w-[42px] text-center text-xs font-medium tabular-nums text-white/70">
+								<span
+									className="min-w-[42px] text-center text-xs font-medium tabular-nums"
+									style={{
+										color: "var(--mfe-fg-muted, rgba(255,255,255,0.7))",
+									}}
+								>
 									{Math.round(zoom * 100)}%
 								</span>
 								<button
 									type="button"
-									onClick={() =>
-										setZoom((z) => Math.min(2.5, +(z + 0.5).toFixed(1)))
-									}
-									disabled={zoom >= 2.5}
+									onClick={() => adjustZoom(0.3)}
+									disabled={zoom >= 2.4}
 									aria-label="Acercar"
-									className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white/80 transition hover:bg-white/20 disabled:opacity-35"
+									className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition hover:opacity-85 disabled:opacity-35"
+									style={{
+										backgroundColor:
+											"var(--mfe-surface-subtle, rgba(255,255,255,0.1))",
+										color: "var(--mfe-fg, #ffffff)",
+									}}
 								>
 									<Plus className="h-3.5 w-3.5" />
 								</button>
-								{zoom > 1 && (
-									<button
-										type="button"
-										onClick={() => setZoom(1)}
-										aria-label="Restablecer zoom"
-										className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white/80 transition hover:bg-white/20"
-									>
-										<RotateCcw className="h-3.5 w-3.5" />
-									</button>
-								)}
 								<button
 									type="button"
-									onClick={() => setIsOpen(false)}
+									onClick={resetModalView}
+									aria-label="Restablecer vista 3D"
+									title="Restablecer vista 3D"
+									className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition hover:opacity-85"
+									style={{
+										backgroundColor:
+											"var(--mfe-surface-subtle, rgba(255,255,255,0.1))",
+										color: "var(--mfe-fg, #ffffff)",
+									}}
+								>
+									<RotateCcw className="h-3.5 w-3.5" />
+								</button>
+								<button
+									type="button"
+									onClick={closeModal}
 									aria-label="Cerrar libro"
-									className="ml-1 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/10 text-white/80 transition hover:bg-white/20 hover:text-white"
+									className="ml-1 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition hover:opacity-85"
+									style={{
+										backgroundColor:
+											"var(--mfe-surface-subtle, rgba(255,255,255,0.1))",
+										color: "var(--mfe-fg, #ffffff)",
+									}}
 								>
 									<X className="h-4 w-4" />
 								</button>
 							</div>
 						</div>
 
-						{/* Book stage */}
-						<div className="relative flex flex-1 items-center justify-center overflow-auto bg-[#090909] p-4 sm:p-6">
-							<div
-								key={`${spreadIdx}-${flipDir ?? "init"}`}
-								className={cn(
-									"relative flex items-center justify-center transition-transform duration-200 origin-top",
-									flipDir === "next" && "wally-flip-next",
-									flipDir === "prev" && "wally-flip-prev",
-								)}
-								style={{
-									transform: zoom > 1 ? `scale(${zoom})` : undefined,
-								}}
-							>
-								<div
-									className="relative flex items-stretch justify-center overflow-hidden rounded-[10px]"
-									style={{
-										boxShadow: "0 24px 60px rgba(0,0,0,0.8)",
-									}}
-								>
-									{currentSpread.left && (
-										<img
-											src={pageUrl(currentSpread.left, true)}
-											alt={`Página ${currentSpread.left}`}
-											onClick={() => zoom === 1 && goPrev()}
-											className={cn(
-												"max-h-[calc(92vh-165px)] w-auto object-contain bg-white",
-												currentSpread.right ? "max-w-[44vw]" : "max-w-[82vw]",
-												zoom === 1 && spreadIdx > 0 && "cursor-pointer",
-											)}
-										/>
-									)}
-									{currentSpread.right && (
-										<img
-											src={pageUrl(currentSpread.right, true)}
-											alt={`Página ${currentSpread.right}`}
-											onClick={() => zoom === 1 && goNext()}
-											className={cn(
-												"max-h-[calc(92vh-165px)] w-auto object-contain bg-white",
-												currentSpread.left ? "max-w-[44vw]" : "max-w-[82vw]",
-												zoom === 1 &&
-													spreadIdx < spreads.length - 1 &&
-													"cursor-pointer",
-											)}
-										/>
-									)}
-
-									{currentSpread.left && currentSpread.right && (
-										<div
-											className="pointer-events-none absolute inset-y-0 left-1/2 w-10 -translate-x-1/2"
-											style={{
-												background:
-													"linear-gradient(to right, transparent 0%, rgba(0,0,0,0.28) 46%, rgba(0,0,0,0.48) 50%, rgba(0,0,0,0.22) 54%, transparent 100%)",
-											}}
-										/>
-									)}
-								</div>
-							</div>
-						</div>
+						{/* Full HD Three.js 3D Stage */}
+						<div
+							ref={modalStageRef}
+							className="relative flex-1 w-full cursor-grab active:cursor-grabbing"
+							style={{
+								background:
+									"var(--mfe-surface-stage, radial-gradient(circle at 50% 45%, #202020 0%, #090909 100%))",
+							}}
+						/>
 
 						{/* Bottom navigation bar */}
-						<div className="flex items-center justify-between gap-3 border-t border-white/10 px-5 py-3">
+						<div
+							className="flex items-center justify-between gap-3 px-5 py-3"
+							style={{
+								borderTop:
+									"1px solid var(--mfe-border, rgba(255,255,255,0.1))",
+							}}
+						>
 							<button
 								type="button"
-								disabled={spreadIdx === 0}
-								onClick={goPrev}
-								className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-white/10 px-4 text-xs font-medium text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-35"
+								disabled={modalSpread <= 0}
+								onClick={() => modalBookRef.current?.prev()}
+								className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium transition hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-35"
+								style={{
+									backgroundColor:
+										"var(--mfe-surface-subtle, rgba(255,255,255,0.1))",
+									color: "var(--mfe-fg, #ffffff)",
+								}}
 							>
 								<ChevronLeft className="h-4 w-4" />
 								<span>Anterior</span>
 							</button>
 
-							<span className="text-xs font-medium tabular-nums text-white/55">
-								{currentSpread.label}
+							<span
+								className="text-xs font-medium tabular-nums"
+								style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.55))" }}
+							>
+								{formatSpreadFull(modalSpread)}
 							</span>
 
 							<button
 								type="button"
-								disabled={spreadIdx >= spreads.length - 1}
-								onClick={goNext}
-								className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-white px-4 text-xs font-medium text-black transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
+								disabled={modalSpread >= TOTAL_SHEETS}
+								onClick={() => modalBookRef.current?.next()}
+								className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
+								style={{
+									backgroundColor: "var(--mfe-btn-bg, #ffffff)",
+									color: "var(--mfe-btn-fg, #000000)",
+								}}
 							>
 								<span>Siguiente</span>
 								<ChevronRight className="h-4 w-4" />
