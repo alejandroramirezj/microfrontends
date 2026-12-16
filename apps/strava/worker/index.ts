@@ -327,7 +327,15 @@ async function fetchLiveStrava(
 		rawActivities.push(...batch);
 		if (batch.length < 200) break;
 	}
-	const filtered = rawActivities.filter((a) => matchesSport(a, sport));
+	const filtered = rawActivities
+		.filter((a) => matchesSport(a, sport))
+		.sort((a, b) =>
+			a.start_date_local < b.start_date_local
+				? 1
+				: a.start_date_local > b.start_date_local
+					? -1
+					: 0,
+		);
 
 	const totalKm = Number(
 		filtered.reduce((sum, a) => sum + (a.distance || 0) / 1000, 0).toFixed(1),
