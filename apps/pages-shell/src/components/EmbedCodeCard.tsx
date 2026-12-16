@@ -60,6 +60,27 @@ export const GAME_PRESETS: PresetOption[] = [
 	{ id: "default", label: "Clevergy Game", params: {} },
 ];
 
+export const ANALYTICS_PRESETS: PresetOption[] = [
+	{ id: "recetaspati", label: "Recetas Pati (30d)", params: {} },
+	{ id: "all", label: "Todas (30d)", params: { site: "all" } },
+	{ id: "7d", label: "7 días", params: { site: "recetaspati", period: "7d" } },
+	{ id: "alerami", label: "Alerami", params: { site: "alerami" } },
+	{ id: "perretex", label: "Perretex", params: { site: "perretex" } },
+];
+
+export const SHREK_PRESETS: PresetOption[] = [
+	{ id: "all", label: "Todos (49)", params: {} },
+	{ id: "available", label: "Solo libres", params: { filter: "available" } },
+	{ id: "shrek", label: "Shrek", params: { character: "1" } },
+	{ id: "gato", label: "Gato con Botas", params: { character: "4" } },
+];
+
+export const GITHUB_PRESETS: PresetOption[] = [
+	{ id: "dark", label: "Oscuro", params: {} },
+	{ id: "light", label: "Claro", params: { theme: "light" } },
+	{ id: "en", label: "English", params: { lang: "en" } },
+];
+
 function serializeAttrs(params: MfeParams): string {
 	return Object.entries(params)
 		.filter(([, v]) => Boolean(v && v.trim()))
@@ -103,7 +124,22 @@ Si cambias estos atributos dinámicamente (por ejemplo con setAttribute tras res
 					? `\nAtributo opcional:
 - Abrir directamente en una página concreta (1 a 24): <mfe-widget name="wally" page="12"></mfe-widget>
 Al pulsar el libro se abre un visor interactivo a doble página con zoom y navegación con flechas del teclado.\n`
-					: "";
+					: mfeName === "analytics"
+						? `\nAtributos dinámicos opcionales:
+- Web concreta (por defecto recetaspati): <mfe-widget name="analytics" site="recetaspati"></mfe-widget> (valores: recetaspati | alerami | perretex | regalos | solar-pack | all)
+- Período de tiempo (por defecto 30d): <mfe-widget name="analytics" period="7d"></mfe-widget> (7d | 14d | 30d | 90d)
+- Tema claro/oscuro: theme="light" o theme="dark".\n`
+						: mfeName === "shrek"
+							? `\nAtributos opcionales:
+- Solo disfraces libres: <mfe-widget name="shrek" filter="available"></mfe-widget>
+- Empezar en un personaje por ID (1-49): <mfe-widget name="shrek" character="1"></mfe-widget>\n`
+							: mfeName === "github-activity"
+								? `\nAtributos opcionales:
+- Usuario de GitHub (por defecto alejandroramirezj): <mfe-widget name="github-activity" user="alejandroramirezj"></mfe-widget>
+- Tema claro/oscuro: theme="light" (ideal para webs blancas) o theme="dark"
+- Idioma: lang="es" | "en"
+- Semanas visibles (por defecto automático según el ancho): weeks="52"\n`
+								: "";
 
 	return `Integra en mi web el microfrontend "${mfeName}" (${title}).
 
@@ -156,7 +192,13 @@ export function EmbedCodeCard({
 						? MODEL_3D_PRESETS
 						: active.mfeName === "clevergy-game"
 							? GAME_PRESETS
-							: PERRETEX_PRESETS;
+							: active.mfeName === "analytics"
+								? ANALYTICS_PRESETS
+								: active.mfeName === "shrek"
+									? SHREK_PRESETS
+									: active.mfeName === "github-activity"
+										? GITHUB_PRESETS
+										: PERRETEX_PRESETS;
 
 	const snippet = buildHtmlSnippet(active.mfeName, currentParams);
 	const aiPrompt = buildAiPrompt(active.mfeName, active.title, currentParams);

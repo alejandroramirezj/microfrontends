@@ -34,10 +34,22 @@
 		{
 			"binding": "MFE_CLEVERGY_GAME",
 			"service": "mfe-clevergy-game"
+		},
+		{
+			"binding": "MFE_ANALYTICS",
+			"service": "mfe-analytics"
+		},
+		{
+			"binding": "MFE_SHREK",
+			"service": "mfe-shrek"
+		},
+		{
+			"binding": "MFE_GITHUB_ACTIVITY",
+			"service": "mfe-github-activity"
 		}
 	],
 	"vars": {
-		"ROUTES": "{\"smoothTransitions\":true,\"routes\":[{\"binding\":\"MFE_PERRETEX\",\"path\":\"/perretex\",\"preload\":true},{\"binding\":\"MFE_RECETASPATI\",\"path\":\"/recetaspati\",\"preload\":true},{\"binding\":\"MFE_WALLY\",\"path\":\"/wally\",\"preload\":true},{\"binding\":\"MFE_CLEVERGY_CARDS\",\"path\":\"/clevergy-cards\",\"preload\":true},{\"binding\":\"MFE_ALEJANDRO_3D\",\"path\":\"/alejandro-3d\",\"preload\":true},{\"binding\":\"MFE_CLEVERGY_GAME\",\"path\":\"/clevergy-game\",\"preload\":true}]}"
+		"ROUTES": "{\"smoothTransitions\":true,\"routes\":[{\"binding\":\"MFE_PERRETEX\",\"path\":\"/perretex\",\"preload\":true},{\"binding\":\"MFE_RECETASPATI\",\"path\":\"/recetaspati\",\"preload\":true},{\"binding\":\"MFE_WALLY\",\"path\":\"/wally\",\"preload\":true},{\"binding\":\"MFE_CLEVERGY_CARDS\",\"path\":\"/clevergy-cards\",\"preload\":true},{\"binding\":\"MFE_ALEJANDRO_3D\",\"path\":\"/alejandro-3d\",\"preload\":true},{\"binding\":\"MFE_CLEVERGY_GAME\",\"path\":\"/clevergy-game\",\"preload\":true},{\"binding\":\"MFE_ANALYTICS\",\"path\":\"/analytics\",\"preload\":true},{\"binding\":\"MFE_SHREK\",\"path\":\"/shrek\",\"preload\":true},{\"binding\":\"MFE_GITHUB_ACTIVITY\",\"path\":\"/github-activity\",\"preload\":true}]}"
 	},
 	"observability": {
 		"enabled": true,
