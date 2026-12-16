@@ -101,4 +101,13 @@ export const MICROFRONTENDS: MicrofrontendItem[] = [
 		standaloneUrl: `${ROUTER_BASE_URL}/github-activity`,
 		aspectClass: "aspect-[4/5]",
 	},
+	{
+		id: "strava",
+		name: "mfe-strava",
+		title: "Strava",
+		route: "/strava",
+		mfeName: "strava",
+		standaloneUrl: `${ROUTER_BASE_URL}/strava`,
+		aspectClass: "aspect-[4/5]",
+	},
 ];

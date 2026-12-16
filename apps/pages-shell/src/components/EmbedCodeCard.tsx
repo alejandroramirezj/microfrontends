@@ -81,6 +81,14 @@ export const GITHUB_PRESETS: PresetOption[] = [
 	{ id: "en", label: "English", params: { lang: "en" } },
 ];
 
+export const STRAVA_PRESETS: PresetOption[] = [
+	{ id: "year", label: "Este año", params: {} },
+	{ id: "month", label: "30 días", params: { period: "month" } },
+	{ id: "week", label: "7 días", params: { period: "week" } },
+	{ id: "run", label: "Running", params: { sport: "run" } },
+	{ id: "ride", label: "Ciclismo", params: { sport: "ride" } },
+];
+
 function serializeAttrs(params: MfeParams): string {
 	return Object.entries(params)
 		.filter(([, v]) => Boolean(v && v.trim()))
@@ -140,7 +148,12 @@ Al pulsar el libro se abre un visor interactivo a doble página con zoom y naveg
 - Tema claro/oscuro: theme="light" (ideal para webs blancas) o theme="dark"
 - Idioma: lang="es" | "en"
 - Semanas visibles (por defecto automático según el ancho): weeks="52"\n`
-								: "";
+								: mfeName === "strava"
+									? `\nAtributos opcionales:
+- Período (por defecto year): <mfe-widget name="strava" period="month"></mfe-widget> (week | month | year)
+- Deporte (por defecto all): <mfe-widget name="strava" sport="run"></mfe-widget> (all | run | ride | walk | swim)
+- Tema claro/oscuro: theme="light" o theme="dark".\n`
+									: "";
 
 	return `Integra en mi web el microfrontend "${mfeName}" (${title}).
 
@@ -202,7 +215,9 @@ export function EmbedCodeCard({
 									? SHREK_PRESETS
 									: active.mfeName === "github-activity"
 										? GITHUB_PRESETS
-										: PERRETEX_PRESETS;
+										: active.mfeName === "strava"
+											? STRAVA_PRESETS
+											: PERRETEX_PRESETS;
 
 	const snippet = buildHtmlSnippet(active.mfeName, currentParams);
 	const aiPrompt = buildAiPrompt(active.mfeName, active.title, currentParams);

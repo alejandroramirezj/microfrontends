@@ -12,6 +12,7 @@ export const DEFAULT_ALLOWED_ORIGINS = [
 	"https://mfe-analytics.alejandroramirez.workers.dev",
 	"https://mfe-shrek.alejandroramirez.workers.dev",
 	"https://mfe-github-activity.alejandroramirez.workers.dev",
+	"https://mfe-strava.alejandroramirez.workers.dev",
 	"http://localhost:8787",
 	"http://localhost:5173",
 	"http://localhost:5174",
