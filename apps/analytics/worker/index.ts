@@ -22,10 +22,7 @@ const SITES: SiteConfig[] = [
 		domain: "recetaspati.com",
 		favicon: "https://www.google.com/s2/favicons?domain=recetaspati.com&sz=64",
 		accent: "#ff7849",
-		siteTags: [
-			"c83c881d41014cb1a89dd818a5936c5a",
-			"0d1d0bad953243d2a8c10350452e69c0",
-		],
+		siteTags: ["c83c881d41014cb1a89dd818a5936c5a"],
 	},
 	{
 		id: "alerami",
