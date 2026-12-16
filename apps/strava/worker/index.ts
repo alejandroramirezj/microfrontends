@@ -311,15 +311,22 @@ async function fetchLiveStrava(
 		);
 	}
 
-	const actRes = await fetch(
-		`https://www.strava.com/api/v3/athlete/activities?after=${afterSec}&per_page=200`,
-		{
-			headers: { Authorization: `Bearer ${tokenJson.access_token}` },
-		},
-	);
-	if (!actRes.ok) return null;
-
-	const rawActivities = (await actRes.json()) as StravaActivity[];
+	const rawActivities: StravaActivity[] = [];
+	for (let page = 1; page <= 5; page++) {
+		const actRes = await fetch(
+			`https://www.strava.com/api/v3/athlete/activities?after=${afterSec}&per_page=200&page=${page}`,
+			{
+				headers: { Authorization: `Bearer ${tokenJson.access_token}` },
+			},
+		);
+		if (!actRes.ok) {
+			if (page === 1) return null;
+			break;
+		}
+		const batch = (await actRes.json()) as StravaActivity[];
+		rawActivities.push(...batch);
+		if (batch.length < 200) break;
+	}
 	const filtered = rawActivities.filter((a) => matchesSport(a, sport));
 
 	const totalKm = Number(
