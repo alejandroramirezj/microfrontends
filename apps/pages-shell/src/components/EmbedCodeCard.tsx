@@ -169,12 +169,15 @@ type CopyTarget = "html" | "ai" | null;
 export interface EmbedCodeCardProps {
 	paramsByMfe: Record<string, MfeParams>;
 	onChangeParams: (mfeName: string, nextParams: MfeParams) => void;
+	theme?: "dark" | "light";
 }
 
 export function EmbedCodeCard({
 	paramsByMfe,
 	onChangeParams,
+	theme = "dark",
 }: EmbedCodeCardProps) {
+	const isLight = theme === "light";
 	const [selected, setSelected] = useState(MICROFRONTENDS[0].mfeName);
 	const [searchText, setSearchText] = useState("");
 	const [copied, setCopied] = useState<CopyTarget>(null);
@@ -231,10 +234,18 @@ export function EmbedCodeCard({
 	return (
 		<GalleryCard className="p-5">
 			<div className="space-y-2.5">
-				<span className="block text-xs font-medium text-white/55">
+				<span
+					className={`block text-xs font-medium ${
+						isLight ? "text-zinc-500" : "text-white/55"
+					}`}
+				>
 					Probar & Embed
 				</span>
-				<div className="flex flex-wrap items-center gap-1 rounded-[14px] bg-black/60 p-1">
+				<div
+					className={`flex flex-wrap items-center gap-1 rounded-[14px] p-1 ${
+						isLight ? "bg-zinc-100" : "bg-black/60"
+					}`}
+				>
 					{MICROFRONTENDS.map((mfe) => (
 						<button
 							key={mfe.id}
@@ -245,8 +256,12 @@ export function EmbedCodeCard({
 							}}
 							className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
 								selected === mfe.mfeName
-									? "bg-white text-black"
-									: "text-white/60 hover:text-white"
+									? isLight
+										? "bg-zinc-900 text-white"
+										: "bg-white text-black"
+									: isLight
+										? "text-zinc-600 hover:text-zinc-950"
+										: "text-white/60 hover:text-white"
 							}`}
 						>
 							{mfe.title}
@@ -269,8 +284,12 @@ export function EmbedCodeCard({
 							}}
 							className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
 								activePreset
-									? "bg-white text-black"
-									: "bg-white/10 text-white/75 hover:bg-white/20 hover:text-white"
+									? isLight
+										? "bg-zinc-900 text-white"
+										: "bg-white text-black"
+									: isLight
+										? "bg-zinc-100 text-zinc-700 hover:bg-zinc-200 hover:text-zinc-950"
+										: "bg-white/10 text-white/75 hover:bg-white/20 hover:text-white"
 							}`}
 						>
 							{preset.label}
@@ -283,7 +302,11 @@ export function EmbedCodeCard({
 			{(active.mfeName === "recetaspati" || active.mfeName === "perretex") && (
 				<form onSubmit={handleSearchSubmit} className="mt-2.5 flex items-center gap-1.5">
 					<div className="relative flex-1">
-						<Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-white/40" />
+						<Search
+							className={`pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 ${
+								isLight ? "text-zinc-400" : "text-white/40"
+							}`}
+						/>
 						<input
 							type="text"
 							value={searchText}
@@ -293,19 +316,33 @@ export function EmbedCodeCard({
 									? "Buscar ingrediente (ej. boniato)..."
 									: "Filtrar raza (ej. shiba, bulldog)..."
 							}
-							className="h-8 w-full rounded-full bg-black/70 pr-3 pl-8 text-xs text-white placeholder:text-white/35 focus:outline-none focus:ring-1 focus:ring-white/30"
+							className={`h-8 w-full rounded-full pr-3 pl-8 text-xs focus:outline-none focus:ring-1 ${
+								isLight
+									? "bg-zinc-100 text-zinc-900 placeholder:text-zinc-400 focus:ring-zinc-300"
+									: "bg-black/70 text-white placeholder:text-white/35 focus:ring-white/30"
+							}`}
 						/>
 					</div>
 					<button
 						type="submit"
-						className="h-8 shrink-0 cursor-pointer rounded-full bg-white/10 px-3 text-[11px] font-medium text-white transition hover:bg-white/20"
+						className={`h-8 shrink-0 cursor-pointer rounded-full px-3 text-[11px] font-medium transition ${
+							isLight
+								? "bg-zinc-100 text-zinc-800 hover:bg-zinc-200"
+								: "bg-white/10 text-white hover:bg-white/20"
+						}`}
 					>
 						Probar
 					</button>
 				</form>
 			)}
 
-			<pre className="mt-3.5 whitespace-pre-wrap break-all rounded-[10px] bg-black/70 p-3 text-[11px] leading-relaxed text-white/80">
+			<pre
+				className={`mt-3.5 whitespace-pre-wrap break-all rounded-[10px] p-3 text-[11px] leading-relaxed ${
+					isLight
+						? "bg-zinc-100 text-zinc-800"
+						: "bg-black/70 text-white/80"
+				}`}
+			>
 				<code>{snippet}</code>
 			</pre>
 
@@ -313,22 +350,32 @@ export function EmbedCodeCard({
 				<button
 					type="button"
 					onClick={() => void copy(snippet, "html")}
-					className="inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-white/10 text-xs font-medium text-white transition-colors hover:bg-white/20"
+					className={`inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-colors ${
+						isLight
+							? "bg-zinc-100 text-zinc-900 hover:bg-zinc-200"
+							: "bg-white/10 text-white hover:bg-white/20"
+					}`}
 				>
 					{copied === "html" ? (
-						<Check className="h-3.5 w-3.5 text-emerald-400" />
+						<Check className="h-3.5 w-3.5 text-emerald-500" />
 					) : (
-						<Copy className="h-3.5 w-3.5 text-white/70" />
+						<Copy
+							className={`h-3.5 w-3.5 ${
+								isLight ? "text-zinc-500" : "text-white/70"
+							}`}
+						/>
 					)}
 					{copied === "html" ? "Copiado" : "Copiar HTML"}
 				</button>
 				<button
 					type="button"
 					onClick={() => void copy(aiPrompt, "ai")}
-					className="inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-white text-xs font-medium text-black transition-opacity hover:opacity-90"
+					className={`inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-opacity hover:opacity-90 ${
+						isLight ? "bg-zinc-900 text-white" : "bg-white text-black"
+					}`}
 				>
 					{copied === "ai" ? (
-						<Check className="h-3.5 w-3.5 text-emerald-600" />
+						<Check className="h-3.5 w-3.5 text-emerald-500" />
 					) : (
 						<Sparkle className="h-3.5 w-3.5" />
 					)}

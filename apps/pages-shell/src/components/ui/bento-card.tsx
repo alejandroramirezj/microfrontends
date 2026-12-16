@@ -2,10 +2,10 @@ import type * as React from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Dann Petty-style dark gallery card:
- * - #1a1a1a surface
+ * Dann Petty-style gallery card (adapts cleanly to dark and light Hub modes):
+ * - #1a1a1a (dark) / #ffffff (light) surface via --hub-card
  * - 20px border radius
- * - 1px solid rgba(255,255,255,0.10) overlay hairline border (sits cleanly over full-bleed photos too)
+ * - 1px overlay hairline border via --hub-border
  * - Zero box-shadow
  */
 export function GalleryCard({
@@ -15,7 +15,7 @@ export function GalleryCard({
 	return (
 		<div
 			className={cn(
-				"relative overflow-hidden rounded-[20px] bg-[#1a1a1a] after:pointer-events-none after:absolute after:inset-0 after:z-30 after:rounded-[20px] after:border after:border-white/10",
+				"relative overflow-hidden rounded-[20px] bg-[var(--hub-card)] transition-colors duration-200 after:pointer-events-none after:absolute after:inset-0 after:z-30 after:rounded-[20px] after:border after:border-[var(--hub-border)]",
 				className,
 			)}
 			{...props}
