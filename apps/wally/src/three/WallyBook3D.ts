@@ -123,10 +123,12 @@ export class WallyBook3D {
 	private textureCache = new Map<number, THREE.Texture>();
 	private loadingPages = new Set<number>();
 
+	private pivotGroup: THREE.Group;
 	private bookRoot: THREE.Group;
 	private spineMesh: THREE.Mesh;
 	private frontBoardMesh: THREE.Mesh;
 	private backBoardMesh: THREE.Mesh;
+	private backCoverMat: THREE.MeshStandardMaterial;
 	private leftEdgeBlock: THREE.Mesh;
 	private rightEdgeBlock: THREE.Mesh;
 	private sheets: SheetNode[] = [];
@@ -196,12 +198,12 @@ export class WallyBook3D {
 		this.loader = new THREE.TextureLoader();
 		this.loader.setCrossOrigin("anonymous");
 
-		// Studio editorial lighting
-		const hemi = new THREE.HemisphereLight(0xfffcf5, 0x3b4454, 1.35);
+		// Soft editorial studio lighting (matte paper, no harsh specular glare)
+		const hemi = new THREE.HemisphereLight(0xffffff, 0xd8dce6, 1.55);
 		this.scene.add(hemi);
 
-		const keyLight = new THREE.DirectionalLight(0xfff6ea, 1.35);
-		keyLight.position.set(2.4, 4.2, 4.8);
+		const keyLight = new THREE.DirectionalLight(0xfffaf2, 0.72);
+		keyLight.position.set(1.8, 3.2, 5.2);
 		keyLight.castShadow = true;
 		keyLight.shadow.mapSize.width = 1024;
 		keyLight.shadow.mapSize.height = 1024;
@@ -212,52 +214,71 @@ export class WallyBook3D {
 		keyLight.shadow.camera.top = 2.6;
 		keyLight.shadow.camera.bottom = -2.6;
 		keyLight.shadow.bias = -0.0005;
-		keyLight.shadow.radius = 4;
+		keyLight.shadow.radius = 6;
 		this.scene.add(keyLight);
 
-		const rimLight = new THREE.DirectionalLight(0xcfe4ff, 0.45);
-		rimLight.position.set(-3.2, 2.0, -2.5);
+		const rimLight = new THREE.DirectionalLight(0xeef4ff, 0.25);
+		rimLight.position.set(-2.8, 1.5, 2.0);
 		this.scene.add(rimLight);
 
-		// Soft shadow catcher plane behind/under book
+		// Soft ground shadow catcher behind book (never casts muddy shadows onto illustrations)
 		const shadowPlane = new THREE.Mesh(
-			new THREE.PlaneGeometry(12, 12),
-			new THREE.ShadowMaterial({ opacity: 0.24 }),
+			new THREE.PlaneGeometry(14, 14),
+			new THREE.ShadowMaterial({ opacity: 0.16 }),
 		);
-		shadowPlane.position.set(0, 0, -0.35);
+		shadowPlane.position.set(0, 0, -0.32);
 		shadowPlane.receiveShadow = true;
 		this.scene.add(shadowPlane);
 
-		// Build physical 3D book assembly
+		// Build physical 3D book assembly inside a centered pivotGroup for true 360° spin around visual center
+		this.pivotGroup = new THREE.Group();
+		this.scene.add(this.pivotGroup);
 		this.bookRoot = new THREE.Group();
-		this.scene.add(this.bookRoot);
+		this.pivotGroup.add(this.bookRoot);
 
 		const clothTex = createClothTexture();
 		const clothMat = new THREE.MeshStandardMaterial({
 			map: clothTex,
-			roughness: 0.78,
-			metalness: 0.04,
-		});
-
-		const edgeTex = createPageEdgeTexture();
-		const edgeMat = new THREE.MeshStandardMaterial({
-			map: edgeTex,
-			roughness: 0.9,
+			roughness: 0.92,
 			metalness: 0.0,
 		});
 
+		const edgeTex = createPageEdgeTexture();
+		const edgeSideMat = new THREE.MeshStandardMaterial({
+			map: edgeTex,
+			roughness: 0.96,
+			metalness: 0.0,
+		});
+		const edgeFaceMat = new THREE.MeshStandardMaterial({
+			color: 0xf4efe3,
+			roughness: 0.98,
+			metalness: 0.0,
+		});
+		// BoxGeometry face order: +x, -x, +y, -y, +z (front), -z (back) -> lined texture ONLY on outer edges, never on front face
+		const blockMaterials = [
+			edgeSideMat,
+			edgeSideMat,
+			edgeSideMat,
+			edgeSideMat,
+			edgeFaceMat,
+			edgeFaceMat,
+		];
+
 		const totalBookDepth = TOTAL_SHEETS * SHEET_THICKNESS + COVER_THICKNESS * 2;
 
-		// Physical spine connecting front & back hardcover boards
+		// Physical spine sits BEHIND the page crease so it never pokes through open spreads
 		const spineGeo = new THREE.BoxGeometry(
-			COVER_THICKNESS * 1.15,
+			COVER_THICKNESS * 1.1,
 			PAGE_H + COVER_OVERHANG * 2,
-			totalBookDepth,
+			totalBookDepth * 0.72,
 		);
 		this.spineMesh = new THREE.Mesh(spineGeo, clothMat);
-		this.spineMesh.position.set(-COVER_THICKNESS * 0.45, 0, -totalBookDepth * 0.5 + COVER_THICKNESS * 0.5);
+		this.spineMesh.position.set(
+			0,
+			0,
+			-(totalBookDepth * 0.5 + COVER_THICKNESS * 0.45),
+		);
 		this.spineMesh.castShadow = true;
-		this.spineMesh.receiveShadow = true;
 		this.bookRoot.add(this.spineMesh);
 
 		// Rigid front & back hardcover board backings (visible overhang & edge thickness)
@@ -268,30 +289,40 @@ export class WallyBook3D {
 		frontBoardGeo.translate(boardW / 2, 0, -COVER_THICKNESS / 2);
 		this.frontBoardMesh = new THREE.Mesh(frontBoardGeo, clothMat);
 		this.frontBoardMesh.castShadow = true;
-		this.frontBoardMesh.receiveShadow = true;
 		this.bookRoot.add(this.frontBoardMesh);
 
+		this.backCoverMat = new THREE.MeshStandardMaterial({
+			map: createPlaceholderTexture(TOTAL_PAGES),
+			roughness: 0.94,
+			metalness: 0.0,
+		});
+		// BoxGeometry face order: +x, -x, +y, -y, +z (inner), -z (outer back cover!)
+		const backBoardMaterials = [
+			clothMat,
+			clothMat,
+			clothMat,
+			clothMat,
+			clothMat,
+			this.backCoverMat,
+		];
 		const backBoardGeo = new THREE.BoxGeometry(boardW, boardH, COVER_THICKNESS);
 		backBoardGeo.translate(boardW / 2, 0, -COVER_THICKNESS / 2);
-		this.backBoardMesh = new THREE.Mesh(backBoardGeo, clothMat);
-		this.backBoardMesh.position.set(0, 0, -(TOTAL_SHEETS * SHEET_THICKNESS + 0.008));
+		this.backBoardMesh = new THREE.Mesh(backBoardGeo, backBoardMaterials);
+		this.backBoardMesh.position.set(0, 0, -(TOTAL_SHEETS * SHEET_THICKNESS + 0.018));
 		this.backBoardMesh.castShadow = true;
-		this.backBoardMesh.receiveShadow = true;
 		this.bookRoot.add(this.backBoardMesh);
 
-		// Dynamic page-edge blocks on left & right sides (scale Z by sheet stack thickness)
-		const blockGeo = new THREE.BoxGeometry(PAGE_W - 0.02, PAGE_H - 0.02, 1);
-		blockGeo.translate((PAGE_W - 0.02) / 2, 0, -0.5);
-		this.rightEdgeBlock = new THREE.Mesh(blockGeo, edgeMat);
+		// Dynamic page-edge blocks sit cleanly BEHIND the active spread pages
+		const blockGeo = new THREE.BoxGeometry(PAGE_W - 0.01, PAGE_H - 0.01, 1);
+		blockGeo.translate((PAGE_W - 0.01) / 2, 0, -0.5);
+		this.rightEdgeBlock = new THREE.Mesh(blockGeo, blockMaterials);
 		this.rightEdgeBlock.castShadow = true;
-		this.rightEdgeBlock.receiveShadow = true;
 		this.bookRoot.add(this.rightEdgeBlock);
 
-		const leftBlockGeo = new THREE.BoxGeometry(PAGE_W - 0.02, PAGE_H - 0.02, 1);
-		leftBlockGeo.translate(-(PAGE_W - 0.02) / 2, 0, -0.5);
-		this.leftEdgeBlock = new THREE.Mesh(leftBlockGeo, edgeMat);
+		const leftBlockGeo = new THREE.BoxGeometry(PAGE_W - 0.01, PAGE_H - 0.01, 1);
+		leftBlockGeo.translate(-(PAGE_W - 0.01) / 2, 0, -0.5);
+		this.leftEdgeBlock = new THREE.Mesh(leftBlockGeo, blockMaterials);
 		this.leftEdgeBlock.castShadow = true;
-		this.leftEdgeBlock.receiveShadow = true;
 		this.bookRoot.add(this.leftEdgeBlock);
 
 		// Build 12 physical deformable sheets (24 pages)
@@ -350,27 +381,28 @@ export class WallyBook3D {
 				(backGeo.attributes.position.array as Float32Array).slice(),
 			);
 
+			// 100% matte book paper (no glossy magazine glare, no muddy self-shadows on artwork)
 			const frontMat = new THREE.MeshStandardMaterial({
 				map: createPlaceholderTexture(frontPage),
-				roughness: isHardcover ? 0.55 : 0.84,
-				metalness: 0.02,
+				roughness: 0.98,
+				metalness: 0.0,
 				side: THREE.FrontSide,
 			});
 
 			const backMat = new THREE.MeshStandardMaterial({
 				map: createPlaceholderTexture(backPage),
-				roughness: isHardcover ? 0.55 : 0.84,
-				metalness: 0.02,
+				roughness: 0.98,
+				metalness: 0.0,
 				side: THREE.BackSide,
 			});
 
 			const frontMesh = new THREE.Mesh(frontGeo, frontMat);
 			frontMesh.castShadow = true;
-			frontMesh.receiveShadow = true;
+			frontMesh.receiveShadow = false;
 
 			const backMesh = new THREE.Mesh(backGeo, backMat);
 			backMesh.castShadow = true;
-			backMesh.receiveShadow = true;
+			backMesh.receiveShadow = false;
 
 			const group = new THREE.Group();
 			group.add(frontMesh);
@@ -431,8 +463,14 @@ export class WallyBook3D {
 					mat.map = tex;
 					mat.needsUpdate = true;
 					oldMap?.dispose();
-					this.wake();
 				}
+				if (pageNum === TOTAL_PAGES) {
+					const oldBack = this.backCoverMat.map;
+					this.backCoverMat.map = tex;
+					this.backCoverMat.needsUpdate = true;
+					if (oldBack && oldBack !== tex) oldBack.dispose();
+				}
+				this.wake();
 			},
 			undefined,
 			() => {
@@ -442,10 +480,10 @@ export class WallyBook3D {
 	}
 
 	private preloadAround(spread: number) {
-		// Always load cover (1), back cover (24), and nearby spreads
-		this.loadPageTexture(1);
-		this.loadPageTexture(2);
-		this.loadPageTexture(TOTAL_PAGES);
+		// Always load cover (1..5), back cover (24), and nearby spreads immediately
+		for (const p of [1, 2, 3, 4, 5, TOTAL_PAGES]) {
+			this.loadPageTexture(p);
+		}
 		for (let s = spread - 2; s <= spread + 2; s++) {
 			if (s < 0 || s >= TOTAL_SHEETS) continue;
 			this.loadPageTexture(s * 2 + 1);
@@ -471,10 +509,12 @@ export class WallyBook3D {
 		const baseAngle = -p * Math.PI;
 		const flipArc = Math.sin(p * Math.PI); // 0 at rest, 1 at 90deg mid-turn
 
-		// Stacking Z offset so turned pages sit cleanly without Z-fighting
-		const rightZ = -(sheet.index * SHEET_THICKNESS);
-		const leftZ = -((TOTAL_SHEETS - 1 - sheet.index) * SHEET_THICKNESS);
-		const zOffset = rightZ * (1 - p) + leftZ * p + flipArc * 0.04;
+		// Stacking Z offset: top visible page on BOTH right (index === spread) and left (index === spread - 1) always sits at z = 0
+		const distFromRightTop = Math.max(0, sheet.index - this.spread);
+		const distFromLeftTop = Math.max(0, this.spread - 1 - sheet.index);
+		const rightZ = -(distFromRightTop * SHEET_THICKNESS);
+		const leftZ = -(distFromLeftTop * SHEET_THICKNESS);
+		const zOffset = rightZ * (1 - p) + leftZ * p + flipArc * 0.045;
 
 		const bendStrength = sheet.isHardcover ? 0.05 : 1.0;
 
@@ -527,14 +567,23 @@ export class WallyBook3D {
 		deformGeo(sheet.frontGeo, sheet.frontBasePos, 1);
 		deformGeo(sheet.backGeo, sheet.backBasePos, -1);
 
-		// Sync hardcover front board with sheet 0
+		// Sync hardcover boards cleanly behind their respective page stacks
 		if (sheet.index === 0) {
 			this.frontBoardMesh.rotation.y = p * Math.PI;
-			this.frontBoardMesh.position.set(0, 0, zOffset - 0.002);
+			const boardZ =
+				p > 0.5
+					? -(Math.max(0, this.spread - 1) * SHEET_THICKNESS + 0.012)
+					: zOffset - 0.004;
+			this.frontBoardMesh.position.set(0, 0, boardZ);
 		}
 		if (sheet.index === TOTAL_SHEETS - 1) {
 			this.backBoardMesh.rotation.y = p * Math.PI;
-			this.backBoardMesh.position.set(0, 0, zOffset - 0.004);
+			const remainingBelow = Math.max(0, TOTAL_SHEETS - 1 - this.spread);
+			const boardZ =
+				p < 0.5
+					? -(remainingBelow * SHEET_THICKNESS + 0.012)
+					: zOffset - 0.004;
+			this.backBoardMesh.position.set(0, 0, boardZ);
 		}
 		sheet.dirty = false;
 	}
@@ -543,15 +592,16 @@ export class WallyBook3D {
 		const turned = this.sheets.reduce((sum, s) => sum + s.progress, 0);
 		const remaining = Math.max(0, TOTAL_SHEETS - turned);
 
-		const rightDepth = Math.max(0.002, (remaining - 0.5) * SHEET_THICKNESS);
+		// Edge blocks sit strictly BEHIND the top visible pages (z = -0.016) so they never occlude illustrations
+		const rightDepth = Math.max(0.002, (remaining - 1) * SHEET_THICKNESS);
 		this.rightEdgeBlock.scale.z = rightDepth;
-		this.rightEdgeBlock.visible = remaining > 0.6;
-		this.rightEdgeBlock.position.set(0.01, 0, -0.008);
+		this.rightEdgeBlock.visible = remaining > 1.2;
+		this.rightEdgeBlock.position.set(0.004, 0, -0.014);
 
-		const leftDepth = Math.max(0.002, (turned - 0.5) * SHEET_THICKNESS);
+		const leftDepth = Math.max(0.002, (turned - 1) * SHEET_THICKNESS);
 		this.leftEdgeBlock.scale.z = leftDepth;
-		this.leftEdgeBlock.visible = turned > 0.6;
-		this.leftEdgeBlock.position.set(-0.01, 0, -0.008);
+		this.leftEdgeBlock.visible = turned > 1.2;
+		this.leftEdgeBlock.position.set(-0.004, 0, -0.014);
 	}
 
 	private updateCameraTargets() {
@@ -571,13 +621,17 @@ export class WallyBook3D {
 		const distW = targetW / (2 * Math.tan(vFovRad / 2) * aspect);
 		const baseDist = Math.max(distH, distW);
 
+		// Center bookRoot on its own visual center so 360° rotation pivots cleanly in place
 		this.targetCamZ = baseDist / this.zoom;
-		this.targetCamX = isClosedFront
-			? PAGE_W * 0.5
-			: isClosedBack
-				? -PAGE_W * 0.5
-				: 0;
+		this.targetCamX = 0;
 		this.targetCamY = isOpen ? -0.02 : 0.02;
+
+		const targetBookOffsetX = isClosedFront
+			? -PAGE_W * 0.5
+			: isClosedBack
+				? PAGE_W * 0.5
+				: 0;
+		this.bookRoot.position.x = targetBookOffsetX;
 
 		if (!this.isPointerDown && !this.interactiveOrbit) {
 			this.targetRotX = isOpen ? 0.1 : 0.12;
@@ -617,15 +671,12 @@ export class WallyBook3D {
 			if (Math.hypot(e.clientX - this.downX, e.clientY - this.downY) > 6) {
 				this.pointerDragged = true;
 			}
-			const maxRotY = this.interactiveOrbit ? 0.85 : 0.55;
-			const maxRotX = this.interactiveOrbit ? 0.65 : 0.42;
-			this.targetRotY = Math.max(
-				-maxRotY,
-				Math.min(maxRotY, this.targetRotY + dx * 0.007),
-			);
+			// Full 360° horizontal orbit so the user can inspect the spine and real back cover freely
+			const maxRotX = this.interactiveOrbit ? 0.8 : 0.55;
+			this.targetRotY += dx * 0.01;
 			this.targetRotX = Math.max(
 				-maxRotX,
-				Math.min(maxRotX, this.targetRotX + dy * 0.007),
+				Math.min(maxRotX, this.targetRotX + dy * 0.008),
 			);
 			this.wake();
 			return;
@@ -653,7 +704,7 @@ export class WallyBook3D {
 		if (!this.isPointerDown) return;
 		this.isPointerDown = false;
 
-		// Quick click without dragging flips page based on left/right half of book
+		// Keep the user's rotated angle after dragging so they can freely admire the spine or back cover!
 		if (!this.pointerDragged) {
 			const rect = this.renderer.domElement.getBoundingClientRect();
 			const relX = (e.clientX - rect.left) / rect.width;
@@ -666,17 +717,12 @@ export class WallyBook3D {
 			} else {
 				this.prev();
 			}
-		} else if (!this.interactiveOrbit) {
-			this.updateCameraTargets();
 		}
 		this.wake();
 	};
 
 	private onPointerLeave = () => {
-		if (!this.isPointerDown && !this.interactiveOrbit) {
-			this.updateCameraTargets();
-			this.wake();
-		}
+		// Do not snap back if the user intentionally rotated the book to see the back cover
 	};
 
 	private onWheel = (e: WheelEvent) => {
@@ -703,6 +749,7 @@ export class WallyBook3D {
 		this.spread = clamped;
 		for (const sheet of this.sheets) {
 			sheet.target = sheet.index < this.spread ? 1 : 0;
+			sheet.dirty = true;
 		}
 		this.preloadAround(this.spread);
 		this.updateCameraTargets();
@@ -794,7 +841,7 @@ export class WallyBook3D {
 
 		this.camera.position.set(this.curCamX, this.curCamY, this.curCamZ);
 		this.camera.lookAt(this.curCamX, 0, 0);
-		this.bookRoot.rotation.set(this.curRotX, this.curRotY, 0);
+		this.pivotGroup.rotation.set(this.curRotX, this.curRotY, 0);
 
 		this.renderer.render(this.scene, this.camera);
 
