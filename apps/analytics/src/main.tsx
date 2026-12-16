@@ -12,6 +12,7 @@ createRoot(document.getElementById("root")!).render(
 				site={params.get("site") || undefined}
 				period={params.get("period") || undefined}
 				theme={params.get("theme") || undefined}
+				showSites={params.get("show-sites") === "true"}
 				className="w-full"
 			/>
 		</main>

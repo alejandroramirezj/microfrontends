@@ -35,6 +35,7 @@ export interface AnalyticsWidgetProps {
 	site?: string;
 	period?: string;
 	theme?: string;
+	showSites?: boolean;
 }
 
 /** Smart compact Spanish number formatter: 1300 -> "1,3K", 25200 -> "25,2K", 1250000 -> "1,2M" */
@@ -108,6 +109,7 @@ export function AnalyticsWidget({
 	site: initialSite = "recetaspati",
 	period: initialPeriod = "30d",
 	theme = "dark",
+	showSites = false,
 }: AnalyticsWidgetProps) {
 	const [activeSite, setActiveSite] = useState(initialSite || "recetaspati");
 	const [activePeriod, setActivePeriod] = useState(initialPeriod || "30d");
@@ -459,40 +461,42 @@ export function AnalyticsWidget({
 					)}
 				</svg>
 
-				{/* Footer: Date range + quick site switcher */}
-				<div
-					className="flex items-center justify-between gap-2 px-4 py-3"
-					style={{
-						borderTop: isLight
-							? "1px solid rgba(0,0,0,0.06)"
-							: "1px solid rgba(255,255,255,0.06)",
-					}}
-				>
-					<div className="flex items-center gap-1 overflow-x-auto">
-						{(data?.availableSites ?? []).map((s) => {
-							const active = activeSite === s.id;
-							return (
-								<button
-									key={s.id}
-									type="button"
-									onClick={() => setActiveSite(s.id)}
-									className={cn(
-										"shrink-0 cursor-pointer rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors",
-										active
-											? isLight
-												? "bg-zinc-900 text-white"
-												: "bg-white/15 text-white"
-											: isLight
-												? "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
-												: "text-white/45 hover:bg-white/[0.06] hover:text-white/80",
-									)}
-								>
-									{s.label}
-								</button>
-							);
-						})}
+				{/* Optional site switcher footer (hidden by default; enable with show-sites="true") */}
+				{showSites && (
+					<div
+						className="flex items-center justify-between gap-2 px-4 py-3"
+						style={{
+							borderTop: isLight
+								? "1px solid rgba(0,0,0,0.06)"
+								: "1px solid rgba(255,255,255,0.06)",
+						}}
+					>
+						<div className="flex items-center gap-1 overflow-x-auto">
+							{(data?.availableSites ?? []).map((s) => {
+								const active = activeSite === s.id;
+								return (
+									<button
+										key={s.id}
+										type="button"
+										onClick={() => setActiveSite(s.id)}
+										className={cn(
+											"shrink-0 cursor-pointer rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors",
+											active
+												? isLight
+													? "bg-zinc-900 text-white"
+													: "bg-white/15 text-white"
+												: isLight
+													? "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
+													: "text-white/45 hover:bg-white/[0.06] hover:text-white/80",
+										)}
+									>
+										{s.label}
+									</button>
+								);
+							})}
+						</div>
 					</div>
-				</div>
+				)}
 			</div>
 		</article>
 	);

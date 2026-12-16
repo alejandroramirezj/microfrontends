@@ -65,7 +65,7 @@ export const ANALYTICS_PRESETS: PresetOption[] = [
 	{ id: "all", label: "Todas (30d)", params: { site: "all" } },
 	{ id: "7d", label: "7 días", params: { site: "recetaspati", period: "7d" } },
 	{ id: "alerami", label: "Alerami", params: { site: "alerami" } },
-	{ id: "perretex", label: "Perretex", params: { site: "perretex" } },
+	{ id: "switcher", label: "Con selector", params: { "show-sites": "true" } },
 ];
 
 export const SHREK_PRESETS: PresetOption[] = [
@@ -128,6 +128,7 @@ Al pulsar el libro se abre un visor interactivo a doble página con zoom y naveg
 						? `\nAtributos dinámicos opcionales:
 - Web concreta (por defecto recetaspati): <mfe-widget name="analytics" site="recetaspati"></mfe-widget> (valores: recetaspati | alerami | perretex | regalos | solar-pack | all)
 - Período de tiempo (por defecto 30d): <mfe-widget name="analytics" period="7d"></mfe-widget> (7d | 14d | 30d | 90d)
+- Mostrar selector inferior de webs (oculto por defecto): show-sites="true"
 - Tema claro/oscuro: theme="light" o theme="dark".\n`
 						: mfeName === "shrek"
 							? `\nAtributos opcionales:
