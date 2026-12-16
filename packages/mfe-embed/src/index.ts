@@ -8,6 +8,7 @@ export const DEFAULT_ALLOWED_ORIGINS = [
 	"https://mfe-wally.alejandroramirez.workers.dev",
 	"https://mfe-clevergy-cards.alejandroramirez.workers.dev",
 	"https://mfe-alejandro-3d.alejandroramirez.workers.dev",
+	"https://mfe-clevergy-game.alejandroramirez.workers.dev",
 	"http://localhost:8787",
 	"http://localhost:5173",
 	"http://localhost:5174",

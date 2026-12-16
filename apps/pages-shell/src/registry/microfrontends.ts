@@ -65,4 +65,13 @@ export const MICROFRONTENDS: MicrofrontendItem[] = [
 		standaloneUrl: `${ROUTER_BASE_URL}/alejandro-3d`,
 		aspectClass: "aspect-[4/5]",
 	},
+	{
+		id: "clevergy-game",
+		name: "mfe-clevergy-game",
+		title: "Game Boy",
+		route: "/clevergy-game",
+		mfeName: "clevergy-game",
+		standaloneUrl: `${ROUTER_BASE_URL}/clevergy-game`,
+		aspectClass: "aspect-[4/5]",
+	},
 ];

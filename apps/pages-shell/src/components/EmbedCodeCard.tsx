@@ -56,6 +56,11 @@ export const MODEL_3D_PRESETS: PresetOption[] = [
 	{ id: "gonzalo", label: "Gonzalo", params: { model: "gonzalo" } },
 ];
 
+export const GAME_PRESETS: PresetOption[] = [
+	{ id: "dark", label: "Oscura", params: {} },
+	{ id: "classic", label: "Clásica DMG", params: { theme: "classic" } },
+];
+
 function serializeAttrs(params: MfeParams): string {
 	return Object.entries(params)
 		.filter(([, v]) => Boolean(v && v.trim()))
@@ -146,7 +151,9 @@ export function EmbedCodeCard({
 					? CARDS_PRESETS
 					: active.mfeName === "alejandro-3d"
 						? MODEL_3D_PRESETS
-						: PERRETEX_PRESETS;
+						: active.mfeName === "clevergy-game"
+							? GAME_PRESETS
+							: PERRETEX_PRESETS;
 
 	const snippet = buildHtmlSnippet(active.mfeName, currentParams);
 	const aiPrompt = buildAiPrompt(active.mfeName, active.title, currentParams);

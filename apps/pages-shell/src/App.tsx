@@ -16,7 +16,7 @@ export function App() {
 
 	// Distribute microfrontends evenly across the 4 masonry columns
 	// Col 0 has Intro card at top, Col 3 has Playground/Embed card at top
-	const [perretex, recetas, wally, clevergyCards, mosca3d, ...rest] =
+	const [perretex, recetas, wally, clevergyCards, mosca3d, gameBoy, ...rest] =
 		MICROFRONTENDS;
 
 	const col0 = [wally, ...rest.filter((_, i) => i % 4 === 0)].filter(Boolean);
@@ -28,7 +28,7 @@ export function App() {
 		clevergyCards,
 		...rest.filter((_, i) => i % 4 === 2),
 	].filter(Boolean);
-	const col3 = [...rest.filter((_, i) => i % 4 === 3)].filter(Boolean);
+	const col3 = [gameBoy, ...rest.filter((_, i) => i % 4 === 3)].filter(Boolean);
 
 	return (
 		<main className="min-h-screen w-full bg-black p-5 text-white">

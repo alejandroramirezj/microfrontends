@@ -1,0 +1,15 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { GameBoyWidget } from "./components/GameBoyWidget";
+import "./index.css";
+
+const rootEl = document.getElementById("root");
+if (rootEl) {
+	createRoot(rootEl).render(
+		<StrictMode>
+			<main className="flex min-h-screen w-full items-center justify-center bg-black p-5">
+				<GameBoyWidget />
+			</main>
+		</StrictMode>,
+	);
+}
