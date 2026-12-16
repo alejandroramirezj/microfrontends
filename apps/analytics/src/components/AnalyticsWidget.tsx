@@ -34,6 +34,7 @@ export interface AnalyticsWidgetProps {
 	className?: string;
 	site?: string;
 	period?: string;
+	metric?: string;
 	theme?: string;
 	showSites?: boolean;
 }
@@ -108,9 +109,10 @@ export function AnalyticsWidget({
 	className,
 	site: initialSite = "recetaspati",
 	period: initialPeriod = "30d",
-	theme = "dark",
+	metric = "visitors",
 	showSites = false,
 }: AnalyticsWidgetProps) {
+	const isPageviews = metric === "pageviews" || metric === "views";
 	const [activeSite, setActiveSite] = useState(initialSite || "recetaspati");
 	const [activePeriod, setActivePeriod] = useState(initialPeriod || "30d");
 	const [data, setData] = useState<AnalyticsResponse | null>(null);
@@ -164,7 +166,8 @@ export function AnalyticsWidget({
 		if (series.length === 0) {
 			return { points: [], linePath: "", areaPath: "", maxVal: 0 };
 		}
-		const maxVal = Math.max(10, ...series.map((p) => p.views));
+		const getVal = (p: DailyPoint) => (isPageviews ? p.views : p.visits);
+		const maxVal = Math.max(10, ...series.map(getVal));
 		const innerW = W - PAD_X * 2;
 		const innerH = H - PAD_TOP - PAD_BOTTOM;
 
@@ -173,7 +176,7 @@ export function AnalyticsWidget({
 				series.length === 1
 					? W / 2
 					: PAD_X + (i / (series.length - 1)) * innerW;
-			const y = PAD_TOP + innerH - (p.views / maxVal) * innerH;
+			const y = PAD_TOP + innerH - (getVal(p) / maxVal) * innerH;
 			return { x, y, ...p };
 		});
 
@@ -183,7 +186,7 @@ export function AnalyticsWidget({
 		const areaPath = `${linePath} L ${last.x.toFixed(2)} ${H} L ${first.x.toFixed(2)} ${H} Z`;
 
 		return { points, linePath, areaPath, maxVal };
-	}, [data]);
+	}, [data, isPageviews]);
 
 	function handlePointer(clientX: number) {
 		const svg = svgRef.current;
@@ -204,12 +207,14 @@ export function AnalyticsWidget({
 
 	const hoveredPoint =
 		hoverIdx !== null && chart.points[hoverIdx] ? chart.points[hoverIdx] : null;
-	const displayViews = hoveredPoint
-		? hoveredPoint.views
-		: (data?.totalViews ?? 0);
-	const displayVisits = hoveredPoint
-		? hoveredPoint.visits
-		: (data?.totalVisits ?? 0);
+	const displayPrimary = hoveredPoint
+		? isPageviews
+			? hoveredPoint.views
+			: hoveredPoint.visits
+		: isPageviews
+			? (data?.totalViews ?? 0)
+			: (data?.totalVisits ?? 0);
+	const metricNoun = isPageviews ? "páginas vistas" : "visitantes";
 
 	const gradId = `df-area-${(data?.site.id ?? "s").replace(/[^a-z0-9]/gi, "")}`;
 
@@ -323,14 +328,14 @@ export function AnalyticsWidget({
 				</div>
 			</div>
 
-			{/* Hero Metric Block (DataFast style) */}
+			{/* Hero Metric Block (DataFast style: unique visitors by default) */}
 			<div className="px-5 pt-5 pb-2">
 				<div className="flex items-baseline gap-2.5">
 					<span
 						className="text-[42px] leading-none font-semibold tracking-[-0.03em] tabular-nums"
-						title={displayViews.toLocaleString("es-ES")}
+						title={displayPrimary.toLocaleString("es-ES")}
 					>
-						{loading ? "—" : formatSmartViews(displayViews)}
+						{loading ? "—" : formatSmartViews(displayPrimary)}
 					</span>
 					{!loading && !hoveredPoint && data?.trendPct !== null && data?.trendPct !== undefined && (
 						<span
@@ -354,17 +359,9 @@ export function AnalyticsWidget({
 				>
 					<span>
 						{hoveredPoint
-							? `vistas el ${formatShortDate(hoveredPoint.date)}`
-							: `vistas · últimos ${data?.days ?? 30} días`}
+							? `${metricNoun} el ${formatShortDate(hoveredPoint.date)}`
+							: `${metricNoun} · últimos ${data?.days ?? 30} días`}
 					</span>
-					{!loading && displayVisits > 0 && (
-						<>
-							<span className="opacity-40">·</span>
-							<span className="tabular-nums">
-								{formatSmartViews(displayVisits)} visitas
-							</span>
-						</>
-					)}
 				</div>
 			</div>
 

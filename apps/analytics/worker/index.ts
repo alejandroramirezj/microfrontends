@@ -307,14 +307,14 @@ export default {
 				series[0] ?? { date: "", views: 0, visits: 0 },
 			);
 
-			// Compare second half vs first half of the period for trend badge
+			// Compare second half vs first half of the period (based on unique visits) for trend badge
 			const mid = Math.floor(series.length / 2);
 			const firstHalf = series
 				.slice(0, mid)
-				.reduce((sum, p) => sum + p.views, 0);
+				.reduce((sum, p) => sum + p.visits, 0);
 			const secondHalf = series
 				.slice(mid)
-				.reduce((sum, p) => sum + p.views, 0);
+				.reduce((sum, p) => sum + p.visits, 0);
 			const trendPct =
 				firstHalf > 0
 					? Math.round(((secondHalf - firstHalf) / firstHalf) * 100)

@@ -38,6 +38,7 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 				embedded
 				site={p.site || p.sites || p.web}
 				period={p.period || p.days || p.periodo}
+				metric={p.metric}
 				theme={p.theme}
 				showSites={p["show-sites"] === "true" || p.switcher === "true"}
 			/>
