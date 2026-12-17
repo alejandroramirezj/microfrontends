@@ -342,13 +342,15 @@ export function App() {
 				{/* Column 2 */}
 				<div className="flex flex-col gap-5">{renderColumnItems(2)}</div>
 
-				{/* Column 3: Interactive Playground & Embed + MFEs */}
+				{/* Column 3: Interactive Playground & Embed (top on desktop, bottom-most on mobile) + MFEs */}
 				<div className="flex flex-col gap-5">
-					<EmbedCodeCard
-						paramsByMfe={paramsByMfe}
-						onChangeParams={handleChangeParams}
-						theme={theme}
-					/>
+					<div className="order-last lg:order-first">
+						<EmbedCodeCard
+							paramsByMfe={paramsByMfe}
+							onChangeParams={handleChangeParams}
+							theme={theme}
+						/>
+					</div>
 					{renderColumnItems(3)}
 				</div>
 			</div>
