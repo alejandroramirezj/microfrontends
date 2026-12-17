@@ -1,0 +1,94 @@
+name: Deploy Microfrontends to Cloudflare
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy_all:
+        description: "Desplegar todos los Workers y el Hub"
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 07bc775d524cefd9c6c6755d5461e05b
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Detect changed targets
+        id: changed
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.deploy_all }}" = "true" ]; then
+            echo "all=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CHANGED=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "")
+          echo "Changed files:"
+          echo "$CHANGED"
+
+          echo "embed=$(echo "$CHANGED" | grep -q '^packages/mfe-embed/' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "router=$(echo "$CHANGED" | grep -qE '^(router/|packages/mfe-embed/)' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "pages=$(echo "$CHANGED" | grep -qE '^(apps/pages-shell/|packages/mfe-embed/)' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+          MFES=""
+          for dir in apps/*; do
+            name=$(basename "$dir")
+            [ "$name" = "pages-shell" ] && continue
+            if echo "$CHANGED" | grep -q "^apps/$name/"; then
+              MFES="$MFES $name"
+            fi
+          done
+          echo "mfes=$(echo "$MFES" | xargs)" >> "$GITHUB_OUTPUT"
+          echo "all=false" >> "$GITHUB_OUTPUT"
+
+      - name: Build @microfrontends/embed
+        if: steps.changed.outputs.all == 'true' || steps.changed.outputs.embed == 'true' || steps.changed.outputs.pages == 'true' || steps.changed.outputs.router == 'true'
+        run: npm run build:embed
+
+      - name: Build and deploy changed MFE Workers
+        shell: bash
+        run: |
+          if [ "${{ steps.changed.outputs.all }}" = "true" ]; then
+            TARGETS=$(ls -d apps/* | xargs -n1 basename | grep -v '^pages-shell$')
+          else
+            TARGETS="${{ steps.changed.outputs.mfes }}"
+          fi
+
+          for mfe in $TARGETS; do
+            echo "=== Building & deploying $mfe ==="
+            npm --workspace="apps/$mfe" run build
+            npx wrangler deploy -c "apps/$mfe/wrangler.jsonc"
+          done
+
+      - name: Deploy Router Worker
+        if: steps.changed.outputs.all == 'true' || steps.changed.outputs.router == 'true'
+        run: npx wrangler deploy -c router/wrangler.jsonc
+
+      - name: Build and deploy Hub (Cloudflare Pages)
+        if: steps.changed.outputs.all == 'true' || steps.changed.outputs.pages == 'true'
+        run: |
+          npm run build:pages
+          npx wrangler pages deploy apps/pages-shell/dist --project-name=microfrontends-hub --branch=main
