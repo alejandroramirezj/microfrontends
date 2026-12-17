@@ -5,6 +5,7 @@ import {
 	Minus,
 	Plus,
 	RotateCcw,
+	Search,
 	X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -14,6 +15,11 @@ import {
 	TOTAL_SHEETS,
 	WallyBook3D,
 } from "@/three/WallyBook3D";
+
+const R2_BASE =
+	"https://media.alerami.com/assets/proyectos/libro-de-wally/pages";
+const LOUPE_SIZE = 192;
+const PAGE_ASPECT = 1.52 / 2.0;
 
 export interface WallyBookWidgetProps {
 	embedded?: boolean;
@@ -56,6 +62,16 @@ export function WallyBookWidget({
 		pageToSpread(initialPage),
 	);
 	const [zoom, setZoom] = useState(1);
+	const [loupeActive, setLoupeActive] = useState(false);
+	const [loupeMag, setLoupeMag] = useState(2.8);
+	const [loupePos, setLoupePos] = useState<{
+		x: number;
+		y: number;
+		page: number;
+		u: number;
+		v: number;
+		isTouch: boolean;
+	} | null>(null);
 
 	const inlineStageRef = useRef<HTMLDivElement | null>(null);
 	const inlineBookRef = useRef<WallyBook3D | null>(null);
@@ -112,7 +128,13 @@ export function WallyBookWidget({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [modalOpen]);
 
-	// Keyboard arrows inside modal
+	// Sync loupe mode with 3D book controller
+	useEffect(() => {
+		modalBookRef.current?.setLoupeMode(loupeActive);
+		if (!loupeActive) setLoupePos(null);
+	}, [loupeActive]);
+
+	// Keyboard arrows & 'L' shortcut for Loupe inside modal
 	useEffect(() => {
 		if (!modalOpen) return;
 		function onKeyDown(e: KeyboardEvent) {
@@ -122,6 +144,9 @@ export function WallyBookWidget({
 			} else if (e.key === "ArrowLeft") {
 				e.preventDefault();
 				modalBookRef.current?.prev();
+			} else if (e.key === "l" || e.key === "L") {
+				e.preventDefault();
+				setLoupeActive((v) => !v);
 			}
 		}
 		window.addEventListener("keydown", onKeyDown);
@@ -131,14 +156,42 @@ export function WallyBookWidget({
 	function openModal() {
 		setModalSpread(spread);
 		setZoom(1);
+		setLoupeActive(false);
+		setLoupePos(null);
 		setModalOpen(true);
 	}
 
 	function closeModal() {
 		setModalOpen(false);
 		setZoom(1);
+		setLoupeActive(false);
+		setLoupePos(null);
 		// Sync inline book to whichever spread the user reached in HD
 		inlineBookRef.current?.setSpread(modalSpread);
+	}
+
+	function updateLoupeFromPointer(
+		clientX: number,
+		clientY: number,
+		isTouch: boolean,
+	) {
+		const stage = modalStageRef.current;
+		const book = modalBookRef.current;
+		if (!loupeActive || !stage || !book) return;
+		const hit = book.pickPageAtClientPoint(clientX, clientY);
+		if (!hit) {
+			setLoupePos(null);
+			return;
+		}
+		const rect = stage.getBoundingClientRect();
+		setLoupePos({
+			x: clientX - rect.left,
+			y: clientY - rect.top,
+			page: hit.page,
+			u: hit.u,
+			v: hit.v,
+			isTouch,
+		});
 	}
 
 	function adjustZoom(delta: number) {
@@ -251,10 +304,35 @@ export function WallyBookWidget({
 								className="text-xs font-medium tabular-nums"
 								style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.75))" }}
 							>
-								{formatSpreadFull(modalSpread)} · Arrastra para rotar en 3D
+								{formatSpreadFull(modalSpread)} ·{" "}
+								{loupeActive
+									? `Lupa ${loupeMag.toFixed(1)}× (rueda para ajustar)`
+									: "Arrastra para rotar en 3D"}
 							</span>
 
 							<div className="flex items-center gap-1.5">
+								<button
+									type="button"
+									onClick={() => setLoupeActive((v) => !v)}
+									aria-label={loupeActive ? "Desactivar lupa" : "Activar lupa"}
+									title="Lupa de búsqueda (tecla L)"
+									className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium transition hover:opacity-90"
+									style={
+										loupeActive
+											? {
+													backgroundColor: "var(--mfe-btn-bg, #ffffff)",
+													color: "var(--mfe-btn-fg, #000000)",
+												}
+											: {
+													backgroundColor:
+														"var(--mfe-surface-subtle, rgba(255,255,255,0.1))",
+													color: "var(--mfe-fg, #ffffff)",
+												}
+									}
+								>
+									<Search className="h-3.5 w-3.5" />
+									<span>Lupa</span>
+								</button>
 								<button
 									type="button"
 									onClick={() => adjustZoom(-0.3)}
@@ -321,15 +399,84 @@ export function WallyBookWidget({
 							</div>
 						</div>
 
-						{/* Full HD Three.js 3D Stage */}
+						{/* Full HD Three.js 3D Stage + Interactive Glass Magnifying Loupe */}
 						<div
 							ref={modalStageRef}
-							className="relative flex-1 w-full cursor-grab active:cursor-grabbing"
+							onPointerMove={(e) =>
+								updateLoupeFromPointer(
+									e.clientX,
+									e.clientY,
+									e.pointerType === "touch",
+								)
+							}
+							onPointerDown={(e) => {
+								if (loupeActive) {
+									updateLoupeFromPointer(
+										e.clientX,
+										e.clientY,
+										e.pointerType === "touch",
+									);
+								}
+							}}
+							onPointerLeave={() => setLoupePos(null)}
+							onWheel={(e) => {
+								if (!loupeActive) return;
+								e.preventDefault();
+								setLoupeMag((m) =>
+									Math.max(1.8, Math.min(4.5, +(m - e.deltaY * 0.002).toFixed(2))),
+								);
+							}}
+							className={cn(
+								"relative flex-1 w-full overflow-hidden",
+								loupeActive
+									? "cursor-none"
+									: "cursor-grab active:cursor-grabbing",
+							)}
 							style={{
 								background:
 									"var(--mfe-surface-stage, radial-gradient(circle at 50% 45%, #202020 0%, #090909 100%))",
 							}}
-						/>
+						>
+							{loupeActive && loupePos && (() => {
+								const magW = 480 * loupeMag;
+								const magH = magW / PAGE_ASPECT;
+								const imgX = loupePos.u;
+								const imgY = 1 - loupePos.v;
+								const bgX = LOUPE_SIZE / 2 - imgX * magW;
+								const bgY = LOUPE_SIZE / 2 - imgY * magH;
+								const offsetY = loupePos.isTouch ? -110 : 0;
+
+								return (
+									<div
+										className="pointer-events-none absolute z-30 rounded-full"
+										style={{
+											width: `${LOUPE_SIZE}px`,
+											height: `${LOUPE_SIZE}px`,
+											left: `${loupePos.x - LOUPE_SIZE / 2}px`,
+											top: `${loupePos.y - LOUPE_SIZE / 2 + offsetY}px`,
+											backgroundImage: `url(${R2_BASE}/page-${loupePos.page}.opt-1600.webp)`,
+											backgroundSize: `${magW}px ${magH}px`,
+											backgroundPosition: `${bgX}px ${bgY}px`,
+											backgroundRepeat: "no-repeat",
+											backgroundColor: "#f5f1e6",
+											border: "3px solid rgba(255,255,255,0.92)",
+											boxShadow:
+												"0 14px 36px rgba(0,0,0,0.45), inset 0 0 18px rgba(0,0,0,0.16)",
+										}}
+									>
+										{/* Subtle glass sheen & precision center dot */}
+										<div
+											className="absolute inset-0 rounded-full"
+											style={{
+												background:
+													"radial-gradient(circle at 30% 25%, rgba(255,255,255,0.28) 0%, transparent 55%)",
+											}}
+										/>
+										<div className="absolute top-1/2 left-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-red-500/75 bg-red-500/20" />
+									</div>
+								);
+							})()}
+						</div>
 
 						{/* Bottom navigation bar */}
 						<div

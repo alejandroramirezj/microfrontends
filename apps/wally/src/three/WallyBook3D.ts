@@ -30,6 +30,8 @@ interface SheetNode {
 	group: THREE.Group;
 	frontGeo: THREE.PlaneGeometry;
 	backGeo: THREE.PlaneGeometry;
+	frontMesh: THREE.Mesh;
+	backMesh: THREE.Mesh;
 	frontBasePos: Float32Array;
 	backBasePos: Float32Array;
 	frontMat: THREE.MeshStandardMaterial;
@@ -120,6 +122,8 @@ export class WallyBook3D {
 	private camera: THREE.PerspectiveCamera;
 	private renderer: THREE.WebGLRenderer;
 	private loader: THREE.TextureLoader;
+	private raycaster = new THREE.Raycaster();
+	private loupeMode = false;
 	private textureCache = new Map<number, THREE.Texture>();
 	private loadingPages = new Set<number>();
 
@@ -417,6 +421,8 @@ export class WallyBook3D {
 				group,
 				frontGeo,
 				backGeo,
+				frontMesh,
+				backMesh,
 				frontBasePos,
 				backBasePos,
 				frontMat,
@@ -567,13 +573,13 @@ export class WallyBook3D {
 		deformGeo(sheet.frontGeo, sheet.frontBasePos, 1);
 		deformGeo(sheet.backGeo, sheet.backBasePos, -1);
 
-		// Sync hardcover boards cleanly behind their respective page stacks
+		// Sync hardcover boards strictly BEHIND their respective page stacks (accounting for inverted board thickness when rotated 180°)
 		if (sheet.index === 0) {
 			this.frontBoardMesh.rotation.y = p * Math.PI;
 			const boardZ =
 				p > 0.5
-					? -(Math.max(0, this.spread - 1) * SHEET_THICKNESS + 0.012)
-					: zOffset - 0.004;
+					? -(Math.max(0, this.spread - 1) * SHEET_THICKNESS + COVER_THICKNESS + 0.018)
+					: zOffset - 0.006;
 			this.frontBoardMesh.position.set(0, 0, boardZ);
 		}
 		if (sheet.index === TOTAL_SHEETS - 1) {
@@ -581,8 +587,8 @@ export class WallyBook3D {
 			const remainingBelow = Math.max(0, TOTAL_SHEETS - 1 - this.spread);
 			const boardZ =
 				p < 0.5
-					? -(remainingBelow * SHEET_THICKNESS + 0.012)
-					: zOffset - 0.004;
+					? -(remainingBelow * SHEET_THICKNESS + 0.018)
+					: zOffset - COVER_THICKNESS - 0.014;
 			this.backBoardMesh.position.set(0, 0, boardZ);
 		}
 		sheet.dirty = false;
@@ -652,6 +658,7 @@ export class WallyBook3D {
 	}
 
 	private onPointerDown = (e: PointerEvent) => {
+		if (this.loupeMode) return;
 		this.isPointerDown = true;
 		this.pointerDragged = false;
 		this.downX = e.clientX;
@@ -726,11 +733,73 @@ export class WallyBook3D {
 	};
 
 	private onWheel = (e: WheelEvent) => {
-		if (!this.interactiveOrbit) return;
+		if (!this.interactiveOrbit || this.loupeMode) return;
 		e.preventDefault();
 		const nextZoom = Math.max(1, Math.min(2.4, this.zoom - e.deltaY * 0.0015));
 		this.setZoom(nextZoom);
 	};
+
+	public setLoupeMode(active: boolean) {
+		this.loupeMode = active;
+		if (active) {
+			this.isPointerDown = false;
+			this.targetRotX = 0;
+			this.targetRotY = 0;
+			this.wake();
+		}
+	}
+
+	/** Raycast active visible pages under pointer -> returns exact page number & (u, v) in 0..1 */
+	public pickPageAtClientPoint(
+		clientX: number,
+		clientY: number,
+	): { page: number; u: number; v: number } | null {
+		const rect = this.renderer.domElement.getBoundingClientRect();
+		if (
+			rect.width <= 0 ||
+			rect.height <= 0 ||
+			clientX < rect.left ||
+			clientX > rect.right ||
+			clientY < rect.top ||
+			clientY > rect.bottom
+		) {
+			return null;
+		}
+		const ndc = new THREE.Vector2(
+			((clientX - rect.left) / rect.width) * 2 - 1,
+			-((clientY - rect.top) / rect.height) * 2 + 1,
+		);
+		this.raycaster.setFromCamera(ndc, this.camera);
+
+		const targets: Array<{ mesh: THREE.Mesh; page: number }> = [];
+		if (this.spread < TOTAL_SHEETS) {
+			const rightSheet = this.sheets[this.spread];
+			if (rightSheet) {
+				targets.push({ mesh: rightSheet.frontMesh, page: rightSheet.frontPage });
+			}
+		}
+		if (this.spread > 0) {
+			const leftSheet = this.sheets[this.spread - 1];
+			if (leftSheet) {
+				targets.push({ mesh: leftSheet.backMesh, page: leftSheet.backPage });
+			}
+		}
+		if (targets.length === 0) return null;
+
+		const hits = this.raycaster.intersectObjects(
+			targets.map((t) => t.mesh),
+			false,
+		);
+		if (hits.length === 0 || !hits[0].uv) return null;
+		const hit = hits[0];
+		const found = targets.find((t) => t.mesh === hit.object);
+		if (!found) return null;
+		return {
+			page: found.page,
+			u: Math.max(0, Math.min(1, hit.uv.x)),
+			v: Math.max(0, Math.min(1, hit.uv.y)),
+		};
+	}
 
 	private handleResize() {
 		if (this.disposed) return;
