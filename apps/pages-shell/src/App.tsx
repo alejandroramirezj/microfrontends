@@ -22,12 +22,12 @@ type DropTarget =
 	| { kind: "column"; colIndex: number }
 	| null;
 
-// Balanced default 4-column masonry (Col 0 has Intro at top, Col 3 has EmbedCodeCard at top)
+// Balanced default 4-column masonry (Col 0 has Intro + Profile at top, Col 3 has EmbedCodeCard at top)
 const DEFAULT_COLUMNS: ColumnsState = [
-	["wally", "analytics"],
+	["profile", "wally", "analytics"],
 	["perretex", "alejandro-3d", "shrek"],
 	["recetaspati", "clevergy-cards", "github-activity"],
-	["clevergy-game"],
+	["clevergy-game", "strava", "clevergy-carnets"],
 ];
 
 function buildDefaultColumns(): ColumnsState {
@@ -80,14 +80,18 @@ function loadSavedColumns(): ColumnsState {
 			}
 		}
 
-		// Append any new MFEs not yet in saved layout
+		// Append any new MFEs not yet in saved layout (profile always prepends to Col 0)
 		for (const m of MICROFRONTENDS) {
 			if (!seen.has(m.id)) {
-				let shortest = 0;
-				for (let i = 1; i < 4; i++) {
-					if (cols[i].length < cols[shortest].length) shortest = i;
+				if (m.id === "profile") {
+					cols[0].unshift(m.id);
+				} else {
+					let shortest = 0;
+					for (let i = 1; i < 4; i++) {
+						if (cols[i].length < cols[shortest].length) shortest = i;
+					}
+					cols[shortest].push(m.id);
 				}
-				cols[shortest].push(m.id);
 				seen.add(m.id);
 			}
 		}

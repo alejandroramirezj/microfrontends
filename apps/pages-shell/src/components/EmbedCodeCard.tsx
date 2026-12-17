@@ -13,6 +13,11 @@ export interface PresetOption {
 	params: MfeParams;
 }
 
+export const PROFILE_PRESETS: PresetOption[] = [
+	{ id: "es", label: "Español", params: {} },
+	{ id: "en", label: "English", params: { lang: "en" } },
+];
+
 export const PERRETEX_PRESETS: PresetOption[] = [
 	{ id: "random", label: "Aleatorio", params: {} },
 	{ id: "bulldog", label: "Bulldog", params: { breed: "bulldog" } },
@@ -173,7 +178,11 @@ En desktop abre un modal panorámico para jugar con teclado y en móvil se abre 
 											? `\nAtributo opcional:
 - Mostrar el carnet de un compañero concreto: <mfe-widget name="clevergy-carnets" person="alejandro-r"></mfe-widget>
 Al pulsar el carnet gira 180° en 3D entre anverso y reverso, y con el botón ⤢ se abre en grande.\n`
-											: "";
+											: mfeName === "profile"
+												? `\nAtributos opcionales:
+- Idioma: <mfe-widget name="profile" lang="es"></mfe-widget> (es | en)
+- Tema claro/oscuro: theme="light" o theme="dark".\n`
+												: "";
 
 	return `Integra en mi web el microfrontend "${mfeName}" (${title}).
 
@@ -239,7 +248,9 @@ export function EmbedCodeCard({
 											? STRAVA_PRESETS
 											: active.mfeName === "clevergy-carnets"
 												? CARNETS_PRESETS
-												: PERRETEX_PRESETS;
+												: active.mfeName === "profile"
+													? PROFILE_PRESETS
+													: PERRETEX_PRESETS;
 
 	const snippet = buildHtmlSnippet(active.mfeName, currentParams);
 	const aiPrompt = buildAiPrompt(active.mfeName, active.title, currentParams);

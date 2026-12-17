@@ -21,6 +21,15 @@ export const REPO_URL = "https://github.com/alejandroramirezj/microfrontends";
  */
 export const MICROFRONTENDS: MicrofrontendItem[] = [
 	{
+		id: "profile",
+		name: "mfe-profile",
+		title: "Alejandro",
+		route: "/profile",
+		mfeName: "profile",
+		standaloneUrl: `${ROUTER_BASE_URL}/profile`,
+		aspectClass: "aspect-[4/5]",
+	},
+	{
 		id: "perretex",
 		name: "mfe-perretex",
 		title: "Perretex",
