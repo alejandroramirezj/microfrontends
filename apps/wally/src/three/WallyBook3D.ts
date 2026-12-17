@@ -568,6 +568,8 @@ export class WallyBook3D {
 			}
 			pos.needsUpdate = true;
 			geo.computeVertexNormals();
+			geo.computeBoundingBox();
+			geo.computeBoundingSphere();
 		};
 
 		deformGeo(sheet.frontGeo, sheet.frontBasePos, 1);
