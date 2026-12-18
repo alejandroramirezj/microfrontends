@@ -79,7 +79,8 @@ export interface AskWidgetProps {
 
 function renderMarkdownInline(text: string): ReactNode {
 	const lines = text.split("\n");
-	return lines.map((line, lineIdx) => {
+	return lines.map((rawLine, lineIdx) => {
+		const line = rawLine.replace(/^\s*[-*]\s+/, "• ");
 		const tokens = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
 		return (
 			<Fragment key={lineIdx}>

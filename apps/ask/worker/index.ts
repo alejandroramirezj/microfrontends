@@ -139,9 +139,13 @@ async function handleAsk(request: Request, env: Env): Promise<Response> {
 						const dataStr = line.slice(5).trim();
 						if (!dataStr || dataStr === "[DONE]") continue;
 						try {
-							const parsed = JSON.parse(dataStr) as { response?: string };
-							if (parsed.response) {
-								send("token", { t: parsed.response });
+							const parsed = JSON.parse(dataStr) as { response?: string | number };
+							if (
+								parsed.response !== undefined &&
+								parsed.response !== null &&
+								parsed.response !== ""
+							) {
+								send("token", { t: String(parsed.response) });
 							}
 						} catch {
 							// ignore malformed partial SSE chunks
