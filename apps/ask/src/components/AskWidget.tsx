@@ -1,9 +1,14 @@
 import {
 	ArrowUp,
 	ArrowUpRight,
+	ChevronRight,
+	Footprints,
+	Layers,
 	Maximize2,
 	RotateCcw,
 	Square,
+	TrendingUp,
+	UtensilsCrossed,
 	X,
 } from "lucide-react";
 import {
@@ -16,6 +21,7 @@ import {
 	useState,
 } from "react";
 import { cn } from "../lib/utils";
+import { type LiveCard, LiveCardView } from "./LiveCardView";
 
 const AVATAR_URL =
 	"https://media.alerami.com/assets/home-intro/intro-1787041643802.webp";
@@ -29,6 +35,7 @@ interface Message {
 	id: string;
 	role: "user" | "assistant";
 	content: string;
+	card?: LiveCard;
 	links?: RelatedLink[];
 	streaming?: boolean;
 }
@@ -36,34 +43,58 @@ interface Message {
 const COPY = {
 	es: {
 		title: "Pregúntame",
-		subtitle: "En primera persona",
-		intro: "Pregunta sobre mis proyectos, métricas o cómo trabajo.",
-		placeholder: "Escribe tu pregunta...",
+		subtitle: "Conectado a mis microfrontends",
+		placeholder: "Pregunta sobre mí o mis proyectos...",
 		reset: "Reiniciar conversación",
 		expand: "Abrir en grande",
 		close: "Cerrar",
 		stop: "Detener",
 		send: "Enviar",
 		suggestions: [
-			"¿Qué construiste en Clevergy aparte de PM?",
-			"Números reales de Recetas Pati",
-			"¿Cómo funciona Perretex E-Ink?",
+			{
+				icon: Footprints,
+				text: "¿Cuánto corres este año?",
+			},
+			{
+				icon: TrendingUp,
+				text: "Visitas reales de Recetas Pati",
+			},
+			{
+				icon: UtensilsCrossed,
+				text: "Una receta rápida con boniato",
+			},
+			{
+				icon: Layers,
+				text: "¿Qué construiste en Clevergy?",
+			},
 		],
 	},
 	en: {
 		title: "Ask me",
-		subtitle: "First-person answers",
-		intro: "Ask about my projects, real metrics, or how I work.",
-		placeholder: "Ask a question...",
+		subtitle: "Connected to my microfrontends",
+		placeholder: "Ask about me or my projects...",
 		reset: "Reset conversation",
 		expand: "Expand",
 		close: "Close",
 		stop: "Stop",
 		send: "Send",
 		suggestions: [
-			"What did you build at Clevergy beyond PM?",
-			"Real metrics behind Recetas Pati",
-			"How does Perretex E-Ink work?",
+			{
+				icon: Footprints,
+				text: "How much do you run this year?",
+			},
+			{
+				icon: TrendingUp,
+				text: "Real traffic of Recetas Pati",
+			},
+			{
+				icon: UtensilsCrossed,
+				text: "A quick recipe with sweet potato",
+			},
+			{
+				icon: Layers,
+				text: "What did you build at Clevergy?",
+			},
 		],
 	},
 } as const;
@@ -213,7 +244,6 @@ export function AskWidget({
 				const reader = res.body.getReader();
 				const decoder = new TextDecoder();
 				let buffer = "";
-				let currentEvent = "message";
 
 				while (true) {
 					const { done, value } = await reader.read();
@@ -224,7 +254,7 @@ export function AskWidget({
 					buffer = blocks.pop() ?? "";
 
 					for (const block of blocks) {
-						let eventName = currentEvent;
+						let eventName = "message";
 						let dataStr = "";
 						for (const line of block.split("\n")) {
 							if (line.startsWith("event:")) {
@@ -238,27 +268,38 @@ export function AskWidget({
 						try {
 							const payload = JSON.parse(dataStr) as {
 								t?: string;
+								card?: LiveCard;
 								links?: RelatedLink[];
 							};
-							if (eventName === "meta" && payload.links) {
-								setMessages((prev) =>
-									prev.map((m) =>
-										m.id === assistantId ? { ...m, links: payload.links } : m,
-									),
-								);
-							} else if (eventName === "token" && payload.t) {
+							if (eventName === "meta") {
 								setMessages((prev) =>
 									prev.map((m) =>
 										m.id === assistantId
-											? { ...m, content: m.content + payload.t }
+											? {
+													...m,
+													card: payload.card ?? m.card,
+													links: payload.links ?? m.links,
+												}
+											: m,
+									),
+								);
+							} else if (
+								eventName === "token" &&
+								payload.t !== undefined &&
+								payload.t !== null
+							) {
+								const chunk = String(payload.t);
+								setMessages((prev) =>
+									prev.map((m) =>
+										m.id === assistantId
+											? { ...m, content: m.content + chunk }
 											: m,
 									),
 								);
 							}
 						} catch {
-							// ignore malformed event
+							// ignore malformed SSE chunk
 						}
-						currentEvent = "message";
 					}
 				}
 			} catch (err) {
@@ -313,22 +354,21 @@ export function AskWidget({
 	function renderChatBody(isModal: boolean) {
 		return (
 			<>
-				{/* Header */}
-				<div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--mfe-border,rgba(255,255,255,0.1))] px-4 py-3">
+				{/* Header — extra top padding when embedded so Hub drag handle never overlaps text */}
+				<div
+					className={cn(
+						"flex shrink-0 items-center justify-between gap-2 border-b border-[var(--mfe-border,rgba(255,255,255,0.1))] px-4 pb-3",
+						embedded && !isModal ? "pt-6" : "pt-3.5",
+					)}
+				>
 					<div className="flex min-w-0 items-center gap-2.5">
-						<div className="relative h-7 w-7 shrink-0">
-							<img
-								src={AVATAR_URL}
-								alt="Alejandro Ramírez"
-								className="h-7 w-7 rounded-full object-cover object-top"
-							/>
-							<span
-								className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--mfe-surface,#141414)] bg-emerald-500"
-								aria-hidden="true"
-							/>
-						</div>
+						<img
+							src={AVATAR_URL}
+							alt="Alejandro Ramírez"
+							className="h-8 w-8 shrink-0 rounded-full object-cover object-top"
+						/>
 						<div className="min-w-0">
-							<h2 className="truncate text-[13px] font-semibold leading-tight tracking-tight text-[var(--mfe-fg,#ffffff)]">
+							<h2 className="truncate text-[13.5px] font-semibold leading-tight tracking-tight text-[var(--mfe-fg,#ffffff)]">
 								{t.title}
 							</h2>
 							<p className="truncate text-[11px] leading-tight text-[var(--mfe-fg-muted,rgba(255,255,255,0.55))]">
@@ -337,14 +377,14 @@ export function AskWidget({
 						</div>
 					</div>
 
-					<div className="flex shrink-0 items-center gap-1">
+					<div className="flex shrink-0 items-center gap-1.5">
 						{messages.length > 0 && (
 							<button
 								type="button"
 								onClick={handleReset}
 								aria-label={t.reset}
 								title={t.reset}
-								className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.07))] text-[var(--mfe-fg-muted,rgba(255,255,255,0.55))] transition-colors hover:text-[var(--mfe-fg,#ffffff)]"
+								className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.06))] text-[var(--mfe-fg-muted,rgba(255,255,255,0.6))] transition-colors hover:text-[var(--mfe-fg,#ffffff)]"
 							>
 								<RotateCcw className="h-3.5 w-3.5" />
 							</button>
@@ -354,7 +394,7 @@ export function AskWidget({
 							onClick={() => setExpanded(!isModal)}
 							aria-label={isModal ? t.close : t.expand}
 							title={isModal ? t.close : t.expand}
-							className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.07))] text-[var(--mfe-fg-muted,rgba(255,255,255,0.55))] transition-colors hover:text-[var(--mfe-fg,#ffffff)]"
+							className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.06))] text-[var(--mfe-fg-muted,rgba(255,255,255,0.6))] transition-colors hover:text-[var(--mfe-fg,#ffffff)]"
 						>
 							{isModal ? (
 								<X className="h-3.5 w-3.5" />
@@ -371,41 +411,38 @@ export function AskWidget({
 					className="ask-scroll min-h-0 flex-1 overflow-y-auto px-4 py-3.5"
 				>
 					{messages.length === 0 ? (
-						<div className="flex h-full flex-col justify-between gap-3">
-							<p className="text-[13px] leading-relaxed text-[var(--mfe-fg-muted,rgba(255,255,255,0.6))]">
-								{t.intro}
-							</p>
-
-							<div className="flex flex-col gap-1.5">
-								{t.suggestions.map((suggestion) => (
-									<button
-										key={suggestion}
-										type="button"
-										onClick={() => void sendQuery(suggestion)}
-										className={cn(
-											"group/chip flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[12px] leading-snug transition-colors",
-											"border border-[var(--mfe-border,rgba(255,255,255,0.1))]",
-											"bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.06))] text-[var(--mfe-fg,#ffffff)]/90",
-											"hover:border-transparent hover:bg-[var(--mfe-btn-bg,#ffffff)] hover:text-[var(--mfe-btn-fg,#000000)]",
-										)}
-									>
-										<span className="line-clamp-2">{suggestion}</span>
-										<ArrowUpRight className="h-3.5 w-3.5 shrink-0 opacity-45 transition-opacity group-hover/chip:opacity-100" />
-									</button>
-								))}
-							</div>
+						<div className="flex h-full flex-col justify-end gap-2">
+							{t.suggestions.map(({ icon: Icon, text }) => (
+								<button
+									key={text}
+									type="button"
+									onClick={() => void sendQuery(text)}
+									className={cn(
+										"group/chip flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left text-[12.5px] leading-snug transition-colors",
+										"border border-[var(--mfe-border,rgba(255,255,255,0.1))]",
+										"bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))] text-[var(--mfe-fg,#ffffff)]/90",
+										"hover:border-transparent hover:bg-[var(--mfe-btn-bg,#ffffff)] hover:text-[var(--mfe-btn-fg,#000000)]",
+									)}
+								>
+									<span className="flex min-w-0 items-center gap-2.5">
+										<Icon className="h-3.5 w-3.5 shrink-0 opacity-60 transition-opacity group-hover/chip:opacity-100" />
+										<span className="truncate">{text}</span>
+									</span>
+									<ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-40 transition-transform group-hover/chip:translate-x-0.5 group-hover/chip:opacity-100" />
+								</button>
+							))}
 						</div>
 					) : (
-						<div className="flex flex-col gap-3">
+						<div className="flex flex-col gap-3.5">
 							{messages.map((msg) =>
 								msg.role === "user" ? (
 									<div key={msg.id} className="flex justify-end">
-										<div className="max-w-[85%] rounded-2xl rounded-br-md bg-[var(--mfe-btn-bg,#ffffff)] px-3 py-2 text-[12.5px] leading-snug text-[var(--mfe-btn-fg,#000000)]">
+										<div className="max-w-[85%] rounded-2xl rounded-br-md bg-[var(--mfe-btn-bg,#ffffff)] px-3.5 py-2 text-[12.5px] font-medium leading-snug text-[var(--mfe-btn-fg,#000000)]">
 											{msg.content}
 										</div>
 									</div>
 								) : (
-									<div key={msg.id} className="flex flex-col gap-2 pr-2">
+									<div key={msg.id} className="flex flex-col gap-2.5">
 										<div className="text-[12.5px] leading-[1.55] text-[var(--mfe-fg,#ffffff)]/85">
 											{msg.content ? (
 												renderMarkdownInline(msg.content)
@@ -424,24 +461,29 @@ export function AskWidget({
 											)}
 										</div>
 
-										{!msg.streaming && msg.links && msg.links.length > 0 && (
-											<div className="flex flex-wrap gap-1.5 pt-0.5">
-												{msg.links.map((link) => (
-													<a
-														key={link.url}
-														href={link.url}
-														target="_blank"
-														rel="noreferrer"
-														className="inline-flex items-center gap-1 rounded-lg border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.06))] px-2 py-1 text-[11px] font-medium text-[var(--mfe-fg-muted,rgba(255,255,255,0.7))] transition-colors hover:text-[var(--mfe-fg,#ffffff)]"
-													>
-														<span className="max-w-[160px] truncate">
-															{link.title}
-														</span>
-														<ArrowUpRight className="h-3 w-3 shrink-0" />
-													</a>
-												))}
-											</div>
-										)}
+										{msg.card && <LiveCardView card={msg.card} />}
+
+										{!msg.streaming &&
+											!msg.card &&
+											msg.links &&
+											msg.links.length > 0 && (
+												<div className="flex flex-wrap gap-1.5 pt-0.5">
+													{msg.links.map((link) => (
+														<a
+															key={link.url}
+															href={link.url}
+															target="_blank"
+															rel="noreferrer"
+															className="inline-flex items-center gap-1 rounded-lg border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.06))] px-2 py-1 text-[11px] font-medium text-[var(--mfe-fg-muted,rgba(255,255,255,0.7))] transition-colors hover:text-[var(--mfe-fg,#ffffff)]"
+														>
+															<span className="max-w-[160px] truncate">
+																{link.title}
+															</span>
+															<ArrowUpRight className="h-3 w-3 shrink-0" />
+														</a>
+													))}
+												</div>
+											)}
 									</div>
 								),
 							)}
@@ -450,11 +492,8 @@ export function AskWidget({
 				</div>
 
 				{/* Input Bar */}
-				<form
-					onSubmit={handleSubmit}
-					className="shrink-0 px-3 pb-3 pt-1.5"
-				>
-					<div className="flex items-center gap-1.5 rounded-2xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.07))] py-1.5 pl-3 pr-1.5 transition-colors focus-within:border-[var(--mfe-fg-muted,rgba(255,255,255,0.35))]">
+				<form onSubmit={handleSubmit} className="shrink-0 px-3.5 pb-3.5 pt-1.5">
+					<div className="flex items-center gap-1.5 rounded-full border border-[var(--mfe-border,rgba(255,255,255,0.12))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.06))] py-1.5 pl-3.5 pr-1.5 transition-colors focus-within:border-[var(--mfe-fg-muted,rgba(255,255,255,0.35))]">
 						<input
 							type="text"
 							value={input}
@@ -469,7 +508,7 @@ export function AskWidget({
 								onClick={stopStreaming}
 								aria-label={t.stop}
 								title={t.stop}
-								className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-[var(--mfe-btn-bg,#ffffff)] text-[var(--mfe-btn-fg,#000000)] transition-opacity hover:opacity-85"
+								className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--mfe-btn-bg,#ffffff)] text-[var(--mfe-btn-fg,#000000)] transition-opacity hover:opacity-85"
 							>
 								<Square className="h-3 w-3 fill-current" />
 							</button>
@@ -479,7 +518,7 @@ export function AskWidget({
 								disabled={!input.trim()}
 								aria-label={t.send}
 								title={t.send}
-								className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-[var(--mfe-btn-bg,#ffffff)] text-[var(--mfe-btn-fg,#000000)] transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-25"
+								className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--mfe-btn-bg,#ffffff)] text-[var(--mfe-btn-fg,#000000)] transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-25"
 							>
 								<ArrowUp className="h-3.5 w-3.5" />
 							</button>
@@ -514,11 +553,9 @@ export function AskWidget({
 				onClick={(e) => {
 					if (e.target === dialogRef.current) setExpanded(false);
 				}}
-				className="m-auto h-[min(620px,84dvh)] w-[min(520px,92vw)] overflow-hidden rounded-[24px] border border-[var(--mfe-border,rgba(255,255,255,0.12))] bg-[var(--mfe-surface,#141414)] p-0 text-[var(--mfe-fg,#ffffff)] shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-xs"
+				className="m-auto h-[min(640px,86dvh)] w-[min(520px,92vw)] overflow-hidden rounded-[24px] border border-[var(--mfe-border,rgba(255,255,255,0.12))] bg-[var(--mfe-surface,#141414)] p-0 text-[var(--mfe-fg,#ffffff)] shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-xs"
 			>
-				<div className="flex h-full w-full flex-col">
-					{renderChatBody(true)}
-				</div>
+				<div className="flex h-full w-full flex-col">{renderChatBody(true)}</div>
 			</dialog>
 		</>
 	);

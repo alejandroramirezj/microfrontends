@@ -8,6 +8,20 @@
   "ai": {
     "binding": "AI"
   },
+  "services": [
+    {
+      "binding": "MFE_STRAVA",
+      "service": "mfe-strava"
+    },
+    {
+      "binding": "MFE_ANALYTICS",
+      "service": "mfe-analytics"
+    },
+    {
+      "binding": "MFE_GITHUB_ACTIVITY",
+      "service": "mfe-github-activity"
+    }
+  ],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
