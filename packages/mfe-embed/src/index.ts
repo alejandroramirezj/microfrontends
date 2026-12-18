@@ -15,6 +15,7 @@ export const DEFAULT_ALLOWED_ORIGINS = [
 	"https://mfe-strava.alejandroramirez.workers.dev",
 	"https://mfe-clevergy-carnets.alejandroramirez.workers.dev",
 	"https://mfe-profile.alejandroramirez.workers.dev",
+	"https://mfe-ask.alejandroramirez.workers.dev",
 	"http://localhost:8787",
 	"http://localhost:5173",
 	"http://localhost:5174",

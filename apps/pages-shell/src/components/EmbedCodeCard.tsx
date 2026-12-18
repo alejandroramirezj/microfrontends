@@ -18,6 +18,16 @@ export const PROFILE_PRESETS: PresetOption[] = [
 	{ id: "en", label: "English", params: { lang: "en" } },
 ];
 
+export const ASK_PRESETS: PresetOption[] = [
+	{ id: "es", label: "Español", params: {} },
+	{ id: "en", label: "English", params: { lang: "en" } },
+	{
+		id: "clevergy",
+		label: "Clevergy",
+		params: { question: "¿Qué construiste en Clevergy aparte de PM?" },
+	},
+];
+
 export const PERRETEX_PRESETS: PresetOption[] = [
 	{ id: "random", label: "Aleatorio", params: {} },
 	{ id: "bulldog", label: "Bulldog", params: { breed: "bulldog" } },
@@ -182,7 +192,14 @@ Al pulsar el carnet gira 180° en 3D entre anverso y reverso, y con el botón �
 												? `\nAtributos opcionales:
 - Idioma: <mfe-widget name="profile" lang="es"></mfe-widget> (es | en)
 - Tema claro/oscuro: theme="light" o theme="dark".\n`
-												: "";
+												: mfeName === "ask"
+													? `\nAtributos opcionales:
+- Idioma: <mfe-widget name="ask" lang="es"></mfe-widget> (es | en)
+- Pregunta inicial automática: <mfe-widget name="ask" question="¿Qué construiste en Clevergy?"></mfe-widget>
+- Placeholder personalizado: placeholder="Pregunta sobre mi experiencia..."
+- Tema claro/oscuro: theme="light" o theme="dark".
+Responde en streaming (SSE) con Workers AI desde el edge de Cloudflare.\n`
+													: "";
 
 	return `Integra en mi web el microfrontend "${mfeName}" (${title}).
 
@@ -250,7 +267,9 @@ export function EmbedCodeCard({
 												? CARNETS_PRESETS
 												: active.mfeName === "profile"
 													? PROFILE_PRESETS
-													: PERRETEX_PRESETS;
+													: active.mfeName === "ask"
+														? ASK_PRESETS
+														: PERRETEX_PRESETS;
 
 	const snippet = buildHtmlSnippet(active.mfeName, currentParams);
 	const aiPrompt = buildAiPrompt(active.mfeName, active.title, currentParams);

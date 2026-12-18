@@ -25,7 +25,7 @@ type DropTarget =
 // Balanced default 4-column masonry (Col 0 has Intro + Profile at top, Col 3 has EmbedCodeCard at top)
 const DEFAULT_COLUMNS: ColumnsState = [
 	["profile", "wally", "analytics"],
-	["perretex", "alejandro-3d", "shrek"],
+	["ask", "perretex", "alejandro-3d", "shrek"],
 	["recetaspati", "clevergy-cards", "github-activity"],
 	["clevergy-game", "strava", "clevergy-carnets"],
 ];
@@ -80,11 +80,13 @@ function loadSavedColumns(): ColumnsState {
 			}
 		}
 
-		// Append any new MFEs not yet in saved layout (profile always prepends to Col 0)
+		// Append any new MFEs not yet in saved layout (profile always prepends to Col 0, ask to Col 1)
 		for (const m of MICROFRONTENDS) {
 			if (!seen.has(m.id)) {
 				if (m.id === "profile") {
 					cols[0].unshift(m.id);
+				} else if (m.id === "ask") {
+					cols[1].unshift(m.id);
 				} else {
 					let shortest = 0;
 					for (let i = 1; i < 4; i++) {

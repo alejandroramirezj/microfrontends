@@ -30,6 +30,15 @@ export const MICROFRONTENDS: MicrofrontendItem[] = [
 		aspectClass: "aspect-[4/5]",
 	},
 	{
+		id: "ask",
+		name: "mfe-ask",
+		title: "Pregúntame",
+		route: "/ask",
+		mfeName: "ask",
+		standaloneUrl: `${ROUTER_BASE_URL}/ask`,
+		aspectClass: "aspect-[4/5]",
+	},
+	{
 		id: "perretex",
 		name: "mfe-perretex",
 		title: "Perretex",

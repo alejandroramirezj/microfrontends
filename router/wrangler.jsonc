@@ -58,10 +58,14 @@
 		{
 			"binding": "MFE_PROFILE",
 			"service": "mfe-profile"
+		},
+		{
+			"binding": "MFE_ASK",
+			"service": "mfe-ask"
 		}
 	],
 	"vars": {
-		"ROUTES": "{\"smoothTransitions\":true,\"routes\":[{\"binding\":\"MFE_PERRETEX\",\"path\":\"/perretex\",\"preload\":true},{\"binding\":\"MFE_RECETASPATI\",\"path\":\"/recetaspati\",\"preload\":true},{\"binding\":\"MFE_WALLY\",\"path\":\"/wally\",\"preload\":true},{\"binding\":\"MFE_CLEVERGY_CARDS\",\"path\":\"/clevergy-cards\",\"preload\":true},{\"binding\":\"MFE_ALEJANDRO_3D\",\"path\":\"/alejandro-3d\",\"preload\":true},{\"binding\":\"MFE_CLEVERGY_GAME\",\"path\":\"/clevergy-game\",\"preload\":true},{\"binding\":\"MFE_ANALYTICS\",\"path\":\"/analytics\",\"preload\":true},{\"binding\":\"MFE_SHREK\",\"path\":\"/shrek\",\"preload\":true},{\"binding\":\"MFE_GITHUB_ACTIVITY\",\"path\":\"/github-activity\",\"preload\":true},{\"binding\":\"MFE_STRAVA\",\"path\":\"/strava\",\"preload\":true},{\"binding\":\"MFE_CLEVERGY_CARNETS\",\"path\":\"/clevergy-carnets\",\"preload\":true},{\"binding\":\"MFE_PROFILE\",\"path\":\"/profile\",\"preload\":true}]}"
+		"ROUTES": "{\"smoothTransitions\":true,\"routes\":[{\"binding\":\"MFE_PERRETEX\",\"path\":\"/perretex\",\"preload\":true},{\"binding\":\"MFE_RECETASPATI\",\"path\":\"/recetaspati\",\"preload\":true},{\"binding\":\"MFE_WALLY\",\"path\":\"/wally\",\"preload\":true},{\"binding\":\"MFE_CLEVERGY_CARDS\",\"path\":\"/clevergy-cards\",\"preload\":true},{\"binding\":\"MFE_ALEJANDRO_3D\",\"path\":\"/alejandro-3d\",\"preload\":true},{\"binding\":\"MFE_CLEVERGY_GAME\",\"path\":\"/clevergy-game\",\"preload\":true},{\"binding\":\"MFE_ANALYTICS\",\"path\":\"/analytics\",\"preload\":true},{\"binding\":\"MFE_SHREK\",\"path\":\"/shrek\",\"preload\":true},{\"binding\":\"MFE_GITHUB_ACTIVITY\",\"path\":\"/github-activity\",\"preload\":true},{\"binding\":\"MFE_STRAVA\",\"path\":\"/strava\",\"preload\":true},{\"binding\":\"MFE_CLEVERGY_CARNETS\",\"path\":\"/clevergy-carnets\",\"preload\":true},{\"binding\":\"MFE_PROFILE\",\"path\":\"/profile\",\"preload\":true},{\"binding\":\"MFE_ASK\",\"path\":\"/ask\",\"preload\":true}]}"
 	},
 	"observability": {
 		"enabled": true,
