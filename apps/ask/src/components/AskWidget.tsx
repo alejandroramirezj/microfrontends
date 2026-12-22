@@ -1,14 +1,9 @@
 import {
 	ArrowUp,
 	ArrowUpRight,
-	ChevronRight,
-	Footprints,
-	Layers,
 	Maximize2,
 	RotateCcw,
 	Square,
-	TrendingUp,
-	UtensilsCrossed,
 	X,
 } from "lucide-react";
 import {
@@ -43,58 +38,54 @@ interface Message {
 const COPY = {
 	es: {
 		title: "Pregúntame",
-		subtitle: "Conectado a mis microfrontends",
-		placeholder: "Pregunta sobre mí o mis proyectos...",
+		subtitle: "Proyectos, artículos y datos en vivo",
+		placeholder: "Pregúntame sobre mis proyectos, artículos o Strava...",
 		reset: "Reiniciar conversación",
 		expand: "Abrir en grande",
 		close: "Cerrar",
 		stop: "Detener",
 		send: "Enviar",
-		suggestions: [
-			{
-				icon: Footprints,
-				text: "¿Cuánto corres este año?",
-			},
-			{
-				icon: TrendingUp,
-				text: "Visitas reales de Recetas Pati",
-			},
-			{
-				icon: UtensilsCrossed,
-				text: "Una receta rápida con boniato",
-			},
-			{
-				icon: Layers,
-				text: "¿Qué construiste en Clevergy?",
-			},
+		row1: [
+			"¿qué haces en Clevergy?",
+			"¿cuánto llevas corrido este año?",
+			"una receta rápida con boniato",
+			"¿cuántas visitas tiene Recetas Pati?",
+			"¿cómo funciona el marco E-Ink?",
+			"¿por qué MDX en vez de Substack?",
+		],
+		row2: [
+			"¿qué es Instinct?",
+			"¿cómo hiciste el libro de Wally?",
+			"enséñame un perro de Perretex",
+			"¿qué es Blurgy?",
+			"¿qué fue El Universitaurio?",
+			"¿cuánto programas en GitHub?",
 		],
 	},
 	en: {
 		title: "Ask me",
-		subtitle: "Connected to my microfrontends",
-		placeholder: "Ask about me or my projects...",
+		subtitle: "Projects, articles & live data",
+		placeholder: "Ask about my projects, articles, or Strava...",
 		reset: "Reset conversation",
 		expand: "Expand",
 		close: "Close",
 		stop: "Stop",
 		send: "Send",
-		suggestions: [
-			{
-				icon: Footprints,
-				text: "How much do you run this year?",
-			},
-			{
-				icon: TrendingUp,
-				text: "Real traffic of Recetas Pati",
-			},
-			{
-				icon: UtensilsCrossed,
-				text: "A quick recipe with sweet potato",
-			},
-			{
-				icon: Layers,
-				text: "What did you build at Clevergy?",
-			},
+		row1: [
+			"what do you do at Clevergy?",
+			"how much have you run this year?",
+			"a quick sweet potato recipe",
+			"Recetas Pati real traffic",
+			"how does the E-Ink frame work?",
+			"why MDX instead of Substack?",
+		],
+		row2: [
+			"what is Instinct?",
+			"how did you make the Wally book?",
+			"show me a dog from Perretex",
+			"what is Blurgy?",
+			"what was El Universitaurio?",
+			"your GitHub activity",
 		],
 	},
 } as const;
@@ -102,6 +93,7 @@ const COPY = {
 export interface AskWidgetProps {
 	apiBaseUrl?: string;
 	embedded?: boolean;
+	layout?: "card" | "compact";
 	lang?: string;
 	placeholder?: string;
 	question?: string;
@@ -144,9 +136,49 @@ function renderMarkdownInline(text: string): ReactNode {
 	});
 }
 
+function MarqueeRow({
+	items,
+	direction,
+	onPick,
+}: {
+	items: readonly string[];
+	direction: "left" | "right";
+	onPick: (q: string) => void;
+}) {
+	const doubled = [...items, ...items];
+	return (
+		<div className="ask-marquee-mask w-full overflow-hidden py-0.5">
+			<div
+				className={
+					direction === "left"
+						? "ask-marquee-track-left gap-1.5"
+						: "ask-marquee-track-right gap-1.5"
+				}
+			>
+				{doubled.map((q, idx) => (
+					<button
+						key={`${q}-${idx}`}
+						type="button"
+						onClick={() => onPick(q)}
+						className={cn(
+							"shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] leading-none transition-colors",
+							"border border-[var(--mfe-border,rgba(255,255,255,0.1))]",
+							"bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))] text-[var(--mfe-fg-muted,rgba(255,255,255,0.72))]",
+							"hover:border-transparent hover:bg-[var(--mfe-btn-bg,#ffffff)] hover:text-[var(--mfe-btn-fg,#000000)]",
+						)}
+					>
+						{q}
+					</button>
+				))}
+			</div>
+		</div>
+	);
+}
+
 export function AskWidget({
 	apiBaseUrl = "",
 	embedded = false,
+	layout = "card",
 	lang,
 	placeholder,
 	question,
@@ -154,6 +186,7 @@ export function AskWidget({
 }: AskWidgetProps) {
 	const locale = lang?.toLowerCase().startsWith("en") ? "en" : "es";
 	const t = COPY[locale];
+	const isCompact = layout === "compact";
 
 	const [messages, setMessages] = useState<Message[]>([]);
 	const [input, setInput] = useState("");
@@ -352,23 +385,28 @@ export function AskWidget({
 	}
 
 	function renderChatBody(isModal: boolean) {
+		const hasMessages = messages.length > 0;
+
 		return (
 			<>
-				{/* Header — extra top padding when embedded so Hub drag handle never overlaps text */}
+				{/* Header */}
 				<div
 					className={cn(
-						"flex shrink-0 items-center justify-between gap-2 border-b border-[var(--mfe-border,rgba(255,255,255,0.1))] px-4 pb-3",
-						embedded && !isModal ? "pt-6" : "pt-3.5",
+						"flex shrink-0 items-center justify-between gap-2 px-4",
+						hasMessages &&
+							"border-b border-[var(--mfe-border,rgba(255,255,255,0.1))] pb-2.5",
+						!hasMessages && "pb-1.5",
+						embedded && !isModal && !isCompact ? "pt-6" : "pt-3.5",
 					)}
 				>
 					<div className="flex min-w-0 items-center gap-2.5">
 						<img
 							src={AVATAR_URL}
 							alt="Alejandro Ramírez"
-							className="h-8 w-8 shrink-0 rounded-full object-cover object-top"
+							className="h-7 w-7 shrink-0 rounded-full object-cover object-top"
 						/>
 						<div className="min-w-0">
-							<h2 className="truncate text-[13.5px] font-semibold leading-tight tracking-tight text-[var(--mfe-fg,#ffffff)]">
+							<h2 className="truncate text-[13px] font-semibold leading-tight tracking-tight text-[var(--mfe-fg,#ffffff)]">
 								{t.title}
 							</h2>
 							<p className="truncate text-[11px] leading-tight text-[var(--mfe-fg-muted,rgba(255,255,255,0.55))]">
@@ -378,7 +416,7 @@ export function AskWidget({
 					</div>
 
 					<div className="flex shrink-0 items-center gap-1.5">
-						{messages.length > 0 && (
+						{hasMessages && (
 							<button
 								type="button"
 								onClick={handleReset}
@@ -405,44 +443,25 @@ export function AskWidget({
 					</div>
 				</div>
 
-				{/* Messages or Empty State */}
-				<div
-					ref={isModal ? modalScrollRef : cardScrollRef}
-					className="ask-scroll min-h-0 flex-1 overflow-y-auto px-4 py-3.5"
-				>
-					{messages.length === 0 ? (
-						<div className="flex h-full flex-col justify-end gap-2">
-							{t.suggestions.map(({ icon: Icon, text }) => (
-								<button
-									key={text}
-									type="button"
-									onClick={() => void sendQuery(text)}
-									className={cn(
-										"group/chip flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left text-[12.5px] leading-snug transition-colors",
-										"border border-[var(--mfe-border,rgba(255,255,255,0.1))]",
-										"bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))] text-[var(--mfe-fg,#ffffff)]/90",
-										"hover:border-transparent hover:bg-[var(--mfe-btn-bg,#ffffff)] hover:text-[var(--mfe-btn-fg,#000000)]",
-									)}
-								>
-									<span className="flex min-w-0 items-center gap-2.5">
-										<Icon className="h-3.5 w-3.5 shrink-0 opacity-60 transition-opacity group-hover/chip:opacity-100" />
-										<span className="truncate">{text}</span>
-									</span>
-									<ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-40 transition-transform group-hover/chip:translate-x-0.5 group-hover/chip:opacity-100" />
-								</button>
-							))}
-						</div>
-					) : (
-						<div className="flex flex-col gap-3.5">
+				{/* Messages or Smooth Marquee Suggestions */}
+				{hasMessages ? (
+					<div
+						ref={isModal ? modalScrollRef : cardScrollRef}
+						className={cn(
+							"ask-scroll min-h-0 flex-1 overflow-y-auto px-4 py-3",
+							isCompact && !isModal && "max-h-[340px]",
+						)}
+					>
+						<div className="flex flex-col gap-3">
 							{messages.map((msg) =>
 								msg.role === "user" ? (
 									<div key={msg.id} className="flex justify-end">
-										<div className="max-w-[85%] rounded-2xl rounded-br-md bg-[var(--mfe-btn-bg,#ffffff)] px-3.5 py-2 text-[12.5px] font-medium leading-snug text-[var(--mfe-btn-fg,#000000)]">
+										<div className="max-w-[85%] rounded-2xl rounded-br-md bg-[var(--mfe-btn-bg,#ffffff)] px-3 py-1.5 text-[12.5px] font-medium leading-snug text-[var(--mfe-btn-fg,#000000)]">
 											{msg.content}
 										</div>
 									</div>
 								) : (
-									<div key={msg.id} className="flex flex-col gap-2.5">
+									<div key={msg.id} className="flex flex-col gap-2">
 										<div className="text-[12.5px] leading-[1.55] text-[var(--mfe-fg,#ffffff)]/85">
 											{msg.content ? (
 												renderMarkdownInline(msg.content)
@@ -474,9 +493,9 @@ export function AskWidget({
 															href={link.url}
 															target="_blank"
 															rel="noreferrer"
-															className="inline-flex items-center gap-1 rounded-lg border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.06))] px-2 py-1 text-[11px] font-medium text-[var(--mfe-fg-muted,rgba(255,255,255,0.7))] transition-colors hover:text-[var(--mfe-fg,#ffffff)]"
+															className="inline-flex items-center gap-1 rounded-full border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.06))] px-2.5 py-1 text-[11px] font-medium text-[var(--mfe-fg-muted,rgba(255,255,255,0.7))] transition-colors hover:text-[var(--mfe-fg,#ffffff)]"
 														>
-															<span className="max-w-[160px] truncate">
+															<span className="max-w-[180px] truncate">
 																{link.title}
 															</span>
 															<ArrowUpRight className="h-3 w-3 shrink-0" />
@@ -488,8 +507,28 @@ export function AskWidget({
 								),
 							)}
 						</div>
-					)}
-				</div>
+					</div>
+				) : (
+					<div
+						className={cn(
+							"flex flex-col justify-end gap-1.5 overflow-hidden",
+							isCompact && !isModal ? "py-2" : "min-h-0 flex-1 py-3",
+						)}
+					>
+						<MarqueeRow
+							items={t.row1}
+							direction="left"
+							onPick={(q) => void sendQuery(q)}
+						/>
+						{(!isCompact || isModal) && (
+							<MarqueeRow
+								items={t.row2}
+								direction="right"
+								onPick={(q) => void sendQuery(q)}
+							/>
+						)}
+					</div>
+				)}
 
 				{/* Input Bar */}
 				<form onSubmit={handleSubmit} className="shrink-0 px-3.5 pb-3.5 pt-1.5">
@@ -536,7 +575,9 @@ export function AskWidget({
 					"relative flex w-full flex-col overflow-hidden",
 					"bg-[var(--mfe-surface,#141414)] text-[var(--mfe-fg,#ffffff)]",
 					embedded
-						? "h-full"
+						? isCompact
+							? "h-auto"
+							: "h-full"
 						: "aspect-[4/5] max-w-[360px] rounded-[24px] border border-[var(--mfe-border,rgba(255,255,255,0.1))]",
 					className,
 				)}

@@ -1,5 +1,5 @@
-import { PROFILE_CORE, pickRelevantContext } from "./knowledge";
 import { type MfeBindings, resolveLiveMfeQuery } from "./mfe-resolver";
+import { retrieveGroundedChunks } from "./rag";
 
 interface Env extends MfeBindings {
 	ASSETS: Fetcher;
@@ -17,11 +17,12 @@ const CORS_HEADERS: Record<string, string> = {
 	"Access-Control-Allow-Headers": "Content-Type",
 };
 
-const FAST_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
+// High-adherence instruction model for strict zero-hallucination grounding
+const GROUNDED_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
-// Soft in-isolate rate limiter (20 AI calls / 10 min per IP) to stay strictly in free tier
-const RATE_WINDOW_MS = 10 * 60 * 1000;
-const RATE_LIMIT_MAX = 20;
+// Soft in-isolate rate limiter (15 open AI questions / hour per IP) to guarantee 0 € free tier
+const RATE_WINDOW_MS = 60 * 60 * 1000;
+const RATE_LIMIT_MAX = 15;
 const ipHits = new Map<string, { count: number; resetAt: number }>();
 
 function checkAiRateLimit(ip: string): boolean {
@@ -56,28 +57,35 @@ function normalizeCacheKey(lang: string, query: string): string {
 		.replace(/[^a-z0-9\s]/g, "")
 		.replace(/\s+/g, "-")
 		.slice(0, 100);
-	return `https://mfe-ask.cache.local/v2/${lang}/${clean}`;
+	return `https://mfe-ask.cache.local/v3/${lang}/${clean}`;
 }
 
-function buildSystemPrompt(lang: "es" | "en", relevantContext: string): string {
+function abstentionMessage(lang: "es" | "en"): string {
+	return lang === "en"
+		? "I don't have anything published about that on alerami.com, so I'd rather not make it up. Feel free to ask about my projects, articles, Clevergy, Strava, or email me at alejandroramirezj95@gmail.com."
+		: "De eso no tengo nada publicado en alerami.com, así que prefiero no inventármelo. Pregúntame por mis proyectos, artículos del blog, Clevergy, Strava o escríbeme a alejandroramirezj95@gmail.com.";
+}
+
+function buildStrictGroundedPrompt(
+	lang: "es" | "en",
+	chunksText: string,
+): string {
 	const langInstruction =
 		lang === "en"
-			? "Respond in natural, conversational English."
+			? "Answer in natural, conversational English."
 			: "Responde en español natural y cercano.";
 
-	return `Eres Alejandro Ramírez respondiendo en PRIMERA PERSONA ("yo") desde tu microfrontend en alerami.com.
-Reglas estrictas:
-- ${langInstruction}
-- Habla SIEMPRE en primera persona ("monté", "llevo", "hice"). Nunca en tercera persona.
-- Máximo 2-3 frases cortas (menos de 75 palabras), sin emojis ni rellenos.
-- Usa **negrita** solo en 1 o 2 datos clave reales.
-- PROHIBIDO inventar o cambiar de tema. Si la pregunta NO puede responderse con los datos reales de abajo, dilo en 1 frase natural ("De eso no tengo datos aquí, pero puedes preguntarme por mis proyectos en Clevergy, Strava, Recetas Pati, Perretex o cómo contactar conmigo.").
+	return `Eres Alejandro Ramírez respondiendo en PRIMERA PERSONA ("yo") en alerami.com.
 
-PERFIL BASE:
-${PROFILE_CORE}
+REGLAS INQUEBRANTABLES (ANTI-ALUCINACIÓN):
+1. Responde ÚNICAMENTE usando hechos que aparezcan literalmente en los FRAGMENTOS VERIFICADOS de abajo.
+2. Si los fragmentos NO responden a la pregunta concreta del usuario (aunque mencionen palabras parecidas), responde ÚNICAMENTE con el texto exacto: NO_DATA
+3. PROHIBIDO inventar fechas, cifras, nombres, opiniones o detalles que no estén en los fragmentos.
+4. ${langInstruction} Habla siempre en primera persona ("monté", "llevo", "escribí").
+5. Sé conciso: máximo 2-3 frases naturales (< 75 palabras), sin emojis, usando **negrita** solo en 1 o 2 datos clave reales.
 
-CONTEXTO RELEVANTE:
-${relevantContext}`;
+FRAGMENTOS VERIFICADOS DE ALERAMI.COM:
+${chunksText}`;
 }
 
 function sseResponse(
@@ -168,10 +176,24 @@ async function handleAsk(
 						typeof t.content === "string",
 				)
 				.slice(-4)
-				.map((t) => ({ role: t.role, content: t.content.slice(0, 350) }))
+				.map((t) => ({ role: t.role, content: t.content.slice(0, 320) }))
 		: [];
 
-	// 2. EDGE CACHE PATH: Single-turn open questions cached for 1h (0 neurons on cache hit!)
+	// 2. BM25 RETRIEVAL + STRICT ABSTENTION GATE (0 neurons if nothing matches!)
+	const retrievalQuery =
+		history.length > 0 && query.length < 36
+			? `${history[history.length - 2]?.content ?? ""} ${query}`
+			: query;
+	const retrieved = retrieveGroundedChunks(retrievalQuery, 3);
+
+	if (retrieved.chunks.length === 0) {
+		return sseResponse(async (send) => {
+			send("meta", { engine: "abstain-gate", links: [] });
+			send("token", { t: abstentionMessage(lang) });
+		});
+	}
+
+	// 3. EDGE CACHE PATH: Single-turn grounded answers cached for 24h (0 neurons on hit!)
 	const cache = caches.default;
 	const cacheKey = new Request(normalizeCacheKey(lang, query), {
 		method: "GET",
@@ -190,27 +212,32 @@ async function handleAsk(
 		}
 	}
 
-	// 3. SOFT RATE LIMIT GUARD (stays strictly within Cloudflare free tier)
+	// 4. SOFT RATE LIMIT GUARD (stays strictly within Cloudflare free tier)
 	const clientIp =
 		request.headers.get("CF-Connecting-IP") ||
 		request.headers.get("X-Forwarded-For") ||
 		"anon";
-	const { contextText, links } = pickRelevantContext(query);
-
 	if (!checkAiRateLimit(clientIp)) {
 		const limitMsg =
 			lang === "en"
-				? "You've reached the quick question limit for now. You can still ask about my live Strava, Cloudflare Analytics, Recetas Pati, or Perretex—or email me at alejandroramirezj95@gmail.com."
-				: "Has alcanzado el límite temporal de preguntas abiertas. Puedes seguir consultando en vivo mi Strava, visitas de Recetas Pati o Perretex, o escribirme a alejandroramirezj95@gmail.com.";
+				? "You've reached the hourly limit for open questions. You can still query my live Strava, Cloudflare Analytics, Recetas Pati, or Perretex, or email alejandroramirezj95@gmail.com."
+				: "Has alcanzado el límite por hora de preguntas abiertas. Puedes seguir consultando en vivo mi Strava, visitas de Recetas Pati o Perretex, o escribirme a alejandroramirezj95@gmail.com.";
 		return sseResponse(async (send) => {
-			send("meta", { engine: "rate-limit", links });
+			send("meta", { engine: "rate-limit", links: retrieved.links });
 			send("token", { t: limitMsg });
 		});
 	}
 
-	// 4. WORKERS AI STREAMING PATH (strict anti-hallucination prompt, max_tokens 180)
+	// 5. STRICT GROUNDED WORKERS AI STREAMING + NO_DATA GUARDRAIL
+	const chunksText = retrieved.chunks
+		.map((c, idx) => `[${idx + 1}] ${c.title} (${c.url})\n${c.text}`)
+		.join("\n\n");
+
 	const messages = [
-		{ role: "system" as const, content: buildSystemPrompt(lang, contextText) },
+		{
+			role: "system" as const,
+			content: buildStrictGroundedPrompt(lang, chunksText),
+		},
 		...history,
 		{ role: "user" as const, content: query },
 	];
@@ -218,17 +245,29 @@ async function handleAsk(
 	const decoder = new TextDecoder();
 
 	return sseResponse(async (send) => {
-		send("meta", { engine: "workers-ai", links });
 		let fullText = "";
+		let probeBuffer = "";
+		let headerFlushed = false;
+		let refused = false;
+
+		const flushNormalStart = () => {
+			if (headerFlushed) return;
+			headerFlushed = true;
+			send("meta", { engine: "workers-ai", links: retrieved.links });
+			if (probeBuffer) {
+				send("token", { t: probeBuffer });
+				probeBuffer = "";
+			}
+		};
 
 		try {
 			const aiStream = (await env.AI.run(
-				FAST_MODEL as Parameters<Ai["run"]>[0],
+				GROUNDED_MODEL as Parameters<Ai["run"]>[0],
 				{
 					messages,
 					stream: true,
-					max_tokens: 180,
-					temperature: 0.35,
+					max_tokens: 170,
+					temperature: 0.1,
 				} as Parameters<Ai["run"]>[1],
 			)) as ReadableStream<Uint8Array>;
 
@@ -259,33 +298,53 @@ async function handleAsk(
 						) {
 							const token = String(parsed.response);
 							fullText += token;
-							send("token", { t: token });
+
+							if (!headerFlushed) {
+								probeBuffer += token;
+								const trimmed = probeBuffer.trimStart();
+								if (trimmed.startsWith("NO_DATA")) {
+									refused = true;
+									break;
+								}
+								// Wait up to 10 chars to confirm it doesn't start with NO_DATA
+								if (trimmed.length >= 10) {
+									flushNormalStart();
+								}
+							} else {
+								send("token", { t: token });
+							}
 						}
 					} catch {
 						// ignore partial chunks
 					}
 				}
+				if (refused) break;
 			}
 
-			// Store single-turn AI response in Cloudflare Edge Cache for 1h
-			if (history.length === 0 && fullText.trim().length > 12) {
-				const cacheRes = new Response(
-					JSON.stringify({ text: fullText, links }),
-					{
-						headers: {
-							"Content-Type": "application/json",
-							"Cache-Control": "public, max-age=3600",
+			if (refused || fullText.trim().startsWith("NO_DATA")) {
+				send("meta", { engine: "abstain-model", links: [] });
+				send("token", { t: abstentionMessage(lang) });
+			} else {
+				flushNormalStart();
+				// Cache verified single-turn answer for 24h in Cloudflare Edge
+				if (history.length === 0 && fullText.trim().length > 15) {
+					const cacheRes = new Response(
+						JSON.stringify({ text: fullText, links: retrieved.links }),
+						{
+							headers: {
+								"Content-Type": "application/json",
+								"Cache-Control": "public, max-age=86400",
+							},
 						},
-					},
-				);
-				ctx.waitUntil(cache.put(cacheKey, cacheRes));
+					);
+					ctx.waitUntil(cache.put(cacheKey, cacheRes));
+				}
 			}
 		} catch {
-			const fallback =
-				lang === "en"
-					? "I build APIs, microfrontends, and AI tools at Clevergy and on Cloudflare. Ask me about Strava, Recetas Pati, Perretex, or reach me at alejandroramirezj95@gmail.com."
-					: "Llevo casi 4 años en Clevergy llevando APIs, microfrontends y herramientas con IA, además de proyectos en Cloudflare. Pregúntame por Strava, Recetas Pati o Perretex, o escríbeme a alejandroramirezj95@gmail.com.";
-			send("token", { t: fallback });
+			send("meta", { engine: "fallback", links: retrieved.links });
+			send("token", {
+				t: retrieved.chunks[0]?.text.slice(0, 220) || abstentionMessage(lang),
+			});
 		}
 	});
 }
@@ -312,7 +371,7 @@ export default {
 				{
 					ok: true,
 					service: "mfe-ask",
-					model: FAST_MODEL,
+					model: GROUNDED_MODEL,
 					bindings: {
 						strava: Boolean(env.MFE_STRAVA),
 						analytics: Boolean(env.MFE_ANALYTICS),

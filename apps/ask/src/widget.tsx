@@ -36,6 +36,7 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 			<AskWidget
 				embedded
 				apiBaseUrl={ctx.apiBaseUrl}
+				layout={p.layout === "compact" ? "compact" : "card"}
 				lang={p.lang}
 				placeholder={p.placeholder}
 				question={p.question}
