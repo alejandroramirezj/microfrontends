@@ -35,7 +35,7 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 	const root = createRoot(container);
 	root.render(
 		<StrictMode>
-			<WallyBookWidget embedded initialPage={initialPage} />
+			<WallyBookWidget embedded initialPage={initialPage} lang={ctx.props?.lang} />
 		</StrictMode>,
 	);
 

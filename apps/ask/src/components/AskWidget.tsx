@@ -480,7 +480,7 @@ export function AskWidget({
 											)}
 										</div>
 
-										{msg.card && <LiveCardView card={msg.card} />}
+										{msg.card && <LiveCardView card={msg.card} lang={locale} />}
 
 										{!msg.streaming &&
 											!msg.card &&

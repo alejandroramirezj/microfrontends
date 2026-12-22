@@ -25,6 +25,7 @@ export interface WallyBookWidgetProps {
 	embedded?: boolean;
 	className?: string;
 	initialPage?: number;
+	lang?: string;
 }
 
 function pageToSpread(page: number): number {
@@ -42,20 +43,22 @@ function formatSpreadShort(spread: number): string {
 	return `${left}–${right}/${TOTAL_PAGES}`;
 }
 
-function formatSpreadFull(spread: number): string {
-	if (spread === 0) return `Portada · 1 / ${TOTAL_PAGES}`;
+function formatSpreadFull(spread: number, isEn: boolean): string {
+	if (spread === 0) return `${isEn ? "Cover" : "Portada"} · 1 / ${TOTAL_PAGES}`;
 	if (spread === TOTAL_SHEETS)
-		return `Contraportada · ${TOTAL_PAGES} / ${TOTAL_PAGES}`;
+		return `${isEn ? "Back cover" : "Contraportada"} · ${TOTAL_PAGES} / ${TOTAL_PAGES}`;
 	const left = spread * 2;
 	const right = left + 1;
-	return `Págs. ${left}–${right} / ${TOTAL_PAGES}`;
+	return `${isEn ? "Pages" : "Págs."} ${left}–${right} / ${TOTAL_PAGES}`;
 }
 
 export function WallyBookWidget({
 	embedded = false,
 	className,
 	initialPage = 1,
+	lang,
 }: WallyBookWidgetProps) {
+	const isEn = Boolean(lang?.toLowerCase().startsWith("en"));
 	const [spread, setSpread] = useState(() => pageToSpread(initialPage));
 	const [modalOpen, setModalOpen] = useState(false);
 	const [modalSpread, setModalSpread] = useState(() =>
@@ -242,7 +245,7 @@ export function WallyBookWidget({
 						type="button"
 						disabled={spread <= 0}
 						onClick={() => inlineBookRef.current?.prev()}
-						aria-label="Página anterior"
+						aria-label={isEn ? "Previous page" : "Página anterior"}
 						className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white/85 transition hover:bg-white/15 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
 					>
 						<ChevronLeft className="h-4 w-4" />
@@ -254,7 +257,7 @@ export function WallyBookWidget({
 						type="button"
 						disabled={spread >= TOTAL_SHEETS}
 						onClick={() => inlineBookRef.current?.next()}
-						aria-label="Página siguiente"
+						aria-label={isEn ? "Next page" : "Página siguiente"}
 						className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-white/85 transition hover:bg-white/15 hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
 					>
 						<ChevronRight className="h-4 w-4" />
@@ -264,8 +267,8 @@ export function WallyBookWidget({
 				<button
 					type="button"
 					onClick={openModal}
-					aria-label="Abrir libro 3D en grande"
-					title="Abrir en grande (3D HD)"
+					aria-label={isEn ? "Open 3D book fullscreen" : "Abrir libro 3D en grande"}
+					title={isEn ? "Expand (3D HD)" : "Abrir en grande (3D HD)"}
 					className="pointer-events-auto inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-opacity duration-150 hover:opacity-90 active:scale-[0.95]"
 					style={{
 						backgroundColor: "var(--mfe-btn-bg, #ffffff)",
@@ -304,18 +307,30 @@ export function WallyBookWidget({
 								className="text-xs font-medium tabular-nums"
 								style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.75))" }}
 							>
-								{formatSpreadFull(modalSpread)} ·{" "}
+								{formatSpreadFull(modalSpread, isEn)} ·{" "}
 								{loupeActive
-									? `Lupa ${loupeMag.toFixed(1)}× (rueda para ajustar)`
-									: "Arrastra para rotar en 3D"}
+									? isEn
+										? `Loupe ${loupeMag.toFixed(1)}× (scroll to zoom)`
+										: `Lupa ${loupeMag.toFixed(1)}× (rueda para ajustar)`
+									: isEn
+										? "Drag to orbit in 3D"
+										: "Arrastra para rotar en 3D"}
 							</span>
 
 							<div className="flex items-center gap-1.5">
 								<button
 									type="button"
 									onClick={() => setLoupeActive((v) => !v)}
-									aria-label={loupeActive ? "Desactivar lupa" : "Activar lupa"}
-									title="Lupa de búsqueda (tecla L)"
+									aria-label={
+										loupeActive
+											? isEn
+												? "Disable loupe"
+												: "Desactivar lupa"
+											: isEn
+												? "Enable loupe"
+												: "Activar lupa"
+									}
+									title={isEn ? "Magnifying loupe (L key)" : "Lupa de búsqueda (tecla L)"}
 									className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium transition hover:opacity-90"
 									style={
 										loupeActive
@@ -331,7 +346,7 @@ export function WallyBookWidget({
 									}
 								>
 									<Search className="h-3.5 w-3.5" />
-									<span>Lupa</span>
+									<span>{isEn ? "Loupe" : "Lupa"}</span>
 								</button>
 								<button
 									type="button"
@@ -498,14 +513,14 @@ export function WallyBookWidget({
 								}}
 							>
 								<ChevronLeft className="h-4 w-4" />
-								<span>Anterior</span>
+								<span>{isEn ? "Previous" : "Anterior"}</span>
 							</button>
 
 							<span
 								className="text-xs font-medium tabular-nums"
 								style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.55))" }}
 							>
-								{formatSpreadFull(modalSpread)}
+								{formatSpreadFull(modalSpread, isEn)}
 							</span>
 
 							<button
@@ -518,7 +533,7 @@ export function WallyBookWidget({
 									color: "var(--mfe-btn-fg, #000000)",
 								}}
 							>
-								<span>Siguiente</span>
+								<span>{isEn ? "Next" : "Siguiente"}</span>
 								<ChevronRight className="h-4 w-4" />
 							</button>
 						</div>

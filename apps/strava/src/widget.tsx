@@ -38,6 +38,7 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 				embedded
 				period={p.period || p.periodo}
 				sport={p.sport || p.deporte}
+				lang={p.lang}
 			/>
 		</StrictMode>,
 	);

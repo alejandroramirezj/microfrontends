@@ -41,6 +41,7 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 				metric={p.metric}
 				theme={p.theme}
 				showSites={p["show-sites"] === "true" || p.switcher === "true"}
+				lang={p.lang}
 			/>
 		</StrictMode>,
 	);

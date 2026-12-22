@@ -36,6 +36,7 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 			<ClevergyCarnetWidget
 				embedded
 				person={p.person || p.carnet || p.slug}
+				lang={p.lang}
 			/>
 		</StrictMode>,
 	);

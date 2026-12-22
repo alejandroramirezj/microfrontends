@@ -62,12 +62,14 @@ function formatCompact(n: number): string {
 function EmbeddedMfeHost({
 	name,
 	attrs,
+	lang,
 }: {
 	name: string;
 	attrs: Record<string, string>;
+	lang: "es" | "en";
 }) {
 	const hostRef = useRef<HTMLDivElement | null>(null);
-	const attrsKey = JSON.stringify(attrs);
+	const attrsKey = JSON.stringify({ attrs, lang });
 
 	useEffect(() => {
 		const container = hostRef.current;
@@ -90,6 +92,7 @@ function EmbeddedMfeHost({
 		const el = document.createElement("mfe-widget");
 		el.setAttribute("name", name);
 		el.setAttribute("base-url", ROUTER_BASE_URL);
+		el.setAttribute("lang", lang);
 		for (const [k, v] of Object.entries(attrs)) {
 			if (v) el.setAttribute(k, v);
 		}
@@ -113,7 +116,14 @@ function EmbeddedMfeHost({
 	);
 }
 
-export function LiveCardView({ card }: { card: LiveCard }) {
+export function LiveCardView({
+	card,
+	lang = "es",
+}: {
+	card: LiveCard;
+	lang?: "es" | "en";
+}) {
+	const isEn = lang === "en";
 	if (card.kind === "strava") {
 		const pts =
 			card.polyline.length >= 2
@@ -138,7 +148,7 @@ export function LiveCardView({ card }: { card: LiveCard }) {
 						{formatKm(card.totalKm)} km
 					</div>
 					<p className="truncate text-[11px] text-[var(--mfe-fg-muted,rgba(255,255,255,0.55))]">
-						{card.totalActivities} actividades · {card.periodLabel}
+						{card.totalActivities} {isEn ? "activities" : "actividades"} · {card.periodLabel}
 					</p>
 				</div>
 
@@ -198,7 +208,7 @@ export function LiveCardView({ card }: { card: LiveCard }) {
 							{formatCompact(card.totalVisits)}
 						</span>
 						<span className="text-[11px] text-[var(--mfe-fg-muted,rgba(255,255,255,0.55))]">
-							visitantes · {card.period}
+							{isEn ? "visitors" : "visitantes"} · {card.period}
 						</span>
 					</div>
 				</div>
@@ -234,13 +244,14 @@ export function LiveCardView({ card }: { card: LiveCard }) {
 				<div className="space-y-1">
 					<div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-emerald-500">
 						<GitCommitHorizontal className="h-3.5 w-3.5" />
-						<span>GitHub · 1 año</span>
+						<span>{isEn ? "GitHub · 1 year" : "GitHub · 1 año"}</span>
 					</div>
 					<div className="text-[22px] font-semibold leading-none tracking-tight text-[var(--mfe-fg,#ffffff)]">
 						{formatKm(card.total)}
 					</div>
 					<p className="text-[11px] text-[var(--mfe-fg-muted,rgba(255,255,255,0.55))]">
-						{card.activeDays} días activos · racha máx. {card.longestStreak}d
+						{card.activeDays} {isEn ? "active days" : "días activos"} ·{" "}
+						{isEn ? "best streak" : "racha máx."} {card.longestStreak}d
 					</p>
 				</div>
 				<div className="flex items-center gap-1 rounded-xl bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-500">
@@ -254,7 +265,7 @@ export function LiveCardView({ card }: { card: LiveCard }) {
 	// Interactive real <mfe-widget> embedded right inside the answer!
 	return (
 		<div className="space-y-1.5">
-			<EmbeddedMfeHost name={card.mfeName} attrs={card.mfeAttrs} />
+			<EmbeddedMfeHost name={card.mfeName} attrs={card.mfeAttrs} lang={lang} />
 		</div>
 	);
 }

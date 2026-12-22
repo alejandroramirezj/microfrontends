@@ -37,42 +37,35 @@ export interface AnalyticsWidgetProps {
 	metric?: string;
 	theme?: string;
 	showSites?: boolean;
+	lang?: string;
 }
 
-/** Smart compact Spanish number formatter: 1300 -> "1,3K", 25200 -> "25,2K", 1250000 -> "1,2M" */
-export function formatSmartViews(value: number): string {
+/** Smart compact number formatter: 1300 -> "1,3K" / "1.3K" */
+export function formatSmartViews(value: number, isEn = false): string {
+	const sep = isEn ? "." : ",";
 	const abs = Math.abs(value);
 	if (abs >= 1_000_000) {
 		const m = value / 1_000_000;
-		const formatted = m >= 10 ? Math.round(m).toString() : m.toFixed(1).replace(/\.0$/, "").replace(".", ",");
+		const formatted = m >= 10 ? Math.round(m).toString() : m.toFixed(1).replace(/\.0$/, "").replace(".", sep);
 		return `${formatted}M`;
 	}
 	if (abs >= 1_000) {
 		const k = value / 1_000;
-		const formatted = k >= 100 ? Math.round(k).toString() : k.toFixed(1).replace(/\.0$/, "").replace(".", ",");
+		const formatted = k >= 100 ? Math.round(k).toString() : k.toFixed(1).replace(/\.0$/, "").replace(".", sep);
 		return `${formatted}K`;
 	}
-	return value.toLocaleString("es-ES");
+	return value.toLocaleString(isEn ? "en-US" : "es-ES");
 }
 
-function formatShortDate(iso: string): string {
+function formatShortDate(iso: string, isEn = false): string {
 	const [, m, d] = iso.split("-");
-	const months = [
-		"ene",
-		"feb",
-		"mar",
-		"abr",
-		"may",
-		"jun",
-		"jul",
-		"ago",
-		"sep",
-		"oct",
-		"nov",
-		"dic",
-	];
+	const months = isEn
+		? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+		: ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 	const idx = Number.parseInt(m, 10) - 1;
-	return `${Number.parseInt(d, 10)} ${months[idx] ?? m}`;
+	return isEn
+		? `${months[idx] ?? m} ${Number.parseInt(d, 10)}`
+		: `${Number.parseInt(d, 10)} ${months[idx] ?? m}`;
 }
 
 /** Smooth monotone cubic Bezier SVG path through data points (DataFast style) */
@@ -111,7 +104,9 @@ export function AnalyticsWidget({
 	period: initialPeriod = "30d",
 	metric = "visitors",
 	showSites = false,
+	lang,
 }: AnalyticsWidgetProps) {
+	const isEn = Boolean(lang?.toLowerCase().startsWith("en"));
 	const isPageviews = metric === "pageviews" || metric === "views";
 	const [activeSite, setActiveSite] = useState(initialSite || "recetaspati");
 	const [activePeriod, setActivePeriod] = useState(initialPeriod || "30d");
@@ -214,7 +209,13 @@ export function AnalyticsWidget({
 		: isPageviews
 			? (data?.totalViews ?? 0)
 			: (data?.totalVisits ?? 0);
-	const metricNoun = isPageviews ? "páginas vistas" : "visitantes";
+	const metricNoun = isPageviews
+		? isEn
+			? "pageviews"
+			: "páginas vistas"
+		: isEn
+			? "visitors"
+			: "visitantes";
 
 	const gradId = `df-area-${(data?.site.id ?? "s").replace(/[^a-z0-9]/gi, "")}`;
 
@@ -276,14 +277,18 @@ export function AnalyticsWidget({
 					<div className="min-w-0">
 						<div className="flex items-center gap-1.5">
 							<span className="truncate text-[13px] font-semibold tracking-tight">
-								{data?.site.label ?? "Cargando..."}
+								{data?.site.id === "all" && isEn
+									? "All websites"
+									: (data?.site.label ?? (isEn ? "Loading..." : "Cargando..."))}
 							</span>
 							<span
 								className="h-1.5 w-1.5 shrink-0 rounded-full"
 								style={{ backgroundColor: "#22c55e" }}
 								title={
 									data?.source === "cloudflare-live"
-										? "Cloudflare Web Analytics en vivo"
+										? isEn
+											? "Cloudflare Web Analytics live"
+											: "Cloudflare Web Analytics en vivo"
 										: "Cloudflare Web Analytics"
 								}
 							/>
@@ -333,9 +338,9 @@ export function AnalyticsWidget({
 				<div className="flex items-baseline gap-2.5">
 					<span
 						className="text-[42px] leading-none font-semibold tracking-[-0.03em] tabular-nums"
-						title={displayPrimary.toLocaleString("es-ES")}
+						title={displayPrimary.toLocaleString(isEn ? "en-US" : "es-ES")}
 					>
-						{loading ? "—" : formatSmartViews(displayPrimary)}
+						{loading ? "—" : formatSmartViews(displayPrimary, isEn)}
 					</span>
 					{!loading && !hoveredPoint && data?.trendPct !== null && data?.trendPct !== undefined && (
 						<span
@@ -359,8 +364,8 @@ export function AnalyticsWidget({
 				>
 					<span>
 						{hoveredPoint
-							? `${metricNoun} el ${formatShortDate(hoveredPoint.date)}`
-							: `${metricNoun} · últimos ${data?.days ?? 30} días`}
+							? `${metricNoun} ${isEn ? "on" : "el"} ${formatShortDate(hoveredPoint.date, isEn)}`
+							: `${metricNoun} · ${isEn ? `last ${data?.days ?? 30} days` : `últimos ${data?.days ?? 30} días`}`}
 					</span>
 				</div>
 			</div>
@@ -379,7 +384,7 @@ export function AnalyticsWidget({
 					onTouchEnd={() => setHoverIdx(null)}
 					className="h-full max-h-[185px] w-full cursor-crosshair overflow-visible"
 					role="img"
-					aria-label={`Gráfica de visitas de ${data?.site.label ?? ""}`}
+					aria-label={`${isEn ? "Traffic chart for" : "Gráfica de visitas de"} ${data?.site.label ?? ""}`}
 				>
 					<defs>
 						<linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
@@ -476,7 +481,7 @@ export function AnalyticsWidget({
 													}
 										}
 									>
-										{s.label}
+										{s.id === "all" && isEn ? "All" : s.label}
 									</button>
 								);
 							})}

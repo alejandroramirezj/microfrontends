@@ -38,6 +38,7 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 				embedded
 				filter={p.filter}
 				character={p.character || p.id}
+				lang={p.lang}
 			/>
 		</StrictMode>,
 	);

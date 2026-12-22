@@ -39,6 +39,7 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 				frontSrc={p.front || undefined}
 				backSrc={p.back || undefined}
 				title={p.title || undefined}
+				lang={p.lang}
 			/>
 		</StrictMode>,
 	);

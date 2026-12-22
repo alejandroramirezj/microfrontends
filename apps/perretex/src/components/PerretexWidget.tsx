@@ -22,6 +22,7 @@ export interface PerretexWidgetProps {
 	minAge?: string;
 	maxAge?: string;
 	zone?: string;
+	lang?: string;
 }
 
 function preloadImage(src: string): Promise<void> {
@@ -54,7 +55,9 @@ export function PerretexWidget({
 	minAge,
 	maxAge,
 	zone,
+	lang,
 }: PerretexWidgetProps) {
+	const isEn = Boolean(lang?.toLowerCase().startsWith("en"));
 	const [dog, setDog] = useState<DogData | null>(null);
 	const [photoIndex, setPhotoIndex] = useState(0);
 	const [loading, setLoading] = useState(true);
@@ -108,7 +111,9 @@ export function PerretexWidget({
 				setError(
 					err instanceof Error
 						? err.message
-						: "No se pudo cargar otro perro.",
+						: isEn
+							? "Could not load another dog."
+							: "No se pudo cargar otro perro.",
 				);
 			} finally {
 				setLoading(false);
@@ -150,7 +155,14 @@ export function PerretexWidget({
 				: [];
 	const hasGallery = photos.length > 1;
 	const activePhoto = photos[photoIndex] ?? dog?.image ?? "";
-	const metaParts = [dog?.breed, dog?.ageLabel].filter(Boolean);
+	const localizedAge = isEn && dog?.ageLabel
+		? dog.ageLabel
+				.replace(/\baños\b/gi, "yrs")
+				.replace(/\baño\b/gi, "yr")
+				.replace(/\bmeses\b/gi, "mos")
+				.replace(/\bmes\b/gi, "mo")
+		: dog?.ageLabel;
+	const metaParts = [dog?.breed, localizedAge].filter(Boolean);
 
 	function prevPhoto() {
 		if (!hasGallery) return;
@@ -269,7 +281,7 @@ export function PerretexWidget({
 					type="button"
 					disabled={switching}
 					onClick={() => void fetchDog(false)}
-					aria-label="Ver otro perro"
+					aria-label={isEn ? "Show another dog" : "Ver otro perro"}
 					className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-medium text-black transition-opacity duration-150 hover:opacity-90 active:scale-[0.97] disabled:cursor-wait disabled:opacity-70"
 				>
 					<RefreshCw
@@ -278,7 +290,7 @@ export function PerretexWidget({
 							switching && "animate-spin",
 						)}
 					/>
-					<span>{switching ? "..." : "Otro"}</span>
+					<span>{switching ? "..." : isEn ? "Next" : "Otro"}</span>
 				</button>
 			</div>
 		</article>

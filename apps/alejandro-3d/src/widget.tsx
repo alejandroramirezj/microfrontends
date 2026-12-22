@@ -38,6 +38,7 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 				model={p.model || undefined}
 				title={p.title || undefined}
 				subtitle={p.subtitle || undefined}
+				lang={p.lang}
 			/>
 		</StrictMode>,
 	);

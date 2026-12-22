@@ -41,6 +41,7 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 				query={p.query || p.q}
 				category={p.category}
 				limit={p.limit}
+				lang={p.lang}
 			/>
 		</StrictMode>,
 	);

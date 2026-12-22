@@ -53,13 +53,16 @@ export interface ClevergyCarnetWidgetProps {
 	embedded?: boolean;
 	className?: string;
 	person?: string;
+	lang?: string;
 }
 
 export function ClevergyCarnetWidget({
 	embedded = false,
 	className,
 	person,
+	lang,
 }: ClevergyCarnetWidgetProps) {
+	const isEn = lang?.toLowerCase().startsWith("en");
 	const [catalog, setCatalog] = useState<CarnetItem[]>(DEFAULT_CARNETS);
 	const [currentSlug, setCurrentSlug] = useState<string>(() => {
 		if (person) return person.trim().toLowerCase();
@@ -175,8 +178,12 @@ export function ClevergyCarnetWidget({
 				tabIndex={0}
 				aria-label={
 					flipped
-						? `Ver anverso del carnet de ${currentItem.name}`
-						: `Girar carnet de ${currentItem.name} para ver reverso`
+						? isEn
+							? `Show front of ${currentItem.name}'s badge`
+							: `Ver anverso del carnet de ${currentItem.name}`
+						: isEn
+							? `Flip ${currentItem.name}'s badge to see back`
+							: `Girar carnet de ${currentItem.name} para ver reverso`
 				}
 				onKeyDown={(e) => {
 					if (e.key === "Enter" || e.key === " ") {
@@ -274,8 +281,8 @@ export function ClevergyCarnetWidget({
 					<button
 						type="button"
 						onClick={() => setModalOpen(true)}
-						aria-label="Ampliar carnet"
-						title="Ver en grande"
+						aria-label={isEn ? "Expand badge" : "Ampliar carnet"}
+						title={isEn ? "Expand" : "Ver en grande"}
 						className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full backdrop-blur-md transition hover:opacity-85 active:scale-[0.95]"
 						style={{
 							backgroundColor:
@@ -289,7 +296,7 @@ export function ClevergyCarnetWidget({
 						type="button"
 						disabled={switching}
 						onClick={() => void pickRandom()}
-						aria-label="Ver otro carnet aleatorio"
+						aria-label={isEn ? "Show another random badge" : "Ver otro carnet aleatorio"}
 						className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-opacity duration-150 hover:opacity-90 active:scale-[0.97] disabled:cursor-wait disabled:opacity-65"
 						style={{
 							backgroundColor: "var(--mfe-btn-bg, #ffffff)",
@@ -302,7 +309,7 @@ export function ClevergyCarnetWidget({
 								switching && "animate-spin",
 							)}
 						/>
-						<span>{switching ? "..." : "Otro"}</span>
+						<span>{switching ? "..." : isEn ? "Next" : "Otro"}</span>
 					</button>
 				</div>
 			</div>
@@ -325,7 +332,7 @@ export function ClevergyCarnetWidget({
 					<div className="flex flex-col gap-4">
 						<div className="flex items-center justify-between gap-3">
 							<span className="text-sm font-semibold">
-								{currentItem.name} · {flipped ? "Reverso" : "Anverso"}
+								{currentItem.name} · {flipped ? (isEn ? "Back" : "Reverso") : isEn ? "Front" : "Anverso"}
 							</span>
 							<div className="flex items-center gap-1.5">
 								<button
@@ -339,7 +346,7 @@ export function ClevergyCarnetWidget({
 									}}
 								>
 									<RotateCw className="h-3.5 w-3.5" />
-									<span>Girar</span>
+									<span>{isEn ? "Flip" : "Girar"}</span>
 								</button>
 								<button
 									type="button"
@@ -351,12 +358,12 @@ export function ClevergyCarnetWidget({
 									}}
 								>
 									<RefreshCw className="h-3.5 w-3.5" />
-									<span>Otro</span>
+									<span>{isEn ? "Next" : "Otro"}</span>
 								</button>
 								<button
 									type="button"
 									onClick={() => setModalOpen(false)}
-									aria-label="Cerrar"
+									aria-label={isEn ? "Close" : "Cerrar"}
 									className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition hover:opacity-85"
 									style={{
 										backgroundColor:

@@ -37,6 +37,7 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 				apiBaseUrl={ctx.apiBaseUrl}
 				embedded
 				world={p.world || p.mundo}
+				lang={p.lang}
 			/>
 		</StrictMode>,
 	);

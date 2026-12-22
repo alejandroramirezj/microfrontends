@@ -132,10 +132,37 @@ function normalize(input: string): string {
 		.trim();
 }
 
+const EN_SYNONYMS: Record<string, string[]> = {
+	experience: ["experiencia"],
+	work: ["trabajo", "clevergy"],
+	projects: ["proyectos"],
+	project: ["proyecto"],
+	tools: ["herramientas", "labs"],
+	privacy: ["privacidad", "rgpd", "blurgy"],
+	gdpr: ["rgpd", "blurgy"],
+	retreat: ["retreat", "retreats", "regalos"],
+	gifts: ["regalos", "retreats"],
+	studies: ["estudios", "universidad", "master"],
+	education: ["estudios", "universidad", "master"],
+	degree: ["grado", "master", "estudios"],
+	hardware: ["hardware", "e-ink", "nfc"],
+	frame: ["marco", "e-ink"],
+	book: ["libro", "wally"],
+	blog: ["blog", "articulos", "mdx"],
+	articles: ["articulos", "blog"],
+};
+
 function tokenize(input: string): string[] {
-	return normalize(input)
+	const raw = normalize(input)
 		.split(/\s+/)
 		.filter((w) => w.length >= 2 && !STOPWORDS.has(w));
+	const expanded: string[] = [];
+	for (const w of raw) {
+		expanded.push(w);
+		const syns = EN_SYNONYMS[w];
+		if (syns) expanded.push(...syns);
+	}
+	return expanded;
 }
 
 // Precompute BM25 index once per Worker isolate (< 2ms cold start)

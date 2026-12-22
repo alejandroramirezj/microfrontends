@@ -43,6 +43,7 @@ export interface RecetaWidgetProps {
 	query?: string;
 	category?: string;
 	limit?: string;
+	lang?: string;
 }
 
 function preloadImage(src: string): Promise<void> {
@@ -78,7 +79,9 @@ export function RecetaWidget({
 	query,
 	category,
 	limit,
+	lang,
 }: RecetaWidgetProps) {
+	const isEn = Boolean(lang?.toLowerCase().startsWith("en"));
 	const isFilteredMode = Boolean(slug || slugs || query || category);
 
 	const [recipes, setRecipes] = useState<RecipeData[]>([]);
@@ -165,7 +168,9 @@ export function RecetaWidget({
 				setImageSrc(nextImg);
 				resetSheetForRecipe();
 			} catch {
-				setError("No se pudo cargar otra receta.");
+				setError(
+					isEn ? "Could not load another recipe." : "No se pudo cargar otra receta.",
+				);
 			} finally {
 				setLoading(false);
 				setSwitching(false);
@@ -198,7 +203,11 @@ export function RecetaWidget({
 			if (list.length === 0) {
 				setRecipes([]);
 				setImageSrc("");
-				setError("No se encontraron recetas para ese filtro.");
+				setError(
+					isEn
+						? "No recipes found for that filter."
+						: "No se encontraron recetas para ese filtro.",
+				);
 				return;
 			}
 
@@ -210,7 +219,7 @@ export function RecetaWidget({
 			setImageSrc(firstImg);
 			resetSheetForRecipe();
 		} catch {
-			setError("Error cargando recetas.");
+			setError(isEn ? "Error loading recipes." : "Error cargando recetas.");
 		} finally {
 			setLoading(false);
 		}
@@ -268,14 +277,14 @@ export function RecetaWidget({
 				style={embedded ? { width: "100%", height: "100%" } : undefined}
 			>
 				<p className="text-sm font-medium text-white/80">
-					{error || "Sin resultados"}
+					{error || (isEn ? "No results" : "Sin resultados")}
 				</p>
 				<button
 					type="button"
 					onClick={() => void fetchRandomRecipe(false)}
 					className="mt-4 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-white px-4 text-xs font-medium text-black"
 				>
-					Ver receta aleatoria
+					{isEn ? "Show random recipe" : "Ver receta aleatoria"}
 				</button>
 			</div>
 		);
@@ -343,7 +352,7 @@ export function RecetaWidget({
 							className="inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-white px-4 text-xs font-medium text-black transition-opacity duration-150 hover:opacity-90 active:scale-[0.98]"
 						>
 							<BookOpen className="h-3.5 w-3.5" />
-							<span>Ver receta</span>
+							<span>{isEn ? "View recipe" : "Ver receta"}</span>
 						</button>
 					) : (
 						<a
@@ -352,7 +361,7 @@ export function RecetaWidget({
 							rel="noopener noreferrer"
 							className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-white px-4 text-xs font-medium text-black transition-opacity duration-150 hover:opacity-90"
 						>
-							<span>Ver receta</span>
+							<span>{isEn ? "View recipe" : "Ver receta"}</span>
 							<ArrowUpRight className="h-3.5 w-3.5" />
 						</a>
 					)}
@@ -395,8 +404,8 @@ export function RecetaWidget({
 								type="button"
 								disabled={switching}
 								onClick={() => void fetchRandomRecipe(false)}
-								aria-label="Ver otra receta"
-								title="Otra receta"
+								aria-label={isEn ? "Show another recipe" : "Ver otra receta"}
+								title={isEn ? "Another recipe" : "Otra receta"}
 								className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-md transition hover:bg-black/80 active:scale-[0.95] disabled:cursor-wait disabled:opacity-60"
 								style={{ border: "1px solid rgba(255,255,255,0.16)" }}
 							>
@@ -441,7 +450,9 @@ export function RecetaWidget({
 							/>
 							{sheetTab === "steps" && activeRecipe.steps.length > 0 && (
 								<span className="absolute bottom-3 left-3 rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-md">
-									Paso {stepIndex + 1} de {activeRecipe.steps.length}
+									{isEn
+										? `Step ${stepIndex + 1} of ${activeRecipe.steps.length}`
+										: `Paso ${stepIndex + 1} de ${activeRecipe.steps.length}`}
 								</span>
 							)}
 						</div>
@@ -482,7 +493,7 @@ export function RecetaWidget({
 												: "text-white/65 hover:text-white",
 										)}
 									>
-										Ingredientes ({activeRecipe.ingredients.length})
+										{isEn ? "Ingredients" : "Ingredientes"} ({activeRecipe.ingredients.length})
 									</button>
 									<button
 										type="button"
@@ -494,7 +505,7 @@ export function RecetaWidget({
 												: "text-white/65 hover:text-white",
 										)}
 									>
-										Pasos ({activeRecipe.steps.length})
+										{isEn ? "Steps" : "Pasos"} ({activeRecipe.steps.length})
 									</button>
 								</div>
 
@@ -583,7 +594,7 @@ export function RecetaWidget({
 												</>
 											) : (
 												<p className="text-xs text-white/55">
-													Sin pasos disponibles.
+													{isEn ? "No steps available." : "Sin pasos disponibles."}
 												</p>
 											)}
 										</div>
@@ -612,7 +623,7 @@ export function RecetaWidget({
 											className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-white/10 px-2.5 text-xs font-medium text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-35 sm:px-3"
 										>
 											<ChevronLeft className="h-3.5 w-3.5" />
-											<span>Ant.</span>
+											<span>{isEn ? "Prev" : "Ant."}</span>
 										</button>
 										<button
 											type="button"
@@ -624,7 +635,7 @@ export function RecetaWidget({
 											}
 											className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-white px-2.5 text-xs font-medium text-black transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35 sm:px-3"
 										>
-											<span>Sig.</span>
+											<span>{isEn ? "Next" : "Sig."}</span>
 											<ChevronRight className="h-3.5 w-3.5" />
 										</button>
 									</div>

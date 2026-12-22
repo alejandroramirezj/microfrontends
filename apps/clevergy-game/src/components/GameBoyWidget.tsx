@@ -33,6 +33,7 @@ export interface ClevergyGameWidgetProps {
 	embedded?: boolean;
 	className?: string;
 	world?: string;
+	lang?: string;
 }
 
 const MEDAL_COLORS = ["#f59e0b", "#94a3b8", "#d97706"];
@@ -42,7 +43,9 @@ export function ClevergyGameWidget({
 	embedded = false,
 	className,
 	world,
+	lang,
 }: ClevergyGameWidgetProps) {
+	const isEn = Boolean(lang?.toLowerCase().startsWith("en"));
 	const cleanWorld = world && /^[0-9]+$/.test(world.trim()) ? world.trim() : "";
 	const meta = cleanWorld ? WORLD_META[cleanWorld] : null;
 
@@ -130,7 +133,11 @@ export function ClevergyGameWidget({
 					<div className="min-w-0">
 						<span className="inline-flex items-center gap-1 text-[10px] font-medium tracking-[0.12em] uppercase text-white/75">
 							<Gamepad2 className="h-3 w-3" />
-							{meta ? `Mundo ${cleanWorld}` : "5 mundos · Arcade"}
+							{meta
+								? `${isEn ? "World" : "Mundo"} ${cleanWorld}`
+								: isEn
+									? "5 worlds · Arcade"
+									: "5 mundos · Arcade"}
 						</span>
 						<h3 className="truncate text-[17px] leading-tight font-semibold tracking-tight text-white">
 							{meta ? meta.name : "Clevergy Game"}
@@ -148,14 +155,18 @@ export function ClevergyGameWidget({
 							style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.55))" }}
 						>
 							<Trophy className="h-3 w-3 text-amber-400" />
-							{meta ? `Ranking · ${meta.name}` : "Ranking en vivo"}
+							{meta
+								? `Ranking · ${meta.name}`
+								: isEn
+									? "Live leaderboard"
+									: "Ranking en vivo"}
 						</span>
 						{board && board.totalPlays > 0 && (
 							<span
 								className="text-[10px] tabular-nums"
 								style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.45))" }}
 							>
-								{board.totalPlays} partidas
+								{board.totalPlays} {isEn ? "plays" : "partidas"}
 							</span>
 						)}
 					</div>
@@ -207,7 +218,7 @@ export function ClevergyGameWidget({
 										)}
 									</div>
 									<span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums">
-										{entry.score.toLocaleString("es-ES")}
+										{entry.score.toLocaleString(isEn ? "en-US" : "es-ES")}
 									</span>
 								</div>
 							))
@@ -216,7 +227,7 @@ export function ClevergyGameWidget({
 								className="py-3 text-center text-[11px]"
 								style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.5))" }}
 							>
-								Sé el primero en marcar récord
+								{isEn ? "Be the first to set a high score" : "Sé el primero en marcar récord"}
 							</p>
 						)}
 					</div>
@@ -226,7 +237,7 @@ export function ClevergyGameWidget({
 				<button
 					type="button"
 					onClick={openGame}
-					aria-label="Jugar a Clevergy Game"
+					aria-label={isEn ? "Play Clevergy Game" : "Jugar a Clevergy Game"}
 					className="mt-3 inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-opacity duration-150 hover:opacity-90 active:scale-[0.98]"
 					style={{
 						backgroundColor: "var(--mfe-btn-bg, #ffffff)",
@@ -234,7 +245,13 @@ export function ClevergyGameWidget({
 					}}
 				>
 					<Play className="h-3.5 w-3.5 fill-current" />
-					<span>{meta ? `Jugar a ${meta.name}` : "Jugar ahora"}</span>
+					<span>
+						{meta
+							? `${isEn ? "Play" : "Jugar a"} ${meta.name}`
+							: isEn
+								? "Play now"
+								: "Jugar ahora"}
+					</span>
 				</button>
 			</div>
 
@@ -256,15 +273,15 @@ export function ClevergyGameWidget({
 							<div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[#141414]">
 								<div className="h-7 w-7 animate-spin rounded-full border-2 border-white/20 border-t-white" />
 								<span className="text-xs font-medium text-white/60">
-									Cargando Clevergy Game...
+									{isEn ? "Loading Clevergy Game..." : "Cargando Clevergy Game..."}
 								</span>
 							</div>
 						)}
 						<button
 							type="button"
 							onClick={closeGame}
-							aria-label="Cerrar Clevergy Game"
-							title="Cerrar"
+							aria-label={isEn ? "Close Clevergy Game" : "Cerrar Clevergy Game"}
+							title={isEn ? "Close" : "Cerrar"}
 							className="absolute top-3 right-3 z-20 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-black/75 text-white/85 backdrop-blur-md transition hover:bg-black hover:text-white"
 							style={{ border: "1px solid rgba(255,255,255,0.18)" }}
 						>

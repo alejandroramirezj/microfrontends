@@ -42,6 +42,7 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 				minAge={p["min-age"]}
 				maxAge={p["max-age"]}
 				zone={p.zone || p.zona}
+				lang={p.lang}
 			/>
 		</StrictMode>,
 	);

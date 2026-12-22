@@ -100,27 +100,36 @@ export async function resolveLiveMfeQuery(
 			"corres",
 			"correr",
 			"corriendo",
+			"corrido",
 			"running",
 			"run",
+			"ran",
 			"strava",
 			"kilometros",
+			"kilometers",
 			"km",
+			"miles",
 			"bici",
 			"ciclismo",
+			"cycling",
+			"bike",
 			"deporte",
 			"entrenas",
 			"entreno",
+			"workout",
+			"workouts",
 			"maraton",
+			"marathon",
 		])
 	) {
-		const period = hasAny(norm, ["semana", "week", "7 dias"])
+		const period = hasAny(norm, ["semana", "week", "7 dias", "7 days"])
 			? "week"
-			: hasAny(norm, ["mes", "month", "30 dias"])
+			: hasAny(norm, ["mes", "month", "30 dias", "30 days"])
 				? "month"
 				: "year";
-		const sport = hasAny(norm, ["bici", "ciclismo", "ride", "cycling"])
+		const sport = hasAny(norm, ["bici", "ciclismo", "ride", "cycling", "bike"])
 			? "ride"
-			: hasAny(norm, ["corres", "correr", "corriendo", "running", "run"])
+			: hasAny(norm, ["corres", "correr", "corriendo", "corrido", "running", "run", "ran"])
 				? "run"
 				: "all";
 
@@ -221,25 +230,31 @@ export async function resolveLiveMfeQuery(
 			"visitas",
 			"visitantes",
 			"trafico",
+			"traffic",
+			"visitors",
+			"visits",
+			"pageviews",
 			"analytics",
 			"audiencia",
 			"vistas",
 			"numeros reales de recetas",
 			"metricas de recetas",
+			"recetas pati traffic",
+			"real traffic",
 		])
 	) {
 		const site = hasAny(norm, ["alerami"])
 			? "alerami"
 			: hasAny(norm, ["perretex"])
 				? "perretex"
-				: hasAny(norm, ["todas", "webs", "sitios", "all"])
+				: hasAny(norm, ["todas", "webs", "sitios", "all sites", "all websites"])
 					? "all"
 					: "recetaspati";
-		const period = hasAny(norm, ["7 dias", "semana", "7d"])
+		const period = hasAny(norm, ["7 dias", "7 days", "semana", "week", "7d"])
 			? "7d"
-			: hasAny(norm, ["14 dias", "14d"])
+			: hasAny(norm, ["14 dias", "14 days", "14d"])
 				? "14d"
-				: hasAny(norm, ["90 dias", "3 meses", "90d"])
+				: hasAny(norm, ["90 dias", "90 days", "3 meses", "3 months", "90d"])
 					? "90d"
 					: "30d";
 
@@ -317,9 +332,13 @@ export async function resolveLiveMfeQuery(
 			"github",
 			"commits",
 			"contribuciones",
+			"contributions",
 			"programas",
+			"coding",
 			"racha",
+			"streak",
 			"actividad",
+			"activity",
 		])
 	) {
 		let total = 0;
@@ -367,80 +386,112 @@ export async function resolveLiveMfeQuery(
 		};
 	}
 
-	// 4. RECETAS PATI (interactive recipe widget)
+	// 4. RECETAS PATI (interactive recipe widget — ES & EN)
 	if (
 		hasAny(norm, [
 			"receta",
 			"recetas",
+			"recipe",
+			"recipes",
 			"boniato",
+			"sweet potato",
 			"cenar",
+			"dinner",
 			"postre",
 			"postres",
+			"dessert",
+			"desserts",
 			"cheesecake",
 			"cocinar",
+			"cook",
+			"cooking",
 			"galletas",
+			"cookies",
 			"air fryer",
 		])
 	) {
-		const ingredients = [
-			"boniato",
-			"pollo",
-			"salmon",
-			"avena",
-			"chocolate",
-			"aguacate",
-			"huevo",
-			"atun",
-			"calabacin",
-			"patata",
-			"cheesecake",
-			"galletas",
-			"pasta",
-			"arroz",
-			"lentejas",
+		const ingredientMap: Array<[string, string, string]> = [
+			["sweet potato", "boniato", "sweet potato"],
+			["boniato", "boniato", "sweet potato"],
+			["chicken", "pollo", "chicken"],
+			["pollo", "pollo", "chicken"],
+			["salmon", "salmon", "salmon"],
+			["oats", "avena", "oats"],
+			["avena", "avena", "oats"],
+			["chocolate", "chocolate", "chocolate"],
+			["avocado", "aguacate", "avocado"],
+			["aguacate", "aguacate", "avocado"],
+			["egg", "huevo", "egg"],
+			["huevo", "huevo", "egg"],
+			["tuna", "atun", "tuna"],
+			["atun", "atun", "tuna"],
+			["zucchini", "calabacin", "zucchini"],
+			["calabacin", "calabacin", "zucchini"],
+			["potato", "patata", "potato"],
+			["patata", "patata", "potato"],
+			["cheesecake", "cheesecake", "cheesecake"],
+			["cookies", "galletas", "cookies"],
+			["galletas", "galletas", "cookies"],
+			["pasta", "pasta", "pasta"],
+			["rice", "arroz", "rice"],
+			["arroz", "arroz", "rice"],
+			["lentils", "lentejas", "lentils"],
+			["lentejas", "lentejas", "lentils"],
 		];
-		const foundIngredient = ingredients.find((ing) => norm.includes(ing));
-		const isPostres = hasAny(norm, ["postre", "postres", "dulce"]);
+		const matchedIng = ingredientMap.find(([pattern]) => norm.includes(pattern));
+		const isPostres = hasAny(norm, ["postre", "postres", "dulce", "dessert", "desserts"]);
 
 		const mfeAttrs: Record<string, string> = {};
-		if (foundIngredient) mfeAttrs.query = foundIngredient;
+		if (matchedIng) mfeAttrs.query = matchedIng[1];
 		else if (isPostres) mfeAttrs.category = "Postres";
 
+		const displayIng = matchedIng ? (isEn ? matchedIng[2] : matchedIng[1]) : null;
+
 		const text = isEn
-			? foundIngredient
-				? `Here are live recipes with **${foundIngredient}** straight from **recetaspati.com**:`
+			? displayIng
+				? `Here are live recipes with **${displayIng}** straight from **recetaspati.com**:`
 				: "Here's an interactive recipe straight from **recetaspati.com** (73 live recipes, built with an AI TikTok-to-draft workflow):"
-			: foundIngredient
-				? `Aquí tienes recetas con **${foundIngredient}** sacadas en vivo de **recetaspati.com**:`
+			: displayIng
+				? `Aquí tienes recetas con **${displayIng}** sacadas en vivo de **recetaspati.com**:`
 				: "Aquí tienes una receta interactiva de **recetaspati.com** (73 recetas en vivo, con asistente de IA para sacar borradores desde TikTok):";
 
 		return {
 			text,
 			card: {
 				kind: "mfe-embed",
-				title: foundIngredient
-					? `Recetas con ${foundIngredient}`
+				title: displayIng
+					? isEn
+						? `Recipes with ${displayIng}`
+						: `Recetas con ${displayIng}`
 					: isPostres
-						? "Postres · Recetas Pati"
+						? isEn
+							? "Desserts · Recetas Pati"
+							: "Postres · Recetas Pati"
 						: "Recetas Pati",
-				subtitle: "recetaspati.com · Interactivo",
+				subtitle: isEn
+					? "recetaspati.com · Interactive"
+					: "recetaspati.com · Interactivo",
 				mfeName: "recetaspati",
 				mfeAttrs,
 			},
 		};
 	}
 
-	// 5. PERRETEX (dogs & E-Ink)
+	// 5. PERRETEX (dogs & E-Ink — ES & EN)
 	if (
 		hasAny(norm, [
 			"perretex",
 			"perro",
 			"perros",
+			"dog",
+			"dogs",
+			"puppy",
 			"bulldog",
 			"galgo",
 			"podenco",
 			"e-ink",
 			"eink",
+			"e ink",
 			"tinta electronica",
 		])
 	) {
@@ -481,7 +532,7 @@ export async function resolveLiveMfeQuery(
 	}
 
 	// 6. WALLY BOOK
-	if (hasAny(norm, ["wally", "clevergitos", "libro de wally", "flipbook"])) {
+	if (hasAny(norm, ["wally", "waldo", "clevergitos", "libro de wally", "wally book", "flipbook"])) {
 		return {
 			text: isEn
 				? "I created a **24-page printed Where's Wally book** with all 21 teammates hidden inside, plus this interactive **3D WebGL hardcover** with a magnifying loupe:"
@@ -497,7 +548,7 @@ export async function resolveLiveMfeQuery(
 	}
 
 	// 7. CLEVERGY GAME
-	if (hasAny(norm, ["videojuego", "arcade", "gameboy", "clevergy game", "tu juego"])) {
+	if (hasAny(norm, ["videojuego", "video game", "videogame", "arcade", "gameboy", "clevergy game", "tu juego"])) {
 		return {
 			text: isEn
 				? "**Clevergy Game** is a 5-world web arcade I built for our team retreat with 19 teammates as playable characters and a live Cloudflare D1 leaderboard:"
@@ -513,7 +564,7 @@ export async function resolveLiveMfeQuery(
 	}
 
 	// 8. SHREK
-	if (hasAny(norm, ["shrek", "disfraz", "disfraces"])) {
+	if (hasAny(norm, ["shrek", "disfraz", "disfraces", "costume", "costumes"])) {
 		return {
 			text: isEn
 				? "**Fiesta Shrek** lets 49 guests reserve costumes anonymously via `localStorage` + Cloudflare D1 with zero login and zero spoilers—even I don't know who picked what:"

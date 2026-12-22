@@ -83,6 +83,7 @@ export interface ClevergyCardWidgetProps {
 	frontSrc?: string;
 	backSrc?: string;
 	title?: string;
+	lang?: string;
 }
 
 export function ClevergyCardWidget({
@@ -92,7 +93,9 @@ export function ClevergyCardWidget({
 	frontSrc,
 	backSrc,
 	title,
+	lang,
 }: ClevergyCardWidgetProps) {
+	const isEn = lang?.toLowerCase().startsWith("en");
 	const [catalogSlugs, setCatalogSlugs] = useState<string[]>([...ALL_CARDS]);
 	const [currentSlug, setCurrentSlug] = useState<string>(() => card || "Mrbug");
 	const [flipped, setFlipped] = useState(false);
@@ -196,7 +199,13 @@ export function ClevergyCardWidget({
 				role="button"
 				tabIndex={0}
 				aria-label={
-					flipped ? "Ver cara frontal" : "Girar cromo para ver reverso"
+					flipped
+						? isEn
+							? "Show front face"
+							: "Ver cara frontal"
+						: isEn
+							? "Flip card to see back"
+							: "Girar cromo para ver reverso"
 				}
 				onKeyDown={(e) => {
 					if (e.key === "Enter" || e.key === " ") {
@@ -287,7 +296,7 @@ export function ClevergyCardWidget({
 					type="button"
 					disabled={switching}
 					onClick={() => void pickRandomCard()}
-					aria-label="Ver otro cromo aleatorio"
+					aria-label={isEn ? "Show another random card" : "Ver otro cromo aleatorio"}
 					className="absolute right-4 bottom-4 z-20 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-medium text-black transition-opacity duration-150 hover:opacity-90 active:scale-[0.97] disabled:cursor-wait disabled:opacity-65"
 				>
 					<RefreshCw
@@ -296,7 +305,7 @@ export function ClevergyCardWidget({
 							switching && "animate-spin",
 						)}
 					/>
-					<span>{switching ? "..." : "Otro"}</span>
+					<span>{switching ? "..." : isEn ? "Next" : "Otro"}</span>
 				</button>
 			)}
 		</article>

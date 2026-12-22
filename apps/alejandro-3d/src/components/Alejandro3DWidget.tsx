@@ -58,6 +58,7 @@ export interface Alejandro3DWidgetProps {
 	model?: string;
 	title?: string;
 	subtitle?: string;
+	lang?: string;
 }
 
 export function Alejandro3DWidget({
@@ -66,11 +67,13 @@ export function Alejandro3DWidget({
 	model = "alejandroramirez",
 	title,
 	subtitle,
+	lang,
 }: Alejandro3DWidgetProps) {
+	const isEn = Boolean(lang?.toLowerCase().startsWith("en"));
 	const cleanModel = model.replace(/[^a-zA-Z0-9_-]/g, "") || "alejandroramirez";
 	const meta = MODEL_CATALOG[cleanModel] ?? {
 		title: cleanModel,
-		subtitle: "Figura 3D",
+		subtitle: isEn ? "3D Figure" : "Figura 3D",
 	};
 	const displayTitle = title || meta.title;
 	const displaySubtitle = subtitle || meta.subtitle;
@@ -181,7 +184,7 @@ export function Alejandro3DWidget({
 							className="text-[11px] font-medium"
 							style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.5))" }}
 						>
-							Cargando modelo 3D...
+							{isEn ? "Loading 3D model..." : "Cargando modelo 3D..."}
 						</span>
 					</div>
 				)}
@@ -215,8 +218,24 @@ export function Alejandro3DWidget({
 				<button
 					type="button"
 					onClick={() => setAutoRotate((r) => !r)}
-					aria-label={autoRotate ? "Pausar rotación" : "Activar rotación"}
-					title={autoRotate ? "Pausar rotación" : "Girar automáticamente"}
+					aria-label={
+						autoRotate
+							? isEn
+								? "Pause rotation"
+								: "Pausar rotación"
+							: isEn
+								? "Enable rotation"
+								: "Activar rotación"
+					}
+					title={
+						autoRotate
+							? isEn
+								? "Pause rotation"
+								: "Pausar rotación"
+							: isEn
+								? "Auto-rotate"
+								: "Girar automáticamente"
+					}
 					className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-opacity duration-150 hover:opacity-90 active:scale-[0.95]"
 					style={{
 						backgroundColor: "var(--mfe-btn-bg, #ffffff)",

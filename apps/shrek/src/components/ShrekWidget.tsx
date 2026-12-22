@@ -32,6 +32,7 @@ export interface ShrekWidgetProps {
 	className?: string;
 	filter?: string;
 	character?: string;
+	lang?: string;
 }
 
 function getAnonUserId(): string {
@@ -56,7 +57,9 @@ export function ShrekWidget({
 	className,
 	filter,
 	character: initialCharacter,
+	lang,
 }: ShrekWidgetProps) {
+	const isEn = Boolean(lang?.toLowerCase().startsWith("en"));
 	const [characters, setCharacters] = useState<ShrekCharacter[]>([]);
 	const [index, setIndex] = useState(0);
 	const [loading, setLoading] = useState(true);
@@ -267,10 +270,16 @@ export function ShrekWidget({
 							}}
 						/>
 						{current.reservedByMe
-							? "Tuyo"
+							? isEn
+								? "Yours"
+								: "Tuyo"
 							: current.available
-								? "Libre"
-								: "Pillado"}
+								? isEn
+									? "Free"
+									: "Libre"
+								: isEn
+									? "Taken"
+									: "Pillado"}
 					</span>
 				)}
 			</div>
@@ -315,7 +324,7 @@ export function ShrekWidget({
 							type="button"
 							onClick={() => goTo(index - 1)}
 							disabled={spinning}
-							aria-label="Personaje anterior"
+							aria-label={isEn ? "Previous character" : "Personaje anterior"}
 							className="absolute top-1/2 left-2.5 z-10 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-black/45 text-white/75 opacity-0 backdrop-blur-md transition group-hover:opacity-100 hover:bg-black/75 hover:text-white disabled:opacity-0"
 						>
 							<ChevronLeft className="h-4 w-4" />
@@ -324,7 +333,7 @@ export function ShrekWidget({
 							type="button"
 							onClick={() => goTo(index + 1)}
 							disabled={spinning}
-							aria-label="Siguiente personaje"
+							aria-label={isEn ? "Next character" : "Siguiente personaje"}
 							className="absolute top-1/2 right-2.5 z-10 inline-flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-black/45 text-white/75 opacity-0 backdrop-blur-md transition group-hover:opacity-100 hover:bg-black/75 hover:text-white disabled:opacity-0"
 						>
 							<ChevronRight className="h-4 w-4" />
@@ -348,13 +357,13 @@ export function ShrekWidget({
 						className="truncate text-[17px] leading-tight font-semibold tracking-tight"
 						style={{ color: "var(--mfe-fg, #ffffff)" }}
 					>
-						{current?.name ?? "Fiesta Shrek"}
+						{current?.name ?? (isEn ? "Shrek Party" : "Fiesta Shrek")}
 					</h3>
 					<p
 						className="mt-0.5 truncate text-[12px]"
 						style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.55))" }}
 					>
-						{current?.category ?? "49 personajes"}
+						{current?.category ?? (isEn ? "49 characters" : "49 personajes")}
 					</p>
 				</div>
 
@@ -362,8 +371,8 @@ export function ShrekWidget({
 					<button
 						type="button"
 						onClick={() => setModalOpen(true)}
-						aria-label="Ver detalles y reservar"
-						title="Ver detalles"
+						aria-label={isEn ? "View details and reserve" : "Ver detalles y reservar"}
+						title={isEn ? "Details" : "Ver detalles"}
 						className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full backdrop-blur-md transition hover:opacity-85 active:scale-[0.95]"
 						style={{
 							backgroundColor: "var(--mfe-surface-subtle, rgba(255,255,255,0.1))",
@@ -385,7 +394,9 @@ export function ShrekWidget({
 						<Dices
 							className={cn("h-3.5 w-3.5", spinning && "animate-spin")}
 						/>
-						<span>{spinning ? "Girando..." : "Sortear"}</span>
+						<span>
+							{spinning ? (isEn ? "Spinning..." : "Girando...") : isEn ? "Spin" : "Sortear"}
+						</span>
 					</button>
 				</div>
 			</div>
@@ -447,10 +458,16 @@ export function ShrekWidget({
 									}}
 								>
 									{current.reservedByMe
-										? "Reservado por ti"
+										? isEn
+											? "Reserved by you"
+											: "Reservado por ti"
 										: current.available
-											? "Disponible"
-											: "Ya reservado"}
+											? isEn
+												? "Available"
+												: "Disponible"
+											: isEn
+												? "Already taken"
+												: "Ya reservado"}
 								</span>
 							</div>
 
@@ -473,14 +490,14 @@ export function ShrekWidget({
 									)}
 								>
 									{current.reservedByMe ? (
-										<span>Liberar mi disfraz</span>
+										<span>{isEn ? "Release my costume" : "Liberar mi disfraz"}</span>
 									) : current.available ? (
 										<>
 											<Check className="h-3.5 w-3.5" />
-											<span>Reservar disfraz</span>
+											<span>{isEn ? "Reserve costume" : "Reservar disfraz"}</span>
 										</>
 									) : (
-										<span>Disfraz ya pillado</span>
+										<span>{isEn ? "Already taken" : "Disfraz ya pillado"}</span>
 									)}
 								</button>
 								<button
@@ -490,7 +507,7 @@ export function ShrekWidget({
 									className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-white/10 px-4 text-xs font-medium text-white transition hover:bg-white/20"
 								>
 									<Dices className="h-3.5 w-3.5" />
-									<span>Otro</span>
+									<span>{isEn ? "Spin" : "Otro"}</span>
 								</button>
 							</div>
 						</div>

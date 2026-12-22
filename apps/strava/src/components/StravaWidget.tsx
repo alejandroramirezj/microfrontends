@@ -31,15 +31,10 @@ export interface StravaWidgetProps {
 	className?: string;
 	period?: string;
 	sport?: string;
+	lang?: string;
 }
 
-const PERIOD_OPTIONS = [
-	{ id: "week", label: "7D" },
-	{ id: "month", label: "30D" },
-	{ id: "year", label: "AÑO" },
-] as const;
-
-const SPORT_LABELS: Record<string, string> = {
+const SPORT_LABELS_ES: Record<string, string> = {
 	all: "Strava",
 	run: "Running",
 	ride: "Ciclismo",
@@ -47,13 +42,22 @@ const SPORT_LABELS: Record<string, string> = {
 	swim: "Natación",
 };
 
-function formatKm(km: number): string {
+const SPORT_LABELS_EN: Record<string, string> = {
+	all: "Strava",
+	run: "Running",
+	ride: "Cycling",
+	walk: "Walking",
+	swim: "Swimming",
+};
+
+function formatKm(km: number, isEn: boolean): string {
+	const sep = isEn ? "." : ",";
 	if (km >= 1000) {
-		return `${(km / 1000).toFixed(1).replace(/\.0$/, "").replace(".", ",")}K`;
+		return `${(km / 1000).toFixed(1).replace(/\.0$/, "").replace(".", sep)}K`;
 	}
 	return km >= 100
-		? Math.round(km).toLocaleString("es-ES")
-		: km.toFixed(1).replace(/\.0$/, "").replace(".", ",");
+		? Math.round(km).toLocaleString(isEn ? "en-US" : "es-ES")
+		: km.toFixed(1).replace(/\.0$/, "").replace(".", sep);
 }
 
 export function StravaWidget({
@@ -62,7 +66,15 @@ export function StravaWidget({
 	className,
 	period: initialPeriod = "year",
 	sport = "all",
+	lang,
 }: StravaWidgetProps) {
+	const isEn = Boolean(lang?.toLowerCase().startsWith("en"));
+	const periodOptions = [
+		{ id: "week", label: "7D" },
+		{ id: "month", label: "30D" },
+		{ id: "year", label: isEn ? "YEAR" : "AÑO" },
+	] as const;
+	const sportLabels = isEn ? SPORT_LABELS_EN : SPORT_LABELS_ES;
 	const [period, setPeriod] = useState(initialPeriod || "year");
 	const [data, setData] = useState<StravaStatsResponse | null>(null);
 	const [loading, setLoading] = useState(true);
@@ -108,8 +120,13 @@ export function StravaWidget({
 	const endPt =
 		data?.latest?.polyline?.[data.latest.polyline.length - 1];
 
-	const periodText =
-		period === "week"
+	const periodText = isEn
+		? period === "week"
+			? "last 7 days"
+			: period === "month"
+				? "last 30 days"
+				: "this year"
+		: period === "week"
 			? "últimos 7 días"
 			: period === "month"
 				? "últimos 30 días"
@@ -147,13 +164,13 @@ export function StravaWidget({
 					</div>
 					<div className="min-w-0">
 						<span className="block truncate text-[13px] font-semibold tracking-tight">
-							{SPORT_LABELS[sport] ?? "Strava"}
+							{sportLabels[sport] ?? "Strava"}
 						</span>
 						<span
 							className="block truncate text-[10px]"
 							style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.5))" }}
 						>
-							{data?.source === "demo" ? "Vista previa" : periodText}
+							{data?.source === "demo" ? (isEn ? "Preview" : "Vista previa") : periodText}
 						</span>
 					</div>
 				</div>
@@ -165,7 +182,7 @@ export function StravaWidget({
 							"var(--mfe-surface-subtle, rgba(255,255,255,0.07))",
 					}}
 				>
-					{PERIOD_OPTIONS.map((p) => {
+					{periodOptions.map((p) => {
 						const active = period === p.id;
 						return (
 							<button
@@ -195,7 +212,7 @@ export function StravaWidget({
 			<div className="mt-4">
 				<div className="flex items-baseline gap-1.5">
 					<span className="text-[42px] leading-none font-semibold tracking-[-0.03em] tabular-nums">
-						{loading ? "—" : formatKm(displayKm)}
+						{loading ? "—" : formatKm(displayKm, isEn)}
 					</span>
 					<span
 						className="text-base font-medium"
@@ -213,12 +230,20 @@ export function StravaWidget({
 							<strong style={{ color: "var(--mfe-fg, #ffffff)" }}>
 								{hovered.count}
 							</strong>{" "}
-							{hovered.count === 1 ? "actividad" : "actividades"} ({hovered.label})
+							{isEn
+								? hovered.count === 1
+									? "activity"
+									: "activities"
+								: hovered.count === 1
+									? "actividad"
+									: "actividades"}{" "}
+							({hovered.label})
 						</>
 					) : (
 						<>
-							{data?.totalActivities ?? 0} actividades ·{" "}
-							{(data?.totalElevationM ?? 0).toLocaleString("es-ES")} m desnivel
+							{data?.totalActivities ?? 0} {isEn ? "activities" : "actividades"} ·{" "}
+							{(data?.totalElevationM ?? 0).toLocaleString(isEn ? "en-US" : "es-ES")} m{" "}
+							{isEn ? "elev." : "desnivel"}
 						</>
 					)}
 				</p>
@@ -298,7 +323,7 @@ export function StravaWidget({
 							className="mt-0.5 truncate text-[11px] tabular-nums"
 							style={{ color: "var(--mfe-fg-muted, rgba(255,255,255,0.55))" }}
 						>
-							{formatKm(data.latest.km)} km
+							{formatKm(data.latest.km, isEn)} km
 							{data.latest.pace ? ` · ${data.latest.pace}` : ""}
 						</p>
 					</div>
