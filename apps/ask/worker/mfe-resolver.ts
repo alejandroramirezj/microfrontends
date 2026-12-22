@@ -378,7 +378,6 @@ export async function resolveLiveMfeQuery(
 			"postres",
 			"cheesecake",
 			"cocinar",
-			"comida",
 			"galletas",
 			"air fryer",
 		])
@@ -482,7 +481,7 @@ export async function resolveLiveMfeQuery(
 	}
 
 	// 6. WALLY BOOK
-	if (hasAny(norm, ["wally", "clevergitos", "libro", "flipbook"])) {
+	if (hasAny(norm, ["wally", "clevergitos", "libro de wally", "flipbook"])) {
 		return {
 			text: isEn
 				? "I created a **24-page printed Where's Wally book** with all 21 teammates hidden inside, plus this interactive **3D WebGL hardcover** with a magnifying loupe:"
@@ -498,7 +497,7 @@ export async function resolveLiveMfeQuery(
 	}
 
 	// 7. CLEVERGY GAME
-	if (hasAny(norm, ["juego", "videojuego", "arcade", "gameboy", "clevergy game"])) {
+	if (hasAny(norm, ["videojuego", "arcade", "gameboy", "clevergy game", "tu juego"])) {
 		return {
 			text: isEn
 				? "**Clevergy Game** is a 5-world web arcade I built for our team retreat with 19 teammates as playable characters and a live Cloudflare D1 leaderboard:"
@@ -530,9 +529,22 @@ export async function resolveLiveMfeQuery(
 	}
 
 	// 9. CARNETS / CROMOS / 3D FIGURE
-	if (hasAny(norm, ["carnet", "carnets", "cromo", "cromos", "mosca", "figura 3d"])) {
-		const isCarnet = hasAny(norm, ["carnet", "carnets"]);
-		const is3d = hasAny(norm, ["mosca", "figura 3d"]);
+	if (
+		hasAny(norm, [
+			"carnets",
+			"carnet clevergy",
+			"carnet de clevergy",
+			"carnet del retreat",
+			"cromo",
+			"cromos",
+			"mosca 3d",
+			"mosca boxeadora",
+			"figura 3d",
+			"figuras 3d",
+		])
+	) {
+		const isCarnet = hasAny(norm, ["carnets", "carnet clevergy", "carnet de clevergy", "carnet del retreat"]);
+		const is3d = hasAny(norm, ["mosca 3d", "mosca boxeadora", "figura 3d", "figuras 3d"]);
 		const mfeName = isCarnet
 			? "clevergy-carnets"
 			: is3d
