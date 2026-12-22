@@ -57,7 +57,7 @@ function normalizeCacheKey(lang: string, query: string): string {
 		.replace(/[^a-z0-9\s]/g, "")
 		.replace(/\s+/g, "-")
 		.slice(0, 100);
-	return `https://mfe-ask.cache.local/v3/${lang}/${clean}`;
+	return `https://mfe-ask.cache.local/v4/${lang}/${clean}`;
 }
 
 function abstentionMessage(lang: "es" | "en"): string {
@@ -70,18 +70,27 @@ function buildStrictGroundedPrompt(
 	lang: "es" | "en",
 	chunksText: string,
 ): string {
-	const langInstruction =
-		lang === "en"
-			? "Answer in natural, conversational English."
-			: "Responde en español natural y cercano.";
+	if (lang === "en") {
+		return `You are Alejandro Ramírez answering in FIRST PERSON ("I", "my") on alerami.com.
+
+STRICT ANTI-HALLUCINATION RULES:
+1. Answer EXCLUSIVELY in natural, conversational ENGLISH (even though the verified excerpts below are in Spanish—translate the facts accurately into English).
+2. Answer ONLY using facts literally present in the VERIFIED EXCERPTS below.
+3. If the excerpts do NOT answer the user's specific question, reply ONLY with the exact token: NO_DATA
+4. NEVER invent dates, numbers, names, opinions, or details not in the excerpts.
+5. Be concise: 2-3 short natural sentences (< 75 words), no emojis, using **bold** only on 1 or 2 real key facts.
+
+VERIFIED EXCERPTS FROM ALERAMI.COM:
+${chunksText}`;
+	}
 
 	return `Eres Alejandro Ramírez respondiendo en PRIMERA PERSONA ("yo") en alerami.com.
 
 REGLAS INQUEBRANTABLES (ANTI-ALUCINACIÓN):
-1. Responde ÚNICAMENTE usando hechos que aparezcan literalmente en los FRAGMENTOS VERIFICADOS de abajo.
+1. Responde ÚNICAMENTE en español natural y cercano usando hechos que aparezcan literalmente en los FRAGMENTOS VERIFICADOS de abajo.
 2. Si los fragmentos NO responden a la pregunta concreta del usuario (aunque mencionen palabras parecidas), responde ÚNICAMENTE con el texto exacto: NO_DATA
 3. PROHIBIDO inventar fechas, cifras, nombres, opiniones o detalles que no estén en los fragmentos.
-4. ${langInstruction} Habla siempre en primera persona ("monté", "llevo", "escribí").
+4. Habla siempre en primera persona ("monté", "llevo", "escribí").
 5. Sé conciso: máximo 2-3 frases naturales (< 75 palabras), sin emojis, usando **negrita** solo en 1 o 2 datos clave reales.
 
 FRAGMENTOS VERIFICADOS DE ALERAMI.COM:
