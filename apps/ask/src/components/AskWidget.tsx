@@ -448,8 +448,8 @@ export function AskWidget({
 					<div
 						ref={isModal ? modalScrollRef : cardScrollRef}
 						className={cn(
-							"ask-scroll min-h-0 flex-1 overflow-y-auto px-4 py-3",
-							isCompact && !isModal && "max-h-[340px]",
+							"ask-scroll min-h-0 flex-1 overflow-y-auto px-4 py-3 transition-all duration-200",
+							isCompact && !isModal && "max-h-[440px]",
 						)}
 					>
 						<div className="flex flex-col gap-3">

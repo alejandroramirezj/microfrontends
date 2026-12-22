@@ -98,9 +98,11 @@ function EmbeddedMfeHost({
 		}
 		el.style.width = "100%";
 		el.style.display = "block";
-		if (name === "clevergy-carnets") {
-			el.style.setProperty("--mfe-aspect", "5 / 4");
-		}
+		el.style.setProperty("--mfe-radius", "16px");
+		el.style.setProperty(
+			"--mfe-aspect",
+			name === "clevergy-carnets" ? "5 / 4" : "1 / 1",
+		);
 		container.appendChild(el);
 
 		return () => {
@@ -111,7 +113,7 @@ function EmbeddedMfeHost({
 	return (
 		<div
 			ref={hostRef}
-			className="w-full overflow-hidden rounded-[18px] border border-[var(--mfe-border,rgba(255,255,255,0.1))]"
+			className="w-full max-w-[250px] overflow-hidden rounded-[16px] border border-[var(--mfe-border,rgba(255,255,255,0.1))]"
 		/>
 	);
 }
@@ -135,7 +137,7 @@ export function LiveCardView({
 				href={`${ROUTER_BASE_URL}/strava`}
 				target="_blank"
 				rel="noreferrer"
-				className="group/live flex items-center justify-between gap-3 overflow-hidden rounded-2xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))] p-3.5 transition-colors hover:border-[#FC4C02]/50"
+				className="group/live flex w-full max-w-[360px] items-center justify-between gap-3 overflow-hidden rounded-2xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))] p-3.5 transition-colors hover:border-[#FC4C02]/50"
 			>
 				<div className="min-w-0 flex-1 space-y-1">
 					<div className="flex items-center gap-1.5">
@@ -188,7 +190,7 @@ export function LiveCardView({
 				href={`${ROUTER_BASE_URL}/analytics`}
 				target="_blank"
 				rel="noreferrer"
-				className="group/live flex items-center justify-between gap-3 overflow-hidden rounded-2xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))] p-3.5 transition-colors hover:border-[#ff7849]/50"
+				className="group/live flex w-full max-w-[360px] items-center justify-between gap-3 overflow-hidden rounded-2xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))] p-3.5 transition-colors hover:border-[#ff7849]/50"
 			>
 				<div className="min-w-0 flex-1 space-y-1">
 					<div className="flex items-center gap-1.5">
@@ -239,7 +241,7 @@ export function LiveCardView({
 				href={`${ROUTER_BASE_URL}/github-activity`}
 				target="_blank"
 				rel="noreferrer"
-				className="group/live flex items-center justify-between gap-3 rounded-2xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))] p-3.5 transition-colors hover:border-emerald-500/50"
+				className="group/live flex w-full max-w-[360px] items-center justify-between gap-3 rounded-2xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))] p-3.5 transition-colors hover:border-emerald-500/50"
 			>
 				<div className="space-y-1">
 					<div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-emerald-500">
