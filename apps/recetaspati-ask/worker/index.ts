@@ -118,8 +118,8 @@ Usa sentido común gastronómico real y cumple TODAS las restricciones del usuar
 - Distingue bien los momentos de comida: las "Tostadas" y "Pan de masa madre" son desayunos/meriendas o cenas muy informales; NO recomiendes tostadas cuando alguien pregunta qué comer al mediodía (salvo que pida tostadas). Para comer o cenar prioriza platos salados de verdad ("Cenas sanas", "Salado", "Ensaladas", "Cremas" o platos salados de "Ideas para Navidad"). Para algo dulce, elige "Postres" o dulces.
 - Respeta ESTRICTAMENTE las negaciones ("que no sea tostada", "sin huevo", "nada dulce"): NUNCA incluyas categorías ni ingredientes descartados. Si alguien dice "que no sea tostada", tampoco elijas "mantequilla tostada" ni nada dulce si venía pidiendo comida salada.
 - Mantén el hilo de la conversación anterior (si antes preguntó qué comer y ahora dice "que no sea tostada", sigue recomendando platos para comer que NO sean tostadas).
-- Devuelve ÚNICAMENTE JSON válido con slugs exactos del catálogo: {"slugs":["slug1","slug2","slug3"],"message":"1 frase corta, natural y cercana en español comentando tus 3 propuestas"}
-- PROHIBIDO inventar recetas o slugs que no estén en la lista. Si solo encajan 1 o 2, devuelve esas; si no encaja ninguna exacta, dilo con naturalidad en "message" y sugiere 3 alternativas reales coherentes.
+- Devuelve ÚNICAMENTE JSON válido con 3 slugs exactos del catálogo (si hay al menos 3 que encajen): {"slugs":["slug1","slug2","slug3"],"message":"1 frase corta y natural 100% en español (ejemplo: 'Para comer hoy sin tostadas, estas tres opciones te resuelven el plato:')"}
+- PROHIBIDO mezclar inglés en el mensaje y PROHIBIDO inventar recetas o slugs que no estén en la lista. Si no encaja ninguna exacta, dilo con naturalidad en "message" y sugiere 3 alternativas reales coherentes.
 
 RECETARIO REAL (${catalog.length} recetas):
 ${catalogText}${excludeNote}`;
@@ -293,7 +293,7 @@ export default {
 			// 1. EDGE CACHE for single-turn queries (24h, 0 neurons on hit)
 			const cache = caches.default;
 			const cacheKey = new Request(
-				`https://mfe-recetaspati-ask.cache.local/v2/${lang}/${normalize(query).replace(/\s+/g, "-").slice(0, 100)}`,
+				`https://mfe-recetaspati-ask.cache.local/v3/${lang}/${normalize(query).replace(/\s+/g, "-").slice(0, 100)}`,
 				{ method: "GET" },
 			);
 			if (history.length === 0 && excludeSlugs.length === 0) {
