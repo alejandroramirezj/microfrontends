@@ -233,14 +233,17 @@ export interface EmbedCodeCardProps {
 	paramsByMfe: Record<string, MfeParams>;
 	onChangeParams: (mfeName: string, nextParams: MfeParams) => void;
 	theme?: "dark" | "light";
+	lang?: "es" | "en";
 }
 
 export function EmbedCodeCard({
 	paramsByMfe,
 	onChangeParams,
 	theme = "dark",
+	lang = "es",
 }: EmbedCodeCardProps) {
 	const isLight = theme === "light";
+	const isEn = lang === "en";
 	const [selected, setSelected] = useState(MICROFRONTENDS[0].mfeName);
 	const [searchText, setSearchText] = useState("");
 	const [copied, setCopied] = useState<CopyTarget>(null);
@@ -310,7 +313,7 @@ export function EmbedCodeCard({
 						isLight ? "text-zinc-500" : "text-white/55"
 					}`}
 				>
-					Probar & Embed
+					{isEn ? "Try & Embed" : "Probar & Embed"}
 				</span>
 				<div
 					className={`flex flex-wrap items-center gap-1 rounded-[14px] p-1 ${
@@ -384,8 +387,12 @@ export function EmbedCodeCard({
 							onChange={(e) => setSearchText(e.target.value)}
 							placeholder={
 								active.mfeName === "recetaspati"
-									? "Buscar ingrediente (ej. boniato)..."
-									: "Filtrar raza (ej. shiba, bulldog)..."
+									? isEn
+										? "Search ingredient (e.g. boniato)..."
+										: "Buscar ingrediente (ej. boniato)..."
+									: isEn
+										? "Filter breed (e.g. shiba, bulldog)..."
+										: "Filtrar raza (ej. shiba, bulldog)..."
 							}
 							className={`h-8 w-full rounded-full pr-3 pl-8 text-xs focus:outline-none focus:ring-1 ${
 								isLight
@@ -402,7 +409,7 @@ export function EmbedCodeCard({
 								: "bg-white/10 text-white hover:bg-white/20"
 						}`}
 					>
-						Probar
+						{isEn ? "Try" : "Probar"}
 					</button>
 				</form>
 			)}
@@ -436,7 +443,13 @@ export function EmbedCodeCard({
 							}`}
 						/>
 					)}
-					{copied === "html" ? "Copiado" : "Copiar HTML"}
+					{copied === "html"
+						? isEn
+							? "Copied"
+							: "Copiado"
+						: isEn
+							? "Copy HTML"
+							: "Copiar HTML"}
 				</button>
 				<button
 					type="button"
@@ -450,7 +463,13 @@ export function EmbedCodeCard({
 					) : (
 						<Sparkle className="h-3.5 w-3.5" />
 					)}
-					{copied === "ai" ? "Copiado" : "Prompt IA"}
+					{copied === "ai"
+						? isEn
+							? "Copied"
+							: "Copiado"
+						: isEn
+							? "AI Prompt"
+							: "Prompt IA"}
 				</button>
 			</div>
 		</GalleryCard>

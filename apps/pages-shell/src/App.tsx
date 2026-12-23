@@ -13,6 +13,7 @@ import {
 } from "@/registry/microfrontends";
 
 const THEME_STORAGE_KEY = "mfe_hub_theme";
+const LANG_STORAGE_KEY = "mfe_hub_lang";
 const MASONRY_STORAGE_KEY = "mfe_hub_masonry_v1";
 
 type ColumnsState = [string[], string[], string[], string[]];
@@ -121,6 +122,16 @@ export function App() {
 		}
 	});
 
+	const [lang, setLang] = useState<"es" | "en">(() => {
+		try {
+			return window.localStorage.getItem(LANG_STORAGE_KEY) === "en"
+				? "en"
+				: "es";
+		} catch {
+			return "es";
+		}
+	});
+
 	useEffect(() => {
 		document.documentElement.classList.toggle("light", theme === "light");
 		try {
@@ -131,6 +142,15 @@ export function App() {
 	}, [theme]);
 
 	useEffect(() => {
+		document.documentElement.lang = lang;
+		try {
+			window.localStorage.setItem(LANG_STORAGE_KEY, lang);
+		} catch {
+			// ignore storage errors
+		}
+	}, [lang]);
+
+	useEffect(() => {
 		try {
 			window.localStorage.setItem(MASONRY_STORAGE_KEY, JSON.stringify(columns));
 		} catch {
@@ -139,6 +159,7 @@ export function App() {
 	}, [columns]);
 
 	const isLight = theme === "light";
+	const isEn = lang === "en";
 	const defaultColumns = useMemo(() => buildDefaultColumns(), []);
 	const isCustomLayout = useMemo(
 		() => JSON.stringify(columns) !== JSON.stringify(defaultColumns),
@@ -222,27 +243,35 @@ export function App() {
 
 		return (
 			<>
-				{items.map((item) => (
-					<SortableMfeCard
-						key={item.id}
-						item={item}
-						baseUrl={ROUTER_BASE_URL}
-						params={paramsByMfe[item.mfeName]}
-						theme={theme}
-						isDragging={draggingId === item.id}
-						dropPosition={
-							dropTarget?.kind === "card" && dropTarget.id === item.id
-								? dropTarget.position
-								: null
-						}
-						onDragStart={setDraggingId}
-						onDragOverCard={(id, position) =>
-							setDropTarget({ kind: "card", id, position })
-						}
-						onDropOnCard={handleDropOnCard}
-						onDragEnd={handleDragEnd}
-					/>
-				))}
+				{items.map((item) => {
+					const mfeParams = paramsByMfe[item.mfeName];
+					const effectiveParams: MfeParams | undefined =
+						lang === "en"
+							? { lang: "en", ...mfeParams }
+							: mfeParams;
+					return (
+						<SortableMfeCard
+							key={item.id}
+							item={item}
+							baseUrl={ROUTER_BASE_URL}
+							params={effectiveParams}
+							theme={theme}
+							lang={lang}
+							isDragging={draggingId === item.id}
+							dropPosition={
+								dropTarget?.kind === "card" && dropTarget.id === item.id
+									? dropTarget.position
+									: null
+							}
+							onDragStart={setDraggingId}
+							onDragOverCard={(id, position) =>
+								setDropTarget({ kind: "card", id, position })
+							}
+							onDropOnCard={handleDropOnCard}
+							onDragEnd={handleDragEnd}
+						/>
+					);
+				})}
 
 				{/* Bottom column drop zone — appears while dragging so you can drop at the end of any column */}
 				{draggingId && (
@@ -266,7 +295,7 @@ export function App() {
 									: "border-white/15 text-white/35"
 						}`}
 					>
-						Soltar aquí
+						{isEn ? "Drop here" : "Soltar aquí"}
 					</div>
 				)}
 			</>
@@ -298,8 +327,10 @@ export function App() {
 									<button
 										type="button"
 										onClick={() => setColumns(defaultColumns)}
-										aria-label="Restablecer orden original"
-										title="Restablecer orden"
+										aria-label={
+											isEn ? "Reset original layout" : "Restablecer orden original"
+										}
+										title={isEn ? "Reset layout" : "Restablecer orden"}
 										className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition-colors ${
 											isLight
 												? "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-zinc-950"
@@ -309,13 +340,57 @@ export function App() {
 										<RotateCcw className="h-3.5 w-3.5" />
 									</button>
 								)}
+								<div
+									role="group"
+									aria-label={isEn ? "Language" : "Idioma"}
+									className={`inline-flex h-8 items-center rounded-full p-0.5 text-[11px] font-medium ${
+										isLight ? "bg-zinc-100" : "bg-white/10"
+									}`}
+								>
+									{(["es", "en"] as const).map((code) => {
+										const active = lang === code;
+										return (
+											<button
+												key={code}
+												type="button"
+												onClick={() => setLang(code)}
+												aria-pressed={active}
+												className={`h-7 cursor-pointer rounded-full px-2 uppercase transition-colors ${
+													active
+														? isLight
+															? "bg-zinc-900 text-white"
+															: "bg-white text-black"
+														: isLight
+															? "text-zinc-500 hover:text-zinc-950"
+															: "text-white/60 hover:text-white"
+												}`}
+											>
+												{code}
+											</button>
+										);
+									})}
+								</div>
 								<button
 									type="button"
 									onClick={() => setTheme(isLight ? "dark" : "light")}
 									aria-label={
-										isLight ? "Cambiar a modo oscuro" : "Cambiar a modo claro"
+										isLight
+											? isEn
+												? "Switch to dark mode"
+												: "Cambiar a modo oscuro"
+											: isEn
+												? "Switch to light mode"
+												: "Cambiar a modo claro"
 									}
-									title={isLight ? "Modo oscuro" : "Modo claro"}
+									title={
+										isLight
+											? isEn
+												? "Dark mode"
+												: "Modo oscuro"
+											: isEn
+												? "Light mode"
+												: "Modo claro"
+									}
 									className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition-colors ${
 										isLight
 											? "bg-zinc-100 text-zinc-700 hover:bg-zinc-200 hover:text-zinc-950"
@@ -335,7 +410,9 @@ export function App() {
 								isLight ? "text-zinc-500" : "text-white/60"
 							}`}
 						>
-							Microfrontends interactivos de mis proyectos más divertidos.
+							{isEn
+								? "Interactive microfrontends from my most fun projects."
+								: "Microfrontends interactivos de mis proyectos más divertidos."}
 						</p>
 					</GalleryCard>
 
@@ -355,6 +432,7 @@ export function App() {
 							paramsByMfe={paramsByMfe}
 							onChangeParams={handleChangeParams}
 							theme={theme}
+							lang={lang}
 						/>
 					</div>
 					{renderColumnItems(3)}

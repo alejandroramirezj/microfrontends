@@ -13,6 +13,7 @@ export interface SortableMfeCardProps {
 	baseUrl: string;
 	params?: MfeParams;
 	theme: "dark" | "light";
+	lang?: "es" | "en";
 	isDragging: boolean;
 	dropPosition: DropPosition | null;
 	onDragStart: (id: string) => void;
@@ -26,6 +27,7 @@ export function SortableMfeCard({
 	baseUrl,
 	params,
 	theme,
+	lang = "es",
 	isDragging,
 	dropPosition,
 	onDragStart,
@@ -109,8 +111,16 @@ export function SortableMfeCard({
 				onMouseLeave={() => {
 					if (!isDragging) setHandleArmed(false);
 				}}
-				aria-label={`Arrastrar para mover ${item.title}`}
-				title="Arrastra para mover a cualquier columna"
+				aria-label={
+					lang === "en"
+						? `Drag to move ${item.title}`
+						: `Arrastrar para mover ${item.title}`
+				}
+				title={
+					lang === "en"
+						? "Drag to move to any column"
+						: "Arrastra para mover a cualquier columna"
+				}
 				className={cn(
 					"absolute top-2.5 left-1/2 z-40 inline-flex h-6 -translate-x-1/2 cursor-grab items-center justify-center rounded-full px-2.5 opacity-0 backdrop-blur-md transition-opacity duration-150 group-hover/drag:opacity-100 focus-visible:opacity-100 active:cursor-grabbing",
 					isDragging && "opacity-100",
