@@ -181,6 +181,10 @@ export function RecetasPatiAskWidget({
 	const [lastQuery, setLastQuery] = useState<string | null>(null);
 	const [replyMessage, setReplyMessage] = useState<string>("");
 	const [recipes, setRecipes] = useState<RecipeCardItem[]>([]);
+	const [history, setHistory] = useState<
+		Array<{ role: "user" | "assistant"; content: string }>
+	>([]);
+	const [shownSlugs, setShownSlugs] = useState<string[]>([]);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [expanded, setExpanded] = useState(false);
@@ -211,12 +215,32 @@ export function RecetasPatiAskWidget({
 				const res = await fetch(`${normalizedBase}/api/ask`, {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ query: q, lang: locale }),
+					body: JSON.stringify({
+						query: q,
+						lang: locale,
+						history: history.slice(-4),
+						excludeSlugs: shownSlugs.slice(-9),
+					}),
 				});
 				if (!res.ok) throw new Error(`HTTP ${res.status}`);
 				const data = (await res.json()) as AskRecipesResponse;
-				setReplyMessage(data.message || "");
-				setRecipes(data.recipes ?? []);
+				const nextRecipes = data.recipes ?? [];
+				const nextMsg = data.message || "";
+				setReplyMessage(nextMsg);
+				setRecipes(nextRecipes);
+				const summaryAssistant = `${nextMsg} [${nextRecipes.map((r) => `${r.title} (${r.category})`).join("; ")}]`;
+				setHistory((prev) =>
+					[
+						...prev,
+						{ role: "user" as const, content: q },
+						{ role: "assistant" as const, content: summaryAssistant },
+					].slice(-6),
+				);
+				setShownSlugs((prev) =>
+					Array.from(new Set([...prev, ...nextRecipes.map((r) => r.slug)])).slice(
+						-9,
+					),
+				);
 			} catch {
 				setError(t.error);
 				setRecipes([]);
@@ -224,7 +248,7 @@ export function RecetasPatiAskWidget({
 				setLoading(false);
 			}
 		},
-		[loading, locale, normalizedBase, t.error],
+		[history, loading, locale, normalizedBase, shownSlugs, t.error],
 	);
 
 	useEffect(() => {
@@ -244,6 +268,8 @@ export function RecetasPatiAskWidget({
 		setLastQuery(null);
 		setReplyMessage("");
 		setRecipes([]);
+		setHistory([]);
+		setShownSlugs([]);
 		setError(null);
 		setInput("");
 	}
