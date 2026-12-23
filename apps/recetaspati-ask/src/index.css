@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+@layer base {
+  :host,
+  body {
+    font-family: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+}
+
+.pati-scroll {
+  scrollbar-width: none;
+}
+.pati-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes pati-marquee-left {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes pati-marquee-right {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.pati-marquee-mask {
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    black 7%,
+    black 93%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    black 7%,
+    black 93%,
+    transparent 100%
+  );
+}
+
+.pati-marquee-left {
+  display: flex;
+  width: max-content;
+  animation: pati-marquee-left 32s linear infinite;
+}
+
+.pati-marquee-right {
+  display: flex;
+  width: max-content;
+  animation: pati-marquee-right 36s linear infinite;
+}
+
+.pati-marquee-mask:hover .pati-marquee-left,
+.pati-marquee-mask:hover .pati-marquee-right {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pati-marquee-left,
+  .pati-marquee-right {
+    animation: none;
+  }
+}

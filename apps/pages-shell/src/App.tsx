@@ -27,7 +27,7 @@ type DropTarget =
 const DEFAULT_COLUMNS: ColumnsState = [
 	["profile", "wally", "analytics"],
 	["ask", "perretex", "alejandro-3d", "shrek"],
-	["recetaspati", "clevergy-cards", "github-activity"],
+	["recetaspati-ask", "recetaspati", "clevergy-cards", "github-activity"],
 	["clevergy-game", "strava", "clevergy-carnets"],
 ];
 

@@ -23,8 +23,9 @@
     "build:clevergy-carnets": "npm --workspace=apps/clevergy-carnets run build",
     "build:profile": "npm --workspace=apps/profile run build",
     "build:ask": "npm --workspace=apps/ask run build",
+    "build:recetaspati-ask": "npm --workspace=apps/recetaspati-ask run build",
     "build:pages": "npm --workspace=apps/pages-shell run build",
-    "build": "npm run build:embed && npm run build:perretex && npm run build:recetaspati && npm run build:wally && npm run build:clevergy-cards && npm run build:alejandro-3d && npm run build:clevergy-game && npm run build:analytics && npm run build:shrek && npm run build:github-activity && npm run build:strava && npm run build:clevergy-carnets && npm run build:profile && npm run build:ask && npm run build:pages",
+    "build": "npm run build:embed && npm run build:perretex && npm run build:recetaspati && npm run build:wally && npm run build:clevergy-cards && npm run build:alejandro-3d && npm run build:clevergy-game && npm run build:analytics && npm run build:shrek && npm run build:github-activity && npm run build:strava && npm run build:clevergy-carnets && npm run build:profile && npm run build:ask && npm run build:recetaspati-ask && npm run build:pages",
     "deploy:perretex": "npm --workspace=apps/perretex run deploy",
     "deploy:recetaspati": "npm --workspace=apps/recetaspati run deploy",
     "deploy:wally": "npm --workspace=apps/wally run deploy",
@@ -38,9 +39,10 @@
     "deploy:clevergy-carnets": "npm --workspace=apps/clevergy-carnets run deploy",
     "deploy:profile": "npm --workspace=apps/profile run deploy",
     "deploy:ask": "npm --workspace=apps/ask run deploy",
+    "deploy:recetaspati-ask": "npm --workspace=apps/recetaspati-ask run deploy",
     "deploy:router": "npm --workspace=router run deploy",
     "deploy:pages": "npm --workspace=apps/pages-shell run deploy",
-    "deploy": "npm run build && npm run deploy:perretex && npm run deploy:recetaspati && npm run deploy:wally && npm run deploy:clevergy-cards && npm run deploy:alejandro-3d && npm run deploy:clevergy-game && npm run deploy:analytics && npm run deploy:shrek && npm run deploy:github-activity && npm run deploy:strava && npm run deploy:clevergy-carnets && npm run deploy:profile && npm run deploy:ask && npm run deploy:router && npm run deploy:pages"
+    "deploy": "npm run build && npm run deploy:perretex && npm run deploy:recetaspati && npm run deploy:wally && npm run deploy:clevergy-cards && npm run deploy:alejandro-3d && npm run deploy:clevergy-game && npm run deploy:analytics && npm run deploy:shrek && npm run deploy:github-activity && npm run deploy:strava && npm run deploy:clevergy-carnets && npm run deploy:profile && npm run deploy:ask && npm run deploy:recetaspati-ask && npm run deploy:router && npm run deploy:pages"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260409.1",

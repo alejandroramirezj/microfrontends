@@ -39,6 +39,15 @@ export const MICROFRONTENDS: MicrofrontendItem[] = [
 		aspectClass: "aspect-[4/5]",
 	},
 	{
+		id: "recetaspati-ask",
+		name: "mfe-recetaspati-ask",
+		title: "Pati Ask",
+		route: "/recetaspati-ask",
+		mfeName: "recetaspati-ask",
+		standaloneUrl: `${ROUTER_BASE_URL}/recetaspati-ask`,
+		aspectClass: "aspect-[4/5]",
+	},
+	{
 		id: "perretex",
 		name: "mfe-perretex",
 		title: "Perretex",

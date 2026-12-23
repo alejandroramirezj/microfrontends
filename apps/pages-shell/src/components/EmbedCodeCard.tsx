@@ -29,6 +29,13 @@ export const ASK_PRESETS: PresetOption[] = [
 	},
 ];
 
+export const PATI_ASK_PRESETS: PresetOption[] = [
+	{ id: "default", label: "Por defecto", params: {} },
+	{ id: "compact", label: "Web Pati (compact)", params: { layout: "compact" } },
+	{ id: "cena", label: "Cena hoy", params: { question: "Oye, no sé qué cenar hoy" } },
+	{ id: "dulce", label: "Dulce 15m", params: { question: "algo dulce en 15 min" } },
+];
+
 export const PERRETEX_PRESETS: PresetOption[] = [
 	{ id: "random", label: "Aleatorio", params: {} },
 	{ id: "bulldog", label: "Bulldog", params: { breed: "bulldog" } },
@@ -203,7 +210,14 @@ Al pulsar el carnet gira 180° en 3D entre anverso y reverso, y con el botón �
 - Pregunta inicial automática: question="¿Qué construiste en Clevergy?"
 - Tema claro/oscuro: theme="light" o theme="dark".
 Responde en streaming (SSE) con Workers AI + datos en vivo de tus otros microfrontends.\n`
-													: "";
+													: mfeName === "recetaspati-ask"
+														? `\nAtributos opcionales (ideal arriba en recetaspati.com):
+- Modo barra desplegable en la web de Pati: <mfe-widget name="recetaspati-ask" layout="compact" theme="light" style="--mfe-aspect:auto;--mfe-surface:#ffffff;--mfe-surface-subtle:#FAF7F2;--mfe-fg:#1C1917;--mfe-fg-muted:#78716C;--mfe-border:#E7DFD3"></mfe-widget>
+- Idioma: lang="es" | "en"
+- Color de acento: accent="#E85D2F"
+- Pregunta inicial: question="Oye, no sé qué cenar hoy"
+Conectado en vivo a la BD D1 de recetaspati.com: devuelve 3 cards reales clicables que abren cada receta.\n`
+														: "";
 
 	return `Integra en mi web el microfrontend "${mfeName}" (${title}).
 
@@ -276,7 +290,9 @@ export function EmbedCodeCard({
 													? PROFILE_PRESETS
 													: active.mfeName === "ask"
 														? ASK_PRESETS
-														: PERRETEX_PRESETS;
+														: active.mfeName === "recetaspati-ask"
+															? PATI_ASK_PRESETS
+															: PERRETEX_PRESETS;
 
 	const snippet = buildHtmlSnippet(active.mfeName, currentParams);
 	const aiPrompt = buildAiPrompt(active.mfeName, active.title, currentParams);
