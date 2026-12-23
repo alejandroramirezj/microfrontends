@@ -32,12 +32,13 @@ const SITE_ALIASES: Record<string, string> = {
 
 const CRON_SITES = [
 	"https://recetaspati.com",
+	"https://porfolio.recetaspati.com",
+	"https://alerami.com/es/",
 	"https://perretex.com",
-	"https://docs.clever.gy/playground",
-	"https://shrek-atn.pages.dev",
-	"https://blurgy.pages.dev",
 	"https://regalos.pages.dev",
+	"https://shrek-atn.pages.dev",
 	"https://bombardino1.pages.dev",
+	"https://blurgy.pages.dev",
 ];
 
 function withCors(res: Response): Response {

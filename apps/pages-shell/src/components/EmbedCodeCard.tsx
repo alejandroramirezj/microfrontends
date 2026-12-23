@@ -126,7 +126,13 @@ export const CARNETS_PRESETS: PresetOption[] = [
 
 export const SITE_PREVIEW_SITES: Array<{ id: string; label: string; url: string }> = [
 	{ id: "recetaspati", label: "Recetas Pati", url: "https://recetaspati.com" },
+	{ id: "porfolio-recetaspati", label: "Portfolio Pati", url: "https://porfolio.recetaspati.com" },
 	{ id: "alerami", label: "alerami.com", url: "https://alerami.com/es/" },
+	{ id: "perretex", label: "Perretex", url: "https://perretex.com" },
+	{ id: "mimo", label: "MiMo (Regalos)", url: "https://regalos.pages.dev" },
+	{ id: "shrek", label: "Fiesta Shrek", url: "https://shrek-atn.pages.dev" },
+	{ id: "bombardino", label: "Bombardino", url: "https://bombardino1.pages.dev" },
+	{ id: "blurgy", label: "Blurgy", url: "https://blurgy.pages.dev" },
 ];
 
 export const SITE_PREVIEW_DEVICES: Array<{ id: "both" | "desktop" | "mobile"; label: string }> = [
