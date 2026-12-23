@@ -32,6 +32,7 @@ export function MfeWidget({
 		el.style.display = "block";
 		el.style.width = "100%";
 		el.style.height = "100%";
+		el.style.setProperty("--mfe-aspect", "auto");
 		if (name) el.setAttribute("name", name);
 		if (src) el.setAttribute("src", src);
 		if (baseUrl) el.setAttribute("base-url", baseUrl);

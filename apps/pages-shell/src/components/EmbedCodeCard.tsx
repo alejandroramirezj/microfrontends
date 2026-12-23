@@ -126,6 +126,11 @@ export const CARNETS_PRESETS: PresetOption[] = [
 
 export const SITE_PREVIEW_PRESETS: PresetOption[] = [
 	{
+		id: "recetaspati-both",
+		label: "Recetas Pati · Ambos",
+		params: { url: "https://recetaspati.com", device: "both" },
+	},
+	{
 		id: "recetaspati-desktop",
 		label: "Recetas Pati · Desktop",
 		params: { url: "https://recetaspati.com", device: "desktop" },
@@ -136,6 +141,11 @@ export const SITE_PREVIEW_PRESETS: PresetOption[] = [
 		params: { url: "https://recetaspati.com", device: "mobile" },
 	},
 	{
+		id: "alerami-both",
+		label: "alerami.com · Ambos",
+		params: { url: "https://alerami.com/es/", device: "both" },
+	},
+	{
 		id: "alerami-desktop",
 		label: "alerami.com · Desktop",
 		params: { url: "https://alerami.com/es/", device: "desktop" },
@@ -144,11 +154,6 @@ export const SITE_PREVIEW_PRESETS: PresetOption[] = [
 		id: "alerami-mobile",
 		label: "alerami.com · Mobile",
 		params: { url: "https://alerami.com/es/", device: "mobile" },
-	},
-	{
-		id: "recetaspati-toggle",
-		label: "Con selector Web/Móvil",
-		params: { url: "https://recetaspati.com", device: "desktop", toggle: "true" },
 	},
 ];
 
@@ -164,9 +169,11 @@ function buildHtmlSnippet(mfeName: string, params: MfeParams): string {
 	const style =
 		mfeName === "clevergy-carnets"
 			? "max-width:420px;--mfe-aspect:5/4"
-			: mfeName === "site-preview" && params.device !== "mobile"
-				? "max-width:520px;--mfe-aspect:16/11"
-				: "max-width:380px";
+			: mfeName === "site-preview" && params.device === "mobile"
+				? "max-width:240px;--mfe-aspect:9/19"
+				: mfeName === "site-preview"
+					? "max-width:560px;--mfe-aspect:16/10"
+					: "max-width:380px";
 	return `<script type="module" src="${EMBED_URL}"></script>
 <mfe-widget name="${mfeName}"${attrs} style="${style}"></mfe-widget>`;
 }

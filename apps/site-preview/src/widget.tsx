@@ -38,8 +38,6 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 				embedded
 				url={p.url || p.site}
 				device={p.device || p.mode}
-				toggle={p.toggle}
-				expand={p.expand}
 				theme={p.theme}
 			/>
 		</StrictMode>,

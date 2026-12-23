@@ -140,6 +140,16 @@ export const MICROFRONTENDS: MicrofrontendItem[] = [
 		aspectClass: "aspect-[4/5]",
 	},
 	{
+		id: "site-preview-both",
+		name: "mfe-site-preview",
+		title: "Site Preview (Desktop + Mobile)",
+		route: "/site-preview",
+		mfeName: "site-preview",
+		standaloneUrl: `${ROUTER_BASE_URL}/site-preview?url=https://recetaspati.com&device=both`,
+		aspectClass: "aspect-[16/10]",
+		defaultParams: { url: "https://recetaspati.com", device: "both" },
+	},
+	{
 		id: "site-preview-desktop",
 		name: "mfe-site-preview",
 		title: "Site Preview (Desktop)",
@@ -156,7 +166,7 @@ export const MICROFRONTENDS: MicrofrontendItem[] = [
 		route: "/site-preview",
 		mfeName: "site-preview",
 		standaloneUrl: `${ROUTER_BASE_URL}/site-preview?url=https://recetaspati.com&device=mobile`,
-		aspectClass: "aspect-[4/5]",
+		aspectClass: "aspect-[9/19] max-w-[235px] mx-auto",
 		defaultParams: { url: "https://recetaspati.com", device: "mobile" },
 	},
 	{
