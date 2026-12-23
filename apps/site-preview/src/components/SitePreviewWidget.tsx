@@ -48,13 +48,13 @@ function parseDevice(raw?: string): DeviceMode {
 
 function PhoneMockup({
 	src,
+	frameSrc,
 	domain,
-	size = "card",
 	className = "",
 }: {
 	src: string;
+	frameSrc: string;
 	domain: string;
-	size?: "card" | "both" | "modal";
 	className?: string;
 }) {
 	const imgRef = useRef<HTMLImageElement | null>(null);
@@ -75,88 +75,61 @@ function PhoneMockup({
 		}
 	}, [src]);
 
-	const outerRadius =
-		size === "modal"
-			? "rounded-[44px] p-[9px]"
-			: size === "both"
-				? "rounded-[22px] p-[4px]"
-				: "rounded-[34px] p-[7px]";
-
-	const innerRadius =
-		size === "modal"
-			? "rounded-[35px]"
-			: size === "both"
-				? "rounded-[18px]"
-				: "rounded-[27px]";
-
-	const barHeight =
-		size === "modal" ? "h-[28px]" : size === "both" ? "h-[14px]" : "h-[22px]";
-
-	const islandSize =
-		size === "modal"
-			? "w-[82px] h-[17px]"
-			: size === "both"
-				? "w-[34px] h-[8px]"
-				: "w-[58px] h-[13px]";
-
 	return (
 		<div
-			className={`relative aspect-[9/19.5] bg-[#0d0e12] border-[2px] border-[#323640] flex flex-col ${outerRadius} ${className}`}
+			className={`relative aspect-[389/800] select-none ${className}`}
 			style={{
-				boxShadow: "var(--mfe-shadow, 0 20px 50px rgba(0,0,0,0.45))",
+				filter: "drop-shadow(0 18px 34px rgba(0, 0, 0, 0.42))",
 			}}
 		>
-			{/* Subtle titanium side buttons */}
-			{size !== "both" && (
-				<>
-					<span className="pointer-events-none absolute -left-[3.5px] top-[18%] w-[2.5px] h-[6%] rounded-l bg-[#3e434f]" />
-					<span className="pointer-events-none absolute -left-[3.5px] top-[27%] w-[2.5px] h-[10%] rounded-l bg-[#3e434f]" />
-					<span className="pointer-events-none absolute -right-[3.5px] top-[24%] w-[2.5px] h-[12%] rounded-r bg-[#3e434f]" />
-				</>
-			)}
-
-			<div className={`relative w-full h-full bg-[#f8f6f1] flex flex-col overflow-hidden ${innerRadius}`}>
-				{/* Dynamic Island Safe-Area Bar */}
-				<div className={`shrink-0 w-full flex items-center justify-center bg-[#f8f6f1] ${barHeight}`}>
-					<div className={`rounded-full bg-[#09090b] flex items-center justify-end pr-1 ${islandSize}`}>
-						{size !== "both" && (
-							<span className="w-[4px] h-[4px] rounded-full bg-[#1e293b]" />
-						)}
+			{/* Screen layer positioned behind the real transparent iPhone 18 Pro frame */}
+			<div
+				className="absolute overflow-hidden bg-[#111318]"
+				style={{
+					top: "1.5%",
+					bottom: "1.5%",
+					left: "3.7%",
+					right: "3.7%",
+					borderRadius: "12% / 5.8%",
+				}}
+			>
+				{!loaded && !error && (
+					<div className="absolute inset-0 bg-zinc-200/70 animate-pulse" />
+				)}
+				{error ? (
+					<div className="w-full h-full flex flex-col items-center justify-center p-2 text-center gap-1 text-[10px] text-zinc-400">
+						<span className="font-semibold text-zinc-200 truncate max-w-full">
+							{domain}
+						</span>
 					</div>
-				</div>
-
-				{/* Mobile Screenshot */}
-				<div className="relative flex-1 w-full bg-[#111318] overflow-hidden">
-					{!loaded && !error && (
-						<div className="absolute inset-0 bg-zinc-200/70 animate-pulse" />
-					)}
-					{error ? (
-						<div className="w-full h-full flex flex-col items-center justify-center p-2 text-center gap-1 text-[10px] text-zinc-400">
-							<span className="font-semibold text-zinc-200 truncate max-w-full">{domain}</span>
-						</div>
-					) : (
-						<img
-							ref={imgRef}
-							src={effectiveSrc}
-							alt={`${domain} (mobile)`}
-							onLoad={() => setLoaded(true)}
-							onError={() => {
-								if (retryCount < 2) {
-									setTimeout(() => setRetryCount((c) => c + 1), 2200);
-								} else {
-									setError(true);
-								}
-							}}
-							className={`w-full h-full object-cover object-top transition-opacity duration-200 ${
-								loaded ? "opacity-100" : "opacity-0"
-							}`}
-						/>
-					)}
-				</div>
-
-				{/* Home indicator */}
-				<div className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 w-[34%] h-[3px] rounded-full bg-black/30" />
+				) : (
+					<img
+						ref={imgRef}
+						src={effectiveSrc}
+						alt={`${domain} (mobile)`}
+						onLoad={() => setLoaded(true)}
+						onError={() => {
+							if (retryCount < 2) {
+								setTimeout(() => setRetryCount((c) => c + 1), 2200);
+							} else {
+								setError(true);
+							}
+						}}
+						className={`w-full h-full object-cover object-top transition-opacity duration-200 ${
+							loaded ? "opacity-100" : "opacity-0"
+						}`}
+					/>
+				)}
 			</div>
+
+			{/* Real iPhone 18 Pro transparent frame overlay from Mobile Simulator */}
+			<img
+				src={frameSrc}
+				alt=""
+				aria-hidden="true"
+				draggable={false}
+				className="pointer-events-none relative z-10 block w-full h-full object-contain"
+			/>
 		</div>
 	);
 }
@@ -282,6 +255,7 @@ export function SitePreviewWidget({
 	const base = apiBaseUrl.replace(/\/$/, "");
 	const desktopSrc = `${base}/api/screenshot?url=${encodeURIComponent(targetUrl)}&device=desktop`;
 	const mobileSrc = `${base}/api/screenshot?url=${encodeURIComponent(targetUrl)}&device=mobile`;
+	const iphoneFrameSrc = `${base}/iphone-18-pro-frame.png`;
 
 	const openDialog = () => {
 		setModalDevice(baseDevice);
@@ -302,9 +276,9 @@ export function SitePreviewWidget({
 				>
 					<PhoneMockup
 						src={mobileSrc}
+						frameSrc={iphoneFrameSrc}
 						domain={domain}
-						size={inModal ? "modal" : "card"}
-						className={inModal ? "h-[min(76vh,660px)]" : "h-full max-h-full max-w-full"}
+						className={inModal ? "h-[min(76vh,660px)] w-auto" : "h-full max-h-full max-w-full w-auto"}
 					/>
 				</div>
 			);
@@ -334,8 +308,8 @@ export function SitePreviewWidget({
 						<div className="absolute right-0 bottom-0 w-[25%] z-10">
 							<PhoneMockup
 								src={mobileSrc}
+								frameSrc={iphoneFrameSrc}
 								domain={domain}
-								size={inModal ? "card" : "both"}
 								className="w-full"
 							/>
 						</div>
