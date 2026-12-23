@@ -46,6 +46,7 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 				accent={p.accent}
 				placeholder={p.placeholder}
 				question={p.question}
+				hostElement={ctx.shadowRoot.host}
 			/>
 		</StrictMode>,
 	);

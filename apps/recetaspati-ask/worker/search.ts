@@ -23,7 +23,14 @@ export interface RecipeCardItem {
 	recipeUrl: string;
 }
 
+export interface ParsedIngredient {
+	name: string;
+	quantity?: string;
+}
+
 export interface IndexedRecipe extends RecipeCardItem {
+	ingredients: ParsedIngredient[];
+	steps: string[];
 	normTitle: string;
 	normCategory: string;
 	normIngredients: string;
@@ -140,45 +147,57 @@ function toR2Key(coverImage: string): string {
 	return coverImage.replace(/^\/+/, "").replace(/^media\//, "");
 }
 
-function flattenIngredients(raw: string | null): string {
-	if (!raw) return "";
+function parseStructuredIngredients(raw: string | null): ParsedIngredient[] {
+	if (!raw) return [];
 	try {
 		const parsed = JSON.parse(raw) as unknown;
-		if (!Array.isArray(parsed)) return raw;
+		if (!Array.isArray(parsed)) return [];
 		return parsed
 			.map((item) => {
-				if (typeof item === "string") return item;
-				if (item && typeof item === "object") {
-					const obj = item as { name?: unknown };
-					return typeof obj.name === "string" ? obj.name : "";
+				if (typeof item === "string") {
+					const name = item.trim();
+					return name ? { name } : null;
 				}
-				return "";
+				if (item && typeof item === "object") {
+					const obj = item as { name?: unknown; quantity?: unknown };
+					const name = typeof obj.name === "string" ? obj.name.trim() : "";
+					const quantity =
+						typeof obj.quantity === "string" ? obj.quantity.trim() : undefined;
+					if (name) return { name, quantity: quantity || undefined };
+				}
+				return null;
 			})
-			.join(" ");
+			.filter((x): x is ParsedIngredient => x !== null);
 	} catch {
-		return raw;
+		return [];
 	}
 }
 
-function flattenSteps(raw: string | null): string {
-	if (!raw) return "";
+function parseStructuredSteps(raw: string | null): string[] {
+	if (!raw) return [];
 	try {
 		const parsed = JSON.parse(raw) as unknown;
-		if (!Array.isArray(parsed)) return raw;
+		if (!Array.isArray(parsed)) return [];
 		return parsed
 			.map((item) => {
-				if (typeof item === "string") return item;
+				if (typeof item === "string") return item.trim();
 				if (item && typeof item === "object") {
 					const obj = item as { title?: unknown; body?: unknown; text?: unknown };
-					return [obj.title, obj.body, obj.text]
-						.filter((x): x is string => typeof x === "string")
-						.join(" ");
+					const body =
+						typeof obj.body === "string"
+							? obj.body.trim()
+							: typeof obj.text === "string"
+								? obj.text.trim()
+								: "";
+					const title = typeof obj.title === "string" ? obj.title.trim() : "";
+					if (title && body) return `${title}: ${body}`;
+					return body || title;
 				}
 				return "";
 			})
-			.join(" ");
+			.filter(Boolean);
 	} catch {
-		return raw;
+		return [];
 	}
 }
 
@@ -190,6 +209,8 @@ export function indexRecipeRow(row: RawRecipeRow): IndexedRecipe {
 	const r2Key = row.cover_image ? toR2Key(row.cover_image) : "";
 	const isExternal = row.cover_image?.startsWith("http");
 	const category = row.category?.trim() || "Receta";
+	const ingredients = parseStructuredIngredients(row.ingredients);
+	const steps = parseStructuredSteps(row.steps);
 
 	return {
 		id: row.id,
@@ -201,10 +222,12 @@ export function indexRecipeRow(row: RawRecipeRow): IndexedRecipe {
 		servings: row.servings,
 		imagePath: isExternal ? (row.cover_image as string) : `api/media/${r2Key}`,
 		recipeUrl: `https://recetaspati.com/receta/${row.slug}`,
+		ingredients,
+		steps,
 		normTitle: normalize(row.title),
 		normCategory: normalize(category),
-		normIngredients: normalize(flattenIngredients(row.ingredients)),
-		normSteps: normalize(flattenSteps(row.steps)),
+		normIngredients: normalize(ingredients.map((i) => i.name).join(" ")),
+		normSteps: normalize(steps.join(" ")),
 	};
 }
 

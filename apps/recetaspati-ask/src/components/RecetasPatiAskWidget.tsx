@@ -8,7 +8,9 @@ import {
 	X,
 } from "lucide-react";
 import {
+	Fragment,
 	type FormEvent,
+	type ReactNode,
 	useCallback,
 	useEffect,
 	useRef,
@@ -31,11 +33,30 @@ export interface RecipeCardItem {
 	recipeUrl: string;
 }
 
+interface ParsedIngredient {
+	name: string;
+	quantity?: string;
+}
+
 interface AskRecipesResponse {
 	engine: string;
 	totalCatalog: number;
 	message: string;
 	recipes: RecipeCardItem[];
+	ingredients?: ParsedIngredient[];
+	steps?: string[];
+	quickReplies?: string[];
+}
+
+interface ChatMessage {
+	id: string;
+	role: "user" | "assistant";
+	content: string;
+	recipes?: RecipeCardItem[];
+	ingredients?: ParsedIngredient[];
+	steps?: string[];
+	quickReplies?: string[];
+	loading?: boolean;
 }
 
 export type PatiAskLayout = "card" | "compact" | "full";
@@ -57,7 +78,7 @@ const COPY = {
 	es: {
 		title: "¿Qué cocinamos hoy?",
 		subtitle: "Busca por ingrediente, tiempo o antojo",
-		placeholder: "Ej: no sé qué cenar hoy, algo con boniato...",
+		placeholder: "Ej: no sé qué cenar hoy, ingredientes de...",
 		viewRecipe: "Ver receta",
 		reset: "Nueva búsqueda",
 		expand: "Abrir en grande",
@@ -83,7 +104,7 @@ const COPY = {
 	en: {
 		title: "What shall we cook?",
 		subtitle: "Search by ingredient, time, or craving",
-		placeholder: "e.g. quick dinner tonight, something with sweet potato...",
+		placeholder: "e.g. quick dinner tonight, ingredients for...",
 		viewRecipe: "View recipe",
 		reset: "New search",
 		expand: "Expand",
@@ -118,6 +139,23 @@ function resolveMediaUrl(imagePath: string, apiBaseUrl: string): string {
 function isOnRecetasPatiHost(): boolean {
 	if (typeof window === "undefined") return false;
 	return window.location.hostname.toLowerCase().includes("recetaspati.com");
+}
+
+function renderBold(text: string): ReactNode {
+	const parts = text.split(/(\*\*[^*]+\*\*)/g);
+	return parts.map((p, idx) => {
+		if (p.startsWith("**") && p.endsWith("**") && p.length > 4) {
+			return (
+				<strong
+					key={idx}
+					className="font-semibold text-[var(--mfe-fg,#ffffff)]"
+				>
+					{p.slice(2, -2)}
+				</strong>
+			);
+		}
+		return <Fragment key={idx}>{p}</Fragment>;
+	});
 }
 
 function MarqueeRow({
@@ -178,19 +216,16 @@ export function RecetasPatiAskWidget({
 	const sameTab = isOnRecetasPatiHost();
 
 	const [input, setInput] = useState("");
-	const [lastQuery, setLastQuery] = useState<string | null>(null);
-	const [replyMessage, setReplyMessage] = useState<string>("");
-	const [recipes, setRecipes] = useState<RecipeCardItem[]>([]);
-	const [history, setHistory] = useState<
-		Array<{ role: "user" | "assistant"; content: string }>
-	>([]);
+	const [messages, setMessages] = useState<ChatMessage[]>([]);
+	const [lastSlugs, setLastSlugs] = useState<string[]>([]);
 	const [shownSlugs, setShownSlugs] = useState<string[]>([]);
 	const [loading, setLoading] = useState(false);
-	const [error, setError] = useState<string | null>(null);
 	const [expanded, setExpanded] = useState(false);
 	const [avatarOk, setAvatarOk] = useState(true);
 
 	const dialogRef = useRef<HTMLDialogElement | null>(null);
+	const cardScrollRef = useRef<HTMLDivElement | null>(null);
+	const modalScrollRef = useRef<HTMLDivElement | null>(null);
 	const initialSentRef = useRef<string | null>(null);
 	const normalizedBase = apiBaseUrl.replace(/\/+$/, "");
 
@@ -201,15 +236,49 @@ export function RecetasPatiAskWidget({
 		else if (!expanded && dialog.open) dialog.close();
 	}, [expanded]);
 
+	useEffect(() => {
+		const el = expanded ? modalScrollRef.current : cardScrollRef.current;
+		if (el) el.scrollTop = el.scrollHeight;
+	}, [messages, expanded]);
+
 	const runSearch = useCallback(
 		async (rawText: string) => {
 			const q = rawText.trim();
 			if (!q || loading) return;
 
-			setLastQuery(q);
+			const userMsg: ChatMessage = {
+				id: `u-${Date.now()}`,
+				role: "user",
+				content: q,
+			};
+			const assistantId = `a-${Date.now() + 1}`;
+			const placeholderMsg: ChatMessage = {
+				id: assistantId,
+				role: "assistant",
+				content: t.loading,
+				loading: true,
+			};
+
+			// Build rich structured conversation history (including exact titles & slugs shown)
+			const historyPayload = messages
+				.filter((m) => !m.loading)
+				.slice(-6)
+				.map((m) => {
+					if (m.role === "assistant" && m.recipes?.length) {
+						const list = m.recipes
+							.map((r, i) => `${i + 1}. "${r.title}" (slug: ${r.slug}, cat: ${r.category})`)
+							.join(" | ");
+						return {
+							role: "assistant" as const,
+							content: `${m.content} Recetas mostradas: ${list}`,
+						};
+					}
+					return { role: m.role, content: m.content };
+				});
+
+			setMessages((prev) => [...prev, userMsg, placeholderMsg]);
 			setInput("");
 			setLoading(true);
-			setError(null);
 
 			try {
 				const res = await fetch(`${normalizedBase}/api/ask`, {
@@ -218,37 +287,51 @@ export function RecetasPatiAskWidget({
 					body: JSON.stringify({
 						query: q,
 						lang: locale,
-						history: history.slice(-4),
+						history: historyPayload,
+						lastSlugs,
 						excludeSlugs: shownSlugs.slice(-9),
 					}),
 				});
 				if (!res.ok) throw new Error(`HTTP ${res.status}`);
 				const data = (await res.json()) as AskRecipesResponse;
 				const nextRecipes = data.recipes ?? [];
-				const nextMsg = data.message || "";
-				setReplyMessage(nextMsg);
-				setRecipes(nextRecipes);
-				const summaryAssistant = `${nextMsg} [${nextRecipes.map((r) => `${r.title} (${r.category})`).join("; ")}]`;
-				setHistory((prev) =>
-					[
-						...prev,
-						{ role: "user" as const, content: q },
-						{ role: "assistant" as const, content: summaryAssistant },
-					].slice(-6),
-				);
-				setShownSlugs((prev) =>
-					Array.from(new Set([...prev, ...nextRecipes.map((r) => r.slug)])).slice(
-						-9,
+
+				setMessages((prev) =>
+					prev.map((m) =>
+						m.id === assistantId
+							? {
+									...m,
+									content: data.message || "",
+									recipes: nextRecipes,
+									ingredients: data.ingredients,
+									steps: data.steps,
+									quickReplies: data.quickReplies,
+									loading: false,
+								}
+							: m,
 					),
 				);
+
+				if (nextRecipes.length > 0) {
+					const slugs = nextRecipes.map((r) => r.slug);
+					setLastSlugs(slugs);
+					setShownSlugs((prev) =>
+						Array.from(new Set([...prev, ...slugs])).slice(-9),
+					);
+				}
 			} catch {
-				setError(t.error);
-				setRecipes([]);
+				setMessages((prev) =>
+					prev.map((m) =>
+						m.id === assistantId
+							? { ...m, content: t.error, loading: false }
+							: m,
+					),
+				);
 			} finally {
 				setLoading(false);
 			}
 		},
-		[history, loading, locale, normalizedBase, shownSlugs, t.error],
+		[lastSlugs, loading, locale, messages, normalizedBase, shownSlugs, t.error, t.loading],
 	);
 
 	useEffect(() => {
@@ -265,52 +348,20 @@ export function RecetasPatiAskWidget({
 	}
 
 	function handleReset() {
-		setLastQuery(null);
-		setReplyMessage("");
-		setRecipes([]);
-		setHistory([]);
+		setMessages([]);
+		setLastSlugs([]);
 		setShownSlugs([]);
-		setError(null);
 		setInput("");
 	}
 
-	function renderCards(useGrid: boolean) {
-		if (loading) {
-			return (
-				<div
-					className={cn(
-						useGrid
-							? "grid grid-cols-1 gap-2.5 sm:grid-cols-3"
-							: "flex flex-col gap-2",
-					)}
-				>
-					{[0, 1, 2].map((i) => (
-						<div
-							key={i}
-							className={cn(
-								"animate-pulse rounded-xl bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.07))]",
-								useGrid ? "h-44" : "h-[66px]",
-							)}
-						/>
-					))}
-				</div>
-			);
-		}
-
-		if (error) {
-			return (
-				<p className="text-xs text-red-400">
-					{error}
-				</p>
-			);
-		}
-
+	function renderRecipeCards(recipes: RecipeCardItem[], useGrid: boolean) {
 		if (recipes.length === 0) return null;
+		const single = recipes.length === 1;
 
 		return (
 			<div
 				className={cn(
-					useGrid
+					useGrid && !single
 						? "grid grid-cols-1 gap-2.5 sm:grid-cols-3"
 						: "flex flex-col gap-2",
 				)}
@@ -329,15 +380,15 @@ export function RecetasPatiAskWidget({
 							rel={sameTab ? undefined : "noreferrer"}
 							className={cn(
 								"group/card flex overflow-hidden rounded-xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))] transition-all hover:border-[var(--pati-accent,#E85D2F)]/60",
-								useGrid ? "sm:flex-col" : "items-center",
+								useGrid && !single ? "sm:flex-col" : "items-center",
 							)}
 						>
 							<div
 								className={cn(
 									"relative shrink-0 overflow-hidden bg-black/20",
-									useGrid
+									useGrid && !single
 										? "h-20 w-24 sm:h-32 sm:w-full"
-										: "h-[66px] w-[66px]",
+										: "h-[64px] w-[64px]",
 								)}
 							>
 								{imgSrc && (
@@ -353,7 +404,7 @@ export function RecetasPatiAskWidget({
 							<div
 								className={cn(
 									"flex min-w-0 flex-1 flex-col justify-between",
-									useGrid ? "p-2.5" : "px-3 py-2",
+									useGrid && !single ? "p-2.5" : "px-3 py-2",
 								)}
 							>
 								<div className="min-w-0">
@@ -370,7 +421,7 @@ export function RecetasPatiAskWidget({
 									)}
 								</div>
 
-								{useGrid && (
+								{useGrid && !single && (
 									<span
 										className="mt-2 inline-flex items-center gap-0.5 text-[11px] font-semibold"
 										style={{ color: "var(--pati-accent, #E85D2F)" }}
@@ -381,7 +432,7 @@ export function RecetasPatiAskWidget({
 								)}
 							</div>
 
-							{!useGrid && (
+							{(!useGrid || single) && (
 								<div className="pr-2.5 text-[var(--mfe-fg-muted,rgba(255,255,255,0.45))] transition-colors group-hover/card:text-[var(--pati-accent,#E85D2F)]">
 									<ArrowUpRight className="h-4 w-4 shrink-0" />
 								</div>
@@ -394,7 +445,7 @@ export function RecetasPatiAskWidget({
 	}
 
 	function renderBody(isModal: boolean) {
-		const hasResults = Boolean(lastQuery);
+		const hasMessages = messages.length > 0;
 		const useGrid = isModal || isCompact || layout === "full";
 		const padX = resolvedSize === "lg" || isModal ? "px-5" : "px-4";
 
@@ -405,7 +456,7 @@ export function RecetasPatiAskWidget({
 					className={cn(
 						"flex shrink-0 items-center justify-between gap-2",
 						padX,
-						hasResults
+						hasMessages
 							? "border-b border-[var(--mfe-border,rgba(255,255,255,0.1))] pb-2.5"
 							: "pb-1.5",
 						embedded && !isModal && layout === "card" ? "pt-6" : "pt-3.5",
@@ -438,7 +489,7 @@ export function RecetasPatiAskWidget({
 					</div>
 
 					<div className="flex shrink-0 items-center gap-1.5">
-						{hasResults && (
+						{hasMessages && (
 							<button
 								type="button"
 								onClick={handleReset}
@@ -465,25 +516,109 @@ export function RecetasPatiAskWidget({
 					</div>
 				</div>
 
-				{/* Results or Marquee */}
-				{hasResults ? (
+				{/* Conversation Thread or Marquee */}
+				{hasMessages ? (
 					<div
+						ref={isModal ? modalScrollRef : cardScrollRef}
 						className={cn(
-							"pati-scroll min-h-0 flex-1 overflow-y-auto py-3 space-y-2.5",
+							"pati-scroll min-h-0 flex-1 overflow-y-auto py-3",
+							isCompact && !isModal && "max-h-[460px]",
 							padX,
 						)}
 					>
-						<div className="flex justify-end">
-							<span className="max-w-[85%] rounded-2xl rounded-br-md bg-[var(--mfe-btn-bg,#ffffff)] px-3 py-1.5 text-[12px] font-medium leading-snug text-[var(--mfe-btn-fg,#000000)]">
-								{lastQuery}
-							</span>
+						<div className="flex flex-col gap-3.5">
+							{messages.map((msg) =>
+								msg.role === "user" ? (
+									<div key={msg.id} className="flex justify-end">
+										<span className="max-w-[85%] rounded-2xl rounded-br-md bg-[var(--mfe-btn-bg,#ffffff)] px-3 py-1.5 text-[12px] font-medium leading-snug text-[var(--mfe-btn-fg,#000000)]">
+											{msg.content}
+										</span>
+									</div>
+								) : (
+									<div key={msg.id} className="flex flex-col gap-2.5">
+										<p className="text-[12.5px] leading-snug text-[var(--mfe-fg,#ffffff)]/85">
+											{renderBold(msg.content)}
+										</p>
+
+										{msg.loading && (
+											<div
+												className={cn(
+													useGrid
+														? "grid grid-cols-1 gap-2.5 sm:grid-cols-3"
+														: "flex flex-col gap-2",
+												)}
+											>
+												{[0, 1, 2].map((i) => (
+													<div
+														key={i}
+														className={cn(
+															"animate-pulse rounded-xl bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.07))]",
+															useGrid ? "h-36" : "h-[64px]",
+														)}
+													/>
+												))}
+											</div>
+										)}
+
+										{/* Exact D1 ingredients list */}
+										{msg.ingredients && msg.ingredients.length > 0 && (
+											<ul className="divide-y divide-[var(--mfe-border,rgba(255,255,255,0.08))] rounded-xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] px-3 py-1">
+												{msg.ingredients.map((ing, i) => (
+													<li
+														key={`${ing.name}-${i}`}
+														className="flex items-baseline justify-between gap-3 py-1.5 text-[12px]"
+													>
+														<span className="text-[var(--mfe-fg,#ffffff)]/90">
+															{ing.name}
+														</span>
+														{ing.quantity && (
+															<span className="shrink-0 text-[11px] font-medium tabular-nums text-[var(--mfe-fg-muted,rgba(255,255,255,0.55))]">
+																{ing.quantity}
+															</span>
+														)}
+													</li>
+												))}
+											</ul>
+										)}
+
+										{/* Exact D1 steps list */}
+										{msg.steps && msg.steps.length > 0 && (
+											<ol className="space-y-1.5 rounded-xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] p-3 text-[12px] leading-relaxed text-[var(--mfe-fg,#ffffff)]/85">
+												{msg.steps.map((step, i) => (
+													<li key={i} className="flex gap-2">
+														<span
+															className="font-semibold tabular-nums"
+															style={{ color: "var(--pati-accent, #E85D2F)" }}
+														>
+															{i + 1}.
+														</span>
+														<span>{step}</span>
+													</li>
+												))}
+											</ol>
+										)}
+
+										{/* Disambiguation quick-reply chips when multiple recipes were shown */}
+										{msg.quickReplies && msg.quickReplies.length > 0 && (
+											<div className="flex flex-wrap gap-1.5">
+												{msg.quickReplies.map((qr) => (
+													<button
+														key={qr}
+														type="button"
+														onClick={() => void runSearch(qr)}
+														className="cursor-pointer rounded-full border border-[var(--mfe-border,rgba(255,255,255,0.12))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.06))] px-3 py-1.5 text-left text-[11.5px] font-medium text-[var(--mfe-fg,#ffffff)] transition-colors hover:border-transparent hover:bg-[var(--pati-accent,#E85D2F)] hover:text-white"
+													>
+														{qr}
+													</button>
+												))}
+											</div>
+										)}
+
+										{msg.recipes && renderRecipeCards(msg.recipes, useGrid)}
+									</div>
+								),
+							)}
 						</div>
-
-						<p className="text-[12.5px] leading-snug text-[var(--mfe-fg,#ffffff)]/85">
-							{loading ? t.loading : replyMessage}
-						</p>
-
-						{renderCards(useGrid)}
 					</div>
 				) : (
 					<div
@@ -508,7 +643,10 @@ export function RecetasPatiAskWidget({
 				)}
 
 				{/* Input bar */}
-				<form onSubmit={handleSubmit} className={cn("shrink-0 pb-3.5 pt-1.5", padX)}>
+				<form
+					onSubmit={handleSubmit}
+					className={cn("shrink-0 pb-3.5 pt-1.5", padX)}
+				>
 					<div className="flex items-center gap-1.5 rounded-full border border-[var(--mfe-border,rgba(255,255,255,0.12))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.06))] py-1.5 pl-3.5 pr-1.5 transition-colors focus-within:border-[var(--pati-accent,#E85D2F)]/60">
 						<input
 							type="text"
@@ -566,7 +704,7 @@ export function RecetasPatiAskWidget({
 					if (e.target === dialogRef.current) setExpanded(false);
 				}}
 				style={{ "--pati-accent": accent } as React.CSSProperties}
-				className="m-auto h-[min(620px,86dvh)] w-[min(680px,94vw)] overflow-hidden rounded-[24px] border border-[var(--mfe-border,rgba(255,255,255,0.12))] bg-[var(--mfe-surface,#141414)] p-0 text-[var(--mfe-fg,#ffffff)] shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-xs"
+				className="m-auto h-[min(640px,86dvh)] w-[min(680px,94vw)] overflow-hidden rounded-[24px] border border-[var(--mfe-border,rgba(255,255,255,0.12))] bg-[var(--mfe-surface,#141414)] p-0 text-[var(--mfe-fg,#ffffff)] shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-xs"
 			>
 				<div className="flex h-full w-full flex-col">{renderBody(true)}</div>
 			</dialog>
