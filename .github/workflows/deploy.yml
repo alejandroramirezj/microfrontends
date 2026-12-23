@@ -69,6 +69,7 @@ jobs:
         run: npm run build:embed
 
       - name: Build and deploy changed MFE Workers
+        if: env.CLOUDFLARE_API_TOKEN != ''
         shell: bash
         run: |
           if [ "${{ steps.changed.outputs.all }}" = "true" ]; then
@@ -84,11 +85,17 @@ jobs:
           done
 
       - name: Deploy Router Worker
-        if: steps.changed.outputs.all == 'true' || steps.changed.outputs.router == 'true'
+        if: env.CLOUDFLARE_API_TOKEN != '' && (steps.changed.outputs.all == 'true' || steps.changed.outputs.router == 'true')
         run: npx wrangler deploy -c router/wrangler.jsonc
 
       - name: Build and deploy Hub (Cloudflare Pages)
-        if: steps.changed.outputs.all == 'true' || steps.changed.outputs.pages == 'true'
+        if: env.CLOUDFLARE_API_TOKEN != '' && (steps.changed.outputs.all == 'true' || steps.changed.outputs.pages == 'true')
         run: |
           npm run build:pages
           npx wrangler pages deploy apps/pages-shell/dist --project-name=microfrontends-hub --branch=main
+
+      - name: Verify builds when CLOUDFLARE_API_TOKEN is not set
+        if: env.CLOUDFLARE_API_TOKEN == ''
+        run: |
+          echo "::notice::CLOUDFLARE_API_TOKEN no está configurado en GitHub Secrets; se omite el deploy automático desde Actions (el Hub ya se despliega desde Cloudflare Pages)."
+          npm run build:embed && npm run build:pages
