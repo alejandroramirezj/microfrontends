@@ -102,15 +102,13 @@ async function captureFreshScreenshot(
 			ml.searchParams.set("viewport.width", "390");
 			ml.searchParams.set("viewport.height", "844");
 			ml.searchParams.set("viewport.isMobile", "true");
-			ml.searchParams.set("viewport.deviceScaleFactor", "2");
 		} else {
 			ml.searchParams.set("viewport.width", "1280");
 			ml.searchParams.set("viewport.height", "800");
-			ml.searchParams.set("viewport.deviceScaleFactor", "1.5");
 		}
 
 		const res = await fetch(ml.toString(), {
-			headers: { "User-Agent": "alerami-site-preview/1.0" },
+			headers: { Accept: "image/*,*/*" },
 			redirect: "follow",
 		});
 		const ct = res.headers.get("content-type") || "";
@@ -230,7 +228,7 @@ export default {
 			);
 		}
 
-		if (pathname === "/api/screenshot" && request.method === "GET") {
+		if (pathname === "/api/screenshot" && (request.method === "GET" || request.method === "HEAD")) {
 			const targetUrl = normalizeTargetUrl(url.searchParams.get("url"));
 			if (!targetUrl) {
 				return Response.json(
