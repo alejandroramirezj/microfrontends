@@ -84,7 +84,7 @@ function PhoneMockup({
 		>
 			{/* Screen layer positioned behind the real transparent iPhone 18 Pro frame */}
 			<div
-				className="absolute overflow-hidden bg-[#111318]"
+				className="absolute flex flex-col overflow-hidden bg-[#111318]"
 				style={{
 					top: "1.5%",
 					bottom: "1.5%",
@@ -93,33 +93,51 @@ function PhoneMockup({
 					borderRadius: "12% / 5.8%",
 				}}
 			>
-				{!loaded && !error && (
-					<div className="absolute inset-0 bg-zinc-200/70 animate-pulse" />
-				)}
-				{error ? (
-					<div className="w-full h-full flex flex-col items-center justify-center p-2 text-center gap-1 text-[10px] text-zinc-400">
-						<span className="font-semibold text-zinc-200 truncate max-w-full">
-							{domain}
-						</span>
-					</div>
-				) : (
-					<img
-						ref={imgRef}
-						src={effectiveSrc}
-						alt={`${domain} (mobile)`}
-						onLoad={() => setLoaded(true)}
-						onError={() => {
-							if (retryCount < 2) {
-								setTimeout(() => setRetryCount((c) => c + 1), 2200);
-							} else {
-								setError(true);
-							}
-						}}
-						className={`w-full h-full object-cover object-top transition-opacity duration-200 ${
-							loaded ? "opacity-100" : "opacity-0"
-						}`}
-					/>
-				)}
+				{/* iOS Safe-Area strip behind Dynamic Island, auto-matching the site's top 1px background */}
+				<div
+					className="relative w-full shrink-0 overflow-hidden"
+					style={{ height: "6.4%" }}
+				>
+					{loaded && !error && (
+						<img
+							src={effectiveSrc}
+							alt=""
+							aria-hidden="true"
+							className="w-full h-full object-cover object-top scale-y-[50] origin-top"
+						/>
+					)}
+				</div>
+
+				{/* Mobile Screenshot cleanly below Dynamic Island */}
+				<div className="relative flex-1 min-h-0 w-full overflow-hidden">
+					{!loaded && !error && (
+						<div className="absolute inset-0 bg-zinc-200/70 animate-pulse" />
+					)}
+					{error ? (
+						<div className="w-full h-full flex flex-col items-center justify-center p-2 text-center gap-1 text-[10px] text-zinc-400">
+							<span className="font-semibold text-zinc-200 truncate max-w-full">
+								{domain}
+							</span>
+						</div>
+					) : (
+						<img
+							ref={imgRef}
+							src={effectiveSrc}
+							alt={`${domain} (mobile)`}
+							onLoad={() => setLoaded(true)}
+							onError={() => {
+								if (retryCount < 2) {
+									setTimeout(() => setRetryCount((c) => c + 1), 2200);
+								} else {
+									setError(true);
+								}
+							}}
+							className={`w-full h-full object-cover object-top transition-opacity duration-200 ${
+								loaded ? "opacity-100" : "opacity-0"
+							}`}
+						/>
+					)}
+				</div>
 			</div>
 
 			{/* Real iPhone 18 Pro transparent frame overlay from Mobile Simulator */}
