@@ -96,10 +96,34 @@ const DETAIL_STOPWORDS = new Set([
 	"de",
 	"del",
 	"para",
+	"con",
+	"sin",
+	"por",
+	"favor",
+	"porfa",
+	"una",
+	"uno",
+	"unos",
+	"unas",
 	"ingredientes",
 	"ingrediente",
+	"cantidad",
+	"cantidades",
+	"medidas",
 	"lleva",
+	"llevan",
 	"necesito",
+	"tiene",
+	"tienen",
+	"puedes",
+	"decir",
+	"decirme",
+	"pasame",
+	"cuentame",
+	"quiero",
+	"saber",
+	"lista",
+	"compra",
 	"pasos",
 	"paso",
 	"como",
@@ -109,6 +133,8 @@ const DETAIL_STOPWORDS = new Set([
 	"preparo",
 	"preparacion",
 	"receta",
+	"recetas",
+	"plato",
 	"dame",
 	"dime",
 	"ver",
@@ -122,11 +148,15 @@ const DETAIL_STOPWORDS = new Set([
 	"make",
 	"for",
 	"of",
+	"with",
 	"recipe",
 	"esta",
 	"esa",
 	"ese",
 	"esto",
+	"aquella",
+	"ultima",
+	"anterior",
 ]);
 
 function findBestTitleMatch(
@@ -138,18 +168,24 @@ function findBestTitleMatch(
 		.filter((w) => w.length >= 3 && !DETAIL_STOPWORDS.has(w));
 	if (qTokens.length === 0) return null;
 
+	const joined = qTokens.join(" ");
 	let best: { recipe: IndexedRecipe; score: number } | null = null;
 	for (const r of candidates) {
-		// Exact full title containment wins immediately
-		if (normQuery.includes(r.normTitle) || r.normTitle.includes(qTokens.join(" "))) {
+		// Exact full title containment (or multi-token phrase match) wins immediately
+		if (
+			normQuery.includes(r.normTitle) ||
+			(qTokens.length >= 2 && r.normTitle.includes(joined))
+		) {
 			const s = 20 + qTokens.length * 4;
 			if (!best || s > best.score) best = { recipe: r, score: s };
 			continue;
 		}
-		const titleWords = r.normTitle.split(/\s+/).filter((w) => w.length >= 3);
+		const titleWords = r.normTitle
+			.split(/\s+/)
+			.filter((w) => w.length >= 3 && !DETAIL_STOPWORDS.has(w));
 		let hits = 0;
 		for (const q of qTokens) {
-			if (titleWords.some((tw) => tw === q || tw.startsWith(q) || q.startsWith(tw))) {
+			if (titleWords.some((tw) => tw === q || (q.length >= 4 && (tw.startsWith(q) || q.startsWith(tw))))) {
 				hits++;
 			}
 		}
@@ -162,7 +198,7 @@ function findBestTitleMatch(
 	}
 
 	// Require strong confidence so we never match the wrong recipe
-	if (!best || best.score < 5.5) return null;
+	if (!best || best.score < 6) return null;
 	return best;
 }
 
@@ -246,7 +282,27 @@ function resolveRecipeDetailQuery(
 		};
 	}
 
-	if (!target) return null;
+	// 5. No recipes in context and no recipe title matched (e.g. "dame los ingredientes") -> ask which recipe!
+	if (!target) {
+		const isPureDetailAsk =
+			norm
+				.split(/\s+/)
+				.filter((w) => w.length >= 3 && !DETAIL_STOPWORDS.has(w)).length === 0;
+		if (isPureDetailAsk) {
+			return {
+				engine: "d1-clarify",
+				message: wantsSteps
+					? isEn
+						? "Which recipe would you like the steps for? Tell me its name."
+						: "¿De qué receta quieres ver los pasos? Dime el nombre de la receta."
+					: isEn
+						? "Which recipe would you like the ingredients for? Tell me its name."
+						: "¿De qué receta quieres ver los ingredientes? Dime el nombre de la receta.",
+				recipes: [],
+			};
+		}
+		return null;
+	}
 
 	// Return EXACT ingredients / steps from D1 (0% hallucination, 0 neurons)
 	if (wantsSteps && !wantsIngredients) {
@@ -271,16 +327,24 @@ function resolveRecipeDetailQuery(
 	};
 }
 
+// Ultra-compact catalog with numeric indices so input tokens drop ~45% and output tokens drop ~60%
+let cachedCompactCatalog: { ref: IndexedRecipe[]; text: string } | null = null;
+
 function buildCompactCatalog(catalog: IndexedRecipe[]): string {
-	return catalog
-		.map((r) => {
-			const ingPreview = r.ingredients
-				.slice(0, 8)
+	if (cachedCompactCatalog && cachedCompactCatalog.ref === catalog) {
+		return cachedCompactCatalog.text;
+	}
+	const text = catalog
+		.map((r, idx) => {
+			const ing = r.ingredients
+				.slice(0, 6)
 				.map((i) => i.name)
 				.join(", ");
-			return `- slug="${r.slug}" | "${r.title}" | cat: ${r.category}${r.timeLabel ? ` | ${r.timeLabel}` : ""}${ingPreview ? ` | ing: ${ingPreview}` : ""}`;
+			return `${idx}|${r.title}|${r.category}${ing ? `|${ing}` : ""}`;
 		})
 		.join("\n");
+	cachedCompactCatalog = { ref: catalog, text };
+	return text;
 }
 
 async function aiRecommendRecipes(
@@ -292,48 +356,51 @@ async function aiRecommendRecipes(
 	env: Env,
 ): Promise<{ message: string; recipes: RecipeCardItem[] } | null> {
 	const catalogText = buildCompactCatalog(catalog);
-	const bySlug = new Map(catalog.map((r) => [r.slug, r]));
-	const excludeNote =
-		excludeSlugs.length > 0
-			? `\nRECETAS YA MOSTRADAS EN ESTA CONVERSACIÓN (no las repitas salvo que pidan una de ellas): ${excludeSlugs.join(", ")}`
-			: "";
+	const slugToIdx = new Map(catalog.map((r, i) => [r.slug, i]));
+	const excludeIds = excludeSlugs
+		.map((s) => slugToIdx.get(s))
+		.filter((id): id is number => id !== undefined);
 
+	// Keep systemPrompt 100% STATIC so Workers AI Prefix Caching reuses the prefill KV cache!
 	const systemPrompt =
 		lang === "en"
-			? `You are Pati's culinary assistant on recetaspati.com. You see the ENTIRE real catalog of published recipes below.
-Use real culinary common sense and strictly follow conversation context and constraints:
-- Distinguish meal types naturally: "Tostadas" (toasts) and "Pan de masa madre" (bread) are breakfast/snacks/light bites—do NOT suggest toasts when someone asks what to have for lunch unless they ask for toasts. For lunch or dinner, pick actual savory dishes ("Cenas sanas", "Salado", "Ensaladas", "Cremas", or savory mains). For sweet cravings, pick "Postres" or sweet recipes.
-- Respect NEGATIONS strictly (e.g., "not toast", "no egg", "nothing sweet"): NEVER include excluded categories, ingredients, or words.
-- Maintain multi-turn context from the conversation history below.
-- Return ONLY valid JSON with up to 3 exact slugs from the catalog: {"slugs":["slug1","slug2","slug3"],"message":"1 short, natural sentence 100% in English"}
-- NEVER invent recipes or slugs not listed below.
+			? `You are Pati's culinary assistant on recetaspati.com. Pick up to 3 real recipes from the numbered catalog below (format: ID|Title|Category|Key ingredients).
+Rules:
+- Use culinary common sense: "Tostadas" (toasts) and "Pan de masa madre" are breakfast/snacks, NOT lunch mains unless asked. For lunch/dinner pick savory dishes ("Cenas sanas", "Salado", "Ensaladas", "Cremas", savory "Ideas para Navidad"). For sweet cravings pick "Postres".
+- Respect NEGATIONS strictly ("not toast", "no egg", "nothing sweet").
+- Follow conversation history naturally.
+- Return ONLY JSON: {"ids":[1,2,3],"message":"1 short sentence in English"}. NEVER invent IDs.
 
-REAL CATALOG (${catalog.length} recipes):
-${catalogText}${excludeNote}`
-			: `Eres el asistente culinario de Pati en recetaspati.com. Tienes delante TODO el recetario real publicado.
-Usa sentido común gastronómico real y cumple TODAS las restricciones y el hilo de la conversación anterior:
-- Distingue bien los momentos de comida: las "Tostadas" y "Pan de masa madre" son desayunos/meriendas o cenas muy informales; NO recomiendes tostadas cuando alguien pregunta qué comer al mediodía (salvo que pida tostadas). Para comer o cenar prioriza platos salados de verdad ("Cenas sanas", "Salado", "Ensaladas", "Cremas" o platos salados de "Ideas para Navidad"). Para algo dulce, elige "Postres" o dulces.
-- Respeta ESTRICTAMENTE las negaciones ("que no sea tostada", "sin huevo", "nada dulce"): NUNCA incluyas categorías ni ingredientes descartados.
-- Sigue el hilo de la conversación anterior (por ejemplo, si antes preguntó qué comer y ahora dice "algo más rápido" o "con pollo", mantén que busca comida salada y aplica el nuevo filtro).
-- Devuelve ÚNICAMENTE JSON válido con 3 slugs exactos del catálogo (si hay al menos 3 que encajen): {"slugs":["slug1","slug2","slug3"],"message":"1 frase corta y natural 100% en español (ejemplo: 'Para comer hoy sin tostadas, estas tres opciones te resuelven el plato:')"}
-- PROHIBIDO mezclar inglés en el mensaje y PROHIBIDO inventar recetas o slugs que no estén en la lista.
+CATALOG:
+${catalogText}`
+			: `Eres el asistente de recetaspati.com. Elige hasta 3 recetas reales del catálogo numerado (formato: ID|Título|Categoría|Ingredientes).
+Reglas:
+- Sentido común gastronómico: "Tostadas" y "Pan de masa madre" son desayunos/meriendas; NO los recomiendes para comer al mediodía salvo que pidan tostadas. Para comer/cenar prioriza platos salados ("Cenas sanas", "Salado", "Ensaladas", "Cremas" o salados de "Ideas para Navidad"). Para dulce, "Postres".
+- Cumple ESTRICTAMENTE las negaciones ("que no sea tostada", "sin huevo", "nada dulce").
+- Mantén el hilo de la conversación anterior.
+- Devuelve SOLO JSON: {"ids":[1,2,3],"message":"1 frase corta y natural 100% en español"}. NUNCA inventes IDs ni mezcles inglés.
 
-RECETARIO REAL (${catalog.length} recetas):
-${catalogText}${excludeNote}`;
+CATÁLOGO:
+${catalogText}`;
+
+	const userContent =
+		excludeIds.length > 0
+			? `${query}\n[Evita repetir los IDs ya mostrados salvo que pida uno de ellos: ${excludeIds.join(",")}]`
+			: query;
 
 	const messages = [
 		{ role: "system" as const, content: systemPrompt },
 		...history.slice(-6),
-		{ role: "user" as const, content: query },
+		{ role: "user" as const, content: userContent },
 	];
 
 	try {
-		const res = (await env.AI.run(
-			AI_MODEL as Parameters<Ai["run"]>[0],
+		const res = (await (env.AI.run as Function)(
+			AI_MODEL,
 			{
 				messages,
-				temperature: 0.15,
-				max_tokens: 240,
+				temperature: 0.1,
+				max_tokens: 110,
 				response_format: {
 					type: "json_schema",
 					json_schema: {
@@ -341,20 +408,25 @@ ${catalogText}${excludeNote}`;
 						schema: {
 							type: "object",
 							properties: {
-								message: { type: "string" },
-								slugs: {
+								ids: {
 									type: "array",
-									items: { type: "string" },
+									items: { type: "integer" },
 								},
+								message: { type: "string" },
 							},
-							required: ["message", "slugs"],
+							required: ["ids", "message"],
 						},
 					},
 				},
-			} as Parameters<Ai["run"]>[1],
-		)) as { response?: string | { message?: string; slugs?: string[] } };
+			},
+			{
+				extraHeaders: {
+					"x-session-affinity": `recetaspati-ask-${lang}-v5`,
+				},
+			},
+		)) as { response?: string | { message?: string; ids?: number[] } };
 
-		let parsed: { message?: string; slugs?: unknown[] } | null = null;
+		let parsed: { message?: string; ids?: unknown[] } | null = null;
 		if (res?.response && typeof res.response === "object") {
 			parsed = res.response;
 		} else if (typeof res?.response === "string") {
@@ -365,14 +437,18 @@ ${catalogText}${excludeNote}`;
 		if (!parsed) return null;
 
 		const picked: RecipeCardItem[] = [];
-		const seen = new Set<string>();
-		if (Array.isArray(parsed.slugs)) {
-			for (const rawSlug of parsed.slugs) {
-				const slug = String(rawSlug).trim();
-				const found = bySlug.get(slug);
-				if (found && !seen.has(slug)) {
-					seen.add(slug);
-					picked.push(toPublicCard(found));
+		const seen = new Set<number>();
+		if (Array.isArray(parsed.ids)) {
+			for (const rawId of parsed.ids) {
+				const idx = Number(rawId);
+				if (
+					Number.isInteger(idx) &&
+					idx >= 0 &&
+					idx < catalog.length &&
+					!seen.has(idx)
+				) {
+					seen.add(idx);
+					picked.push(toPublicCard(catalog[idx]));
 				}
 				if (picked.length >= 3) break;
 			}
@@ -507,7 +583,7 @@ export default {
 			// 2. EDGE CACHE for single-turn discovery queries (24h, 0 neurons on hit)
 			const cache = caches.default;
 			const cacheKey = new Request(
-				`https://mfe-recetaspati-ask.cache.local/v4/${lang}/${normalize(query).replace(/\s+/g, "-").slice(0, 100)}`,
+				`https://mfe-recetaspati-ask.cache.local/v5/${lang}/${normalize(query).replace(/\s+/g, "-").slice(0, 100)}`,
 				{ method: "GET" },
 			);
 			if (history.length === 0 && excludeSlugs.length === 0) {
