@@ -92,7 +92,15 @@ export function SortableMfeCard({
 					<MfeWidget
 						name={item.mfeName}
 						baseUrl={baseUrl}
-						params={{ ...item.defaultParams, ...params }}
+						params={
+							item.defaultParams?.device
+								? {
+										...item.defaultParams,
+										...params,
+										device: item.defaultParams.device,
+									}
+								: { ...item.defaultParams, ...params }
+						}
 					/>
 				</div>
 			</GalleryCard>

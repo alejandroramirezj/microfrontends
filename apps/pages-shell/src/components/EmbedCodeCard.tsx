@@ -124,6 +124,34 @@ export const CARNETS_PRESETS: PresetOption[] = [
 	{ id: "gonzalo", label: "Gonzalo", params: { person: "gonzalo" } },
 ];
 
+export const SITE_PREVIEW_PRESETS: PresetOption[] = [
+	{
+		id: "recetaspati-desktop",
+		label: "Recetas Pati · Desktop",
+		params: { url: "https://recetaspati.com", device: "desktop" },
+	},
+	{
+		id: "recetaspati-mobile",
+		label: "Recetas Pati · Mobile",
+		params: { url: "https://recetaspati.com", device: "mobile" },
+	},
+	{
+		id: "alerami-desktop",
+		label: "alerami.com · Desktop",
+		params: { url: "https://alerami.com/es/", device: "desktop" },
+	},
+	{
+		id: "alerami-mobile",
+		label: "alerami.com · Mobile",
+		params: { url: "https://alerami.com/es/", device: "mobile" },
+	},
+	{
+		id: "recetaspati-toggle",
+		label: "Con selector Web/Móvil",
+		params: { url: "https://recetaspati.com", device: "desktop", toggle: "true" },
+	},
+];
+
 function serializeAttrs(params: MfeParams): string {
 	return Object.entries(params)
 		.filter(([, v]) => Boolean(v && v.trim()))
@@ -136,7 +164,9 @@ function buildHtmlSnippet(mfeName: string, params: MfeParams): string {
 	const style =
 		mfeName === "clevergy-carnets"
 			? "max-width:420px;--mfe-aspect:5/4"
-			: "max-width:380px";
+			: mfeName === "site-preview" && params.device !== "mobile"
+				? "max-width:520px;--mfe-aspect:16/11"
+				: "max-width:380px";
 	return `<script type="module" src="${EMBED_URL}"></script>
 <mfe-widget name="${mfeName}"${attrs} style="${style}"></mfe-widget>`;
 }
@@ -292,7 +322,9 @@ export function EmbedCodeCard({
 														? ASK_PRESETS
 														: active.mfeName === "recetaspati-ask"
 															? PATI_ASK_PRESETS
-															: PERRETEX_PRESETS;
+															: active.mfeName === "site-preview"
+																? SITE_PREVIEW_PRESETS
+																: PERRETEX_PRESETS;
 
 	const snippet = buildHtmlSnippet(active.mfeName, currentParams);
 	const aiPrompt = buildAiPrompt(active.mfeName, active.title, currentParams);
@@ -336,9 +368,11 @@ export function EmbedCodeCard({
 						isLight ? "bg-zinc-100" : "bg-black/60"
 					}`}
 				>
-					{MICROFRONTENDS.map((mfe) => (
+					{MICROFRONTENDS.filter(
+						(mfe, idx, arr) => arr.findIndex((x) => x.mfeName === mfe.mfeName) === idx,
+					).map((mfe) => (
 						<button
-							key={mfe.id}
+							key={mfe.mfeName}
 							type="button"
 							onClick={() => {
 								setSelected(mfe.mfeName);
@@ -354,7 +388,7 @@ export function EmbedCodeCard({
 										: "text-white/60 hover:text-white"
 							}`}
 						>
-							{mfe.title}
+							{mfe.mfeName === "site-preview" ? "Site Preview" : mfe.title}
 						</button>
 					))}
 				</div>
