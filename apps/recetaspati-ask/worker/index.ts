@@ -47,6 +47,15 @@ interface ChatTurn {
 	content: string;
 }
 
+export interface RecipeVideoItem {
+	slug: string;
+	title: string;
+	videoUrl: string;
+	provider: string;
+	coverImagePath: string;
+	recipeUrl: string;
+}
+
 interface RecipeDetailResult {
 	engine: "d1-detail" | "d1-clarify";
 	message: string;
@@ -54,6 +63,7 @@ interface RecipeDetailResult {
 	ingredients?: ParsedIngredient[];
 	steps?: string[];
 	chefTip?: string;
+	recipeVideo?: RecipeVideoItem;
 	quickReplies?: string[];
 }
 
@@ -63,7 +73,7 @@ const CORS_HEADERS: Record<string, string> = {
 	"Access-Control-Allow-Headers": "Content-Type",
 };
 
-const SELECT_COLS = `id, slug, title, cover_image, category, servings, prep_minutes, cook_minutes, ingredients, steps, chef_tip`;
+const SELECT_COLS = `id, slug, title, cover_image, category, servings, prep_minutes, cook_minutes, ingredients, steps, chef_tip, video_url, video_provider`;
 const AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
 const RATE_WINDOW_MS = 60 * 60 * 1000;
@@ -243,6 +253,7 @@ const DETAIL_STOPWORDS = new Set([
 	"preparar", "preparo", "preparacion", "elaboracion", "receta", "recetas",
 	"plato", "dame", "dime", "ver", "muestrame", "explicame", "resumeme",
 	"consejo", "consejos", "truco", "trucos", "tip", "tips", "secreto", "secretos",
+	"video", "videos", "reel", "tiktok", "clip", "enlace", "link", "pasamelo", "ponme", "ponmelo",
 	"pati", "tuyo", "tuya", "das", "recomiendas",
 	"what", "are", "the", "ingredients", "steps", "how", "make", "for", "of", "with", "recipe",
 	"esta", "esa", "ese", "esto", "aquella", "ultima", "anterior",
@@ -322,6 +333,13 @@ function resolveRecipeDetailQuery(
 	const norm = normalize(query);
 	const isEn = lang === "en";
 
+	const wantsChannelVideos =
+		/\b(youtube|vlog|vlogs|canal|tus videos|videos de youtube)\b/.test(norm);
+	const wantsVideo =
+		!wantsChannelVideos &&
+		/\b(video|reel|tiktok|ver el video|me das el video|pasame el video|ponme el video|donde veo el video|tiene video)\b/.test(
+			norm,
+		);
 	const wantsTip =
 		/\b(consejo|consejos|truco|trucos|tip|tips|secreto|secretos)\b/.test(norm);
 	const wantsIngredients =
@@ -333,7 +351,7 @@ function resolveRecipeDetailQuery(
 			norm,
 		);
 
-	if (!wantsIngredients && !wantsSteps && !wantsTip) return null;
+	if (!wantsIngredients && !wantsSteps && !wantsTip && !wantsVideo) return null;
 
 	const bySlug = new Map(catalog.map((r) => [r.slug, r]));
 	const lastRecipes = lastSlugs
@@ -370,30 +388,38 @@ function resolveRecipeDetailQuery(
 
 	// 4. Multiple recipes in context and user asked generically -> clarify warmly in Pati's voice
 	if (!target && lastRecipes.length > 1) {
-		const prefix = wantsTip
+		const prefix = wantsVideo
 			? isEn
-				? "Tip for "
-				: "Consejo de "
-			: wantsSteps
+				? "Video for "
+				: "Vídeo de "
+			: wantsTip
 				? isEn
-					? "Steps for "
-					: "Pasos de "
-				: isEn
-					? "Ingredients for "
-					: "Ingredientes de ";
-		return {
-			engine: "d1-clarify",
-			message: wantsTip
-				? isEn
-					? "Which of these recipes do you want my tip for?"
-					: "¿De cuál de estas quieres que te cuente mi truco?"
+					? "Tip for "
+					: "Consejo de "
 				: wantsSteps
 					? isEn
-						? "Which of these recipes do you want the steps for?"
-						: "¿De cuál de estas quieres ver el paso a paso?"
+						? "Steps for "
+						: "Pasos de "
 					: isEn
-						? "Which of these recipes do you want the ingredients for?"
-						: "¿De cuál de estas quieres la lista de ingredientes?",
+						? "Ingredients for "
+						: "Ingredientes de ";
+		return {
+			engine: "d1-clarify",
+			message: wantsVideo
+				? isEn
+					? "Which of these recipes do you want the video for?"
+					: "¿De cuál de estas quieres ver el vídeo?"
+				: wantsTip
+					? isEn
+						? "Which of these recipes do you want my tip for?"
+						: "¿De cuál de estas quieres que te cuente mi truco?"
+					: wantsSteps
+						? isEn
+							? "Which of these recipes do you want the steps for?"
+							: "¿De cuál de estas quieres ver el paso a paso?"
+						: isEn
+							? "Which of these recipes do you want the ingredients for?"
+							: "¿De cuál de estas quieres la lista de ingredientes?",
 			recipes: [],
 			quickReplies: lastRecipes.map((r) => `${prefix}${r.title}`),
 		};
@@ -408,17 +434,21 @@ function resolveRecipeDetailQuery(
 		if (isPureDetailAsk) {
 			return {
 				engine: "d1-clarify",
-				message: wantsTip
+				message: wantsVideo
 					? isEn
-						? "Which recipe would you like my tip for? Tell me its name."
-						: "¿De qué receta quieres que te cuente mi truco? Dime cuál es."
-					: wantsSteps
+						? "Which recipe would you like the video for? Tell me its name."
+						: "¿De qué receta quieres ver el vídeo? Dime cuál es y te lo pongo."
+					: wantsTip
 						? isEn
-							? "Which recipe would you like the steps for? Tell me its name."
-							: "¿De qué receta quieres el paso a paso? Dime cuál es."
-						: isEn
-							? "Which recipe would you like the ingredients for? Tell me its name."
-							: "¿De qué receta necesitas los ingredientes? Dime el nombre y te los paso.",
+							? "Which recipe would you like my tip for? Tell me its name."
+							: "¿De qué receta quieres que te cuente mi truco? Dime cuál es."
+						: wantsSteps
+							? isEn
+								? "Which recipe would you like the steps for? Tell me its name."
+								: "¿De qué receta quieres el paso a paso? Dime cuál es."
+							: isEn
+								? "Which recipe would you like the ingredients for? Tell me its name."
+								: "¿De qué receta necesitas los ingredientes? Dime el nombre y te los paso.",
 				recipes: [],
 			};
 		}
@@ -426,6 +456,42 @@ function resolveRecipeDetailQuery(
 	}
 
 	// Return EXACT data from D1 in Pati's warm voice (0% hallucination, 0 neurons)
+	if (wantsVideo && !wantsIngredients && !wantsSteps && !wantsTip) {
+		if (target.videoUrl) {
+			const provider =
+				target.videoProvider ||
+				(target.videoUrl.includes("tiktok")
+					? "tiktok"
+					: target.videoUrl.includes("instagram")
+						? "instagram"
+						: target.videoUrl.includes("youtu")
+							? "youtube"
+							: "video");
+			return {
+				engine: "d1-detail",
+				message: isEn
+					? `Here's the video for **${target.title}**:`
+					: `¡Claro! Aquí tienes el vídeo de **${target.title}**:`,
+				recipes: [toPublicCard(target)],
+				recipeVideo: {
+					slug: target.slug,
+					title: target.title,
+					videoUrl: target.videoUrl,
+					provider,
+					coverImagePath: target.imagePath,
+					recipeUrl: target.recipeUrl,
+				},
+			};
+		}
+		return {
+			engine: "d1-detail",
+			message: isEn
+				? `I don't have a video linked for **${target.title}** yet, but here's the step-by-step:`
+				: `De **${target.title}** todavía no tengo el vídeo enlazado aquí, pero te dejo los pasos súper claros:`,
+			recipes: [toPublicCard(target)],
+			steps: target.steps,
+		};
+	}
 	if (wantsTip && !wantsIngredients && !wantsSteps) {
 		if (target.chefTip) {
 			return {

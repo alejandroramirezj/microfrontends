@@ -10,6 +10,8 @@ export interface RawRecipeRow {
 	ingredients: string | null;
 	steps: string | null;
 	chef_tip?: string | null;
+	video_url?: string | null;
+	video_provider?: string | null;
 }
 
 export interface RecipeCardItem {
@@ -33,6 +35,8 @@ export interface IndexedRecipe extends RecipeCardItem {
 	ingredients: ParsedIngredient[];
 	steps: string[];
 	chefTip: string | null;
+	videoUrl: string | null;
+	videoProvider: string | null;
 	flavor: "dulce" | "salado";
 	normTitle: string;
 	normCategory: string;
@@ -273,6 +277,8 @@ export function indexRecipeRow(row: RawRecipeRow): IndexedRecipe {
 		ingredients,
 		steps,
 		chefTip: row.chef_tip?.trim() || null,
+		videoUrl: row.video_url?.trim() || null,
+		videoProvider: row.video_provider?.trim().toLowerCase() || null,
 		flavor: classifyFlavor(normCategory, normTitle, normIngredients),
 		normTitle,
 		normCategory,

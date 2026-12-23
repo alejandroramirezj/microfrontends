@@ -55,6 +55,15 @@ interface VideoCardItem {
 	videoUrl: string;
 }
 
+interface RecipeVideoItem {
+	slug: string;
+	title: string;
+	videoUrl: string;
+	provider: string;
+	coverImagePath: string;
+	recipeUrl: string;
+}
+
 interface AskRecipesResponse {
 	engine: string;
 	totalCatalog: number;
@@ -65,6 +74,7 @@ interface AskRecipesResponse {
 	ingredients?: ParsedIngredient[];
 	steps?: string[];
 	chefTip?: string;
+	recipeVideo?: RecipeVideoItem;
 	quickReplies?: string[];
 }
 
@@ -78,6 +88,7 @@ interface ChatMessage {
 	ingredients?: ParsedIngredient[];
 	steps?: string[];
 	chefTip?: string;
+	recipeVideo?: RecipeVideoItem;
 	quickReplies?: string[];
 	loading?: boolean;
 }
@@ -189,6 +200,134 @@ function renderBold(text: string): ReactNode {
 		}
 		return <Fragment key={idx}>{p}</Fragment>;
 	});
+}
+
+function getVideoEmbedInfo(
+	videoUrl: string,
+	provider: string,
+): { embedUrl: string | null; isVertical: boolean; label: string } {
+	const p = provider.toLowerCase();
+	const tiktokMatch = videoUrl.match(/tiktok\.com\/.*\/video\/(\d+)/i);
+	if (tiktokMatch?.[1]) {
+		return {
+			embedUrl: `https://www.tiktok.com/embed/v2/${tiktokMatch[1]}`,
+			isVertical: true,
+			label: "TikTok",
+		};
+	}
+	const igMatch = videoUrl.match(/instagram\.com\/(?:[^/]+\/)?(?:reel|p)\/([^/?#]+)/i);
+	if (igMatch?.[1]) {
+		return {
+			embedUrl: `https://www.instagram.com/reel/${igMatch[1]}/embed/`,
+			isVertical: true,
+			label: "Instagram",
+		};
+	}
+	const ytMatch = videoUrl.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{6,})/i);
+	if (ytMatch?.[1]) {
+		const isShorts = /youtube\.com\/shorts\//i.test(videoUrl);
+		return {
+			embedUrl: `https://www.youtube.com/embed/${ytMatch[1]}?autoplay=1`,
+			isVertical: isShorts,
+			label: "YouTube",
+		};
+	}
+	return {
+		embedUrl: null,
+		isVertical: p === "tiktok" || p === "instagram",
+		label: p === "tiktok" ? "TikTok" : p === "instagram" ? "Instagram" : p === "youtube" ? "YouTube" : "Vídeo",
+	};
+}
+
+function RecipeVideoCard({
+	video,
+	apiBaseUrl,
+	sameTab,
+}: {
+	video: RecipeVideoItem;
+	apiBaseUrl: string;
+	sameTab: boolean;
+}) {
+	const [playing, setPlaying] = useState(false);
+	const { embedUrl, isVertical, label } = getVideoEmbedInfo(video.videoUrl, video.provider);
+	const coverSrc = resolveMediaUrl(video.coverImagePath, apiBaseUrl);
+
+	return (
+		<div className="w-full max-w-[320px] overflow-hidden rounded-2xl border border-[var(--mfe-border,rgba(255,255,255,0.12))] bg-[var(--mfe-surface,#ffffff)] shadow-xs">
+			{playing && embedUrl ? (
+				<div
+					className={cn(
+						"relative w-full bg-black",
+						isVertical ? "aspect-[9/16] max-h-[500px]" : "aspect-video",
+					)}
+				>
+					<iframe
+						src={embedUrl}
+						title={`Vídeo de ${video.title}`}
+						allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+						allowFullScreen
+						className="h-full w-full border-0"
+					/>
+				</div>
+			) : (
+				<button
+					type="button"
+					onClick={() => {
+						if (embedUrl) setPlaying(true);
+						else window.open(video.videoUrl, "_blank", "noopener,noreferrer");
+					}}
+					className="group relative block w-full cursor-pointer overflow-hidden bg-black text-left"
+				>
+					<div className="relative aspect-[4/5] max-h-[260px] w-full overflow-hidden">
+						{coverSrc ? (
+							<img
+								src={coverSrc}
+								alt={video.title}
+								loading="lazy"
+								className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+							/>
+						) : (
+							<div className="grid h-full w-full place-items-center bg-neutral-900 text-3xl">🎬</div>
+						)}
+						<div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent" />
+						<span className="pointer-events-none absolute left-2.5 top-2.5 rounded-full bg-black/65 px-2.5 py-0.5 text-[10.5px] font-semibold text-white backdrop-blur-xs">
+							{label}
+						</span>
+						<span className="pointer-events-none absolute inset-0 grid place-items-center">
+							<span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-white/95 text-[#E85D2F] shadow-lg transition-transform duration-200 group-hover:scale-105">
+								<Play className="h-5 w-5 fill-current translate-x-0.5" />
+							</span>
+						</span>
+						<p className="pointer-events-none absolute bottom-2.5 left-3 right-3 line-clamp-2 text-[13px] font-semibold leading-snug text-white drop-shadow-xs">
+							{video.title}
+						</p>
+					</div>
+				</button>
+			)}
+
+			<div className="flex items-center justify-between gap-2 border-t border-[var(--mfe-border,rgba(255,255,255,0.08))] bg-[var(--mfe-surface-subtle,#FAF7F2)] px-3 py-2 text-[11.5px] font-semibold">
+				<a
+					href={video.videoUrl}
+					target="_blank"
+					rel="noreferrer"
+					className="inline-flex items-center gap-1 text-[var(--mfe-fg,#1C1917)] transition-colors hover:text-[var(--pati-accent,#E85D2F)]"
+				>
+					<span>Abrir en {label}</span>
+					<ArrowUpRight className="h-3 w-3" />
+				</a>
+				<a
+					href={video.recipeUrl}
+					target={sameTab ? undefined : "_blank"}
+					rel={sameTab ? undefined : "noreferrer"}
+					className="inline-flex items-center gap-0.5"
+					style={{ color: "var(--pati-accent, #E85D2F)" }}
+				>
+					<span>Ver receta</span>
+					<ArrowUpRight className="h-3 w-3" />
+				</a>
+			</div>
+		</div>
+	);
 }
 
 function ThinkingIndicator({
@@ -396,6 +535,7 @@ export function RecetasPatiAskWidget({
 									ingredients: data.ingredients,
 									steps: data.steps,
 									chefTip: data.chefTip,
+									recipeVideo: data.recipeVideo,
 									quickReplies: data.quickReplies,
 									loading: false,
 								}
@@ -798,7 +938,16 @@ export function RecetasPatiAskWidget({
 											</div>
 										)}
 
-										{msg.recipes && renderRecipeCards(msg.recipes, useGrid)}
+										{/* Interactive recipe video card (TikTok / Instagram / YouTube) */}
+										{msg.recipeVideo && (
+											<RecipeVideoCard
+												video={msg.recipeVideo}
+												apiBaseUrl={normalizedBase}
+												sameTab={sameTab}
+											/>
+										)}
+
+										{msg.recipes && !msg.recipeVideo && renderRecipeCards(msg.recipes, useGrid)}
 									</div>
 								);
 							})}
