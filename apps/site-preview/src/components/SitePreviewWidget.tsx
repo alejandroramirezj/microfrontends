@@ -101,7 +101,10 @@ function PhoneMockup({
 
 	return (
 		<div
-			className={`relative aspect-[9/19.5] bg-[#0d0e12] border-[2px] border-[#323640] shadow-[0_20px_50px_rgba(0,0,0,0.45)] flex flex-col ${outerRadius} ${className}`}
+			className={`relative aspect-[9/19.5] bg-[#0d0e12] border-[2px] border-[#323640] flex flex-col ${outerRadius} ${className}`}
+			style={{
+				boxShadow: "var(--mfe-shadow, 0 20px 50px rgba(0,0,0,0.45))",
+			}}
 		>
 			{/* Subtle titanium side buttons */}
 			{size !== "both" && (
@@ -189,10 +192,11 @@ function DesktopBrowserFrame({
 
 	return (
 		<div
-			className={`w-full rounded-[14px] overflow-hidden flex flex-col border shadow-[0_14px_36px_rgba(15,23,42,0.16)] ${className}`}
+			className={`w-full rounded-[14px] overflow-hidden flex flex-col border ${className}`}
 			style={{
 				background: "var(--mfe-surface, #141414)",
 				borderColor: "var(--mfe-border, rgba(255,255,255,0.14))",
+				boxShadow: "var(--mfe-shadow, 0 14px 36px rgba(15,23,42,0.16))",
 			}}
 		>
 			{/* Minimal Browser Topbar */}
@@ -225,7 +229,10 @@ function DesktopBrowserFrame({
 			</div>
 
 			{/* Locked 16:10 Desktop Viewport (never crops left/right edges) */}
-			<div className="relative w-full aspect-[16/10] bg-zinc-900/10 overflow-hidden">
+			<div
+				className="relative w-full aspect-[16/10] overflow-hidden"
+				style={{ background: "var(--mfe-surface-subtle, rgba(24,24,27,0.1))" }}
+			>
 				{!loaded && !error && (
 					<div className="absolute inset-0 bg-zinc-500/15 animate-pulse" />
 				)}
@@ -363,10 +370,7 @@ export function SitePreviewWidget({
 				aria-label={`Ampliar vista previa de ${domain}`}
 				className="group relative w-full h-full flex items-center justify-center overflow-hidden select-none cursor-pointer text-left transition-transform duration-200 focus:outline-none"
 				style={{
-					background:
-						baseDevice === "mobile"
-							? "var(--mfe-surface-stage, transparent)"
-							: "var(--mfe-surface-stage, radial-gradient(circle at 50% 45%, #242424 0%, #101010 100%))",
+					background: "var(--mfe-surface-stage, radial-gradient(circle at 50% 45%, #242424 0%, #101010 100%))",
 					color: "var(--mfe-fg, #ffffff)",
 				}}
 			>
@@ -381,23 +385,46 @@ export function SitePreviewWidget({
 				onClick={(e) => {
 					if (e.target === dialogRef.current) closeDialog();
 				}}
-				className="m-auto w-[min(94vw,1040px)] h-[min(90vh,760px)] rounded-[22px] p-0 border border-white/15 bg-[#111216] text-white backdrop:bg-black/75 backdrop:backdrop-blur-sm overflow-hidden"
+				className="m-auto w-[min(94vw,1040px)] h-[min(90vh,760px)] rounded-[22px] p-0 border backdrop:bg-black/75 backdrop:backdrop-blur-sm overflow-hidden"
+				style={{
+					background: "var(--mfe-surface, #111216)",
+					color: "var(--mfe-fg, #ffffff)",
+					borderColor: "var(--mfe-border, rgba(255,255,255,0.15))",
+				}}
 			>
 				<div className="w-full h-full flex flex-col">
-					<div className="h-13 px-4 flex items-center justify-between gap-3 border-b border-white/10 shrink-0">
+					<div
+						className="h-13 px-4 flex items-center justify-between gap-3 border-b shrink-0"
+						style={{
+							background: "var(--mfe-surface, #111216)",
+							borderColor: "var(--mfe-border, rgba(255,255,255,0.1))",
+						}}
+					>
 						<div className="flex items-center gap-2 min-w-0">
 							<span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
 							<span className="text-xs font-mono font-semibold truncate">{targetUrl}</span>
 						</div>
 
 						<div className="flex items-center gap-2 shrink-0">
-							<div className="inline-flex items-center p-0.5 rounded-full bg-white/10 border border-white/10">
+							<div
+								className="inline-flex items-center p-0.5 rounded-full border"
+								style={{
+									background: "var(--mfe-surface-subtle, rgba(255,255,255,0.1))",
+									borderColor: "var(--mfe-border, rgba(255,255,255,0.1))",
+								}}
+							>
 								<button
 									type="button"
 									onClick={() => setModalDevice("both")}
-									className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-[11px] font-semibold cursor-pointer transition-colors ${
-										modalDevice === "both" ? "bg-white text-black" : "text-white/75 hover:text-white"
-									}`}
+									className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-[11px] font-semibold cursor-pointer transition-colors"
+									style={
+										modalDevice === "both"
+											? {
+													background: "var(--mfe-btn-bg, #ffffff)",
+													color: "var(--mfe-btn-fg, #000000)",
+												}
+											: { color: "var(--mfe-fg-muted, rgba(255,255,255,0.75))" }
+									}
 								>
 									<Layers className="w-3 h-3" />
 									<span>Ambos</span>
@@ -405,9 +432,15 @@ export function SitePreviewWidget({
 								<button
 									type="button"
 									onClick={() => setModalDevice("desktop")}
-									className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-[11px] font-semibold cursor-pointer transition-colors ${
-										modalDevice === "desktop" ? "bg-white text-black" : "text-white/75 hover:text-white"
-									}`}
+									className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-[11px] font-semibold cursor-pointer transition-colors"
+									style={
+										modalDevice === "desktop"
+											? {
+													background: "var(--mfe-btn-bg, #ffffff)",
+													color: "var(--mfe-btn-fg, #000000)",
+												}
+											: { color: "var(--mfe-fg-muted, rgba(255,255,255,0.75))" }
+									}
 								>
 									<Monitor className="w-3 h-3" />
 									<span>Desktop</span>
@@ -415,9 +448,15 @@ export function SitePreviewWidget({
 								<button
 									type="button"
 									onClick={() => setModalDevice("mobile")}
-									className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-[11px] font-semibold cursor-pointer transition-colors ${
-										modalDevice === "mobile" ? "bg-white text-black" : "text-white/75 hover:text-white"
-									}`}
+									className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-[11px] font-semibold cursor-pointer transition-colors"
+									style={
+										modalDevice === "mobile"
+											? {
+													background: "var(--mfe-btn-bg, #ffffff)",
+													color: "var(--mfe-btn-fg, #000000)",
+												}
+											: { color: "var(--mfe-fg-muted, rgba(255,255,255,0.75))" }
+									}
 								>
 									<Smartphone className="w-3 h-3" />
 									<span>Mobile</span>
@@ -428,7 +467,11 @@ export function SitePreviewWidget({
 								href={targetUrl}
 								target="_blank"
 								rel="noopener noreferrer"
-								className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-white text-black text-xs font-bold hover:opacity-90 transition-opacity"
+								className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full text-xs font-bold hover:opacity-90 transition-opacity"
+								style={{
+									background: "var(--mfe-btn-bg, #ffffff)",
+									color: "var(--mfe-btn-fg, #000000)",
+								}}
 							>
 								<span>Abrir web</span>
 								<ExternalLink className="w-3.5 h-3.5" />
@@ -438,14 +481,23 @@ export function SitePreviewWidget({
 								type="button"
 								onClick={closeDialog}
 								aria-label="Cerrar"
-								className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer transition-colors"
+								className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-opacity hover:opacity-80"
+								style={{
+									background: "var(--mfe-surface-subtle, rgba(255,255,255,0.1))",
+									color: "var(--mfe-fg, #ffffff)",
+								}}
 							>
 								<X className="w-4 h-4" />
 							</button>
 						</div>
 					</div>
 
-					<div className="flex-1 min-h-0 flex items-center justify-center">
+					<div
+						className="flex-1 min-h-0 flex items-center justify-center"
+						style={{
+							background: "var(--mfe-surface-stage, radial-gradient(circle at 50% 45%, #242424 0%, #101010 100%))",
+						}}
+					>
 						{renderStage(modalDevice, true)}
 					</div>
 				</div>
