@@ -7,6 +7,8 @@ export interface MicrofrontendItem {
 	standaloneUrl: string;
 	/** Aspect ratio class for masonry alignment (e.g. aspect-[4/5], aspect-square, aspect-video) */
 	aspectClass: string;
+	/** Default attributes passed to <mfe-widget> in the Hub gallery */
+	defaultParams?: Record<string, string>;
 }
 
 export const ROUTER_BASE_URL =
@@ -138,13 +140,24 @@ export const MICROFRONTENDS: MicrofrontendItem[] = [
 		aspectClass: "aspect-[4/5]",
 	},
 	{
-		id: "site-preview",
+		id: "site-preview-desktop",
 		name: "mfe-site-preview",
-		title: "Site Preview",
+		title: "Site Preview (Desktop)",
 		route: "/site-preview",
 		mfeName: "site-preview",
-		standaloneUrl: `${ROUTER_BASE_URL}/site-preview`,
+		standaloneUrl: `${ROUTER_BASE_URL}/site-preview?url=https://recetaspati.com&device=desktop`,
+		aspectClass: "aspect-[16/11]",
+		defaultParams: { url: "https://recetaspati.com", device: "desktop" },
+	},
+	{
+		id: "site-preview-mobile",
+		name: "mfe-site-preview",
+		title: "Site Preview (Mobile)",
+		route: "/site-preview",
+		mfeName: "site-preview",
+		standaloneUrl: `${ROUTER_BASE_URL}/site-preview?url=https://recetaspati.com&device=mobile`,
 		aspectClass: "aspect-[4/5]",
+		defaultParams: { url: "https://recetaspati.com", device: "mobile" },
 	},
 	{
 		id: "clevergy-carnets",

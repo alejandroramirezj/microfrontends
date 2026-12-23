@@ -89,7 +89,11 @@ export function SortableMfeCard({
 
 			<GalleryCard className={item.aspectClass}>
 				<div className="absolute inset-0">
-					<MfeWidget name={item.mfeName} baseUrl={baseUrl} params={params} />
+					<MfeWidget
+						name={item.mfeName}
+						baseUrl={baseUrl}
+						params={{ ...item.defaultParams, ...params }}
+					/>
 				</div>
 			</GalleryCard>
 

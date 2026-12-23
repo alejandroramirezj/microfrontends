@@ -47,7 +47,7 @@ export function SitePreviewWidget({
 	apiBaseUrl,
 	url,
 	device: initialDevice,
-	toggle = "true",
+	toggle = "false",
 	expand = "true",
 }: SitePreviewWidgetProps) {
 	const targetUrl = resolveUrl(url);
@@ -70,7 +70,7 @@ export function SitePreviewWidget({
 		setError(false);
 	}, [screenshotSrc]);
 
-	const showToggle = toggle !== "false";
+	const showToggle = toggle === "true";
 	const showExpand = expand !== "false";
 
 	const openDialog = () => {
@@ -84,58 +84,82 @@ export function SitePreviewWidget({
 	const renderDeviceStage = (inModal = false) => {
 		if (device === "mobile") {
 			return (
-				<div className="relative flex-1 w-full h-full flex items-center justify-center p-4 pb-16">
-					{/* iPhone Mockup Frame */}
+				<div
+					className={`relative flex-1 w-full h-full flex items-center justify-center ${
+						inModal ? "p-6" : "p-3.5"
+					}`}
+				>
+					{/* iPhone Mockup Frame (true 9:19.5 ratio, Dynamic Island in top safe area) */}
 					<div
 						className={`relative flex flex-col bg-[#0c0d10] border-[2.5px] border-[#2c2f36] shadow-2xl overflow-hidden ${
 							inModal
-								? "h-[min(74vh,640px)] aspect-[9/19.2] rounded-[42px] p-[9px]"
-								: "h-full max-h-[86%] aspect-[9/19.2] rounded-[32px] p-[7px]"
+								? "h-[min(78vh,660px)] aspect-[9/19.5] rounded-[44px] p-[9px]"
+								: "h-full max-h-[95%] max-w-[90%] aspect-[9/19.5] rounded-[34px] p-[7px]"
 						}`}
 					>
-						{/* Dynamic Island */}
-						<div className="absolute top-[13px] left-1/2 -translate-x-1/2 z-20 w-[30%] h-[14px] rounded-full bg-[#09090b] flex items-center justify-end pr-2">
-							<span className="w-[5px] h-[5px] rounded-full bg-[#1e293b]" />
-						</div>
-
 						{/* Screen */}
 						<div
-							className={`relative w-full h-full bg-[#111318] overflow-hidden ${
-								inModal ? "rounded-[33px]" : "rounded-[25px]"
+							className={`relative w-full h-full bg-white flex flex-col overflow-hidden ${
+								inModal ? "rounded-[35px]" : "rounded-[27px]"
 							}`}
 						>
-							{!loaded && !error && (
-								<div className="absolute inset-0 bg-zinc-800/40 animate-pulse" />
-							)}
-							{error ? (
-								<div className="w-full h-full flex flex-col items-center justify-center p-4 text-center gap-2 text-xs text-zinc-400">
-									<span className="font-semibold text-zinc-200">{domain}</span>
-									<span>Vista previa no disponible</span>
-								</div>
-							) : (
-								<img
-									src={screenshotSrc}
-									alt={`${domain} (mobile)`}
-									onLoad={() => setLoaded(true)}
-									onError={() => setError(true)}
-									className={`w-full h-full object-cover object-top transition-opacity duration-300 ${
-										loaded ? "opacity-100" : "opacity-0"
+							{/* Top Safe-Area Bar with Dynamic Island (never overlaps site header) */}
+							<div
+								className={`relative shrink-0 w-full flex items-center justify-center bg-[#f8f6f1] ${
+									inModal ? "h-[30px]" : "h-[22px]"
+								}`}
+							>
+								<div
+									className={`rounded-full bg-[#09090b] flex items-center justify-end pr-1.5 ${
+										inModal ? "w-[84px] h-[18px]" : "w-[58px] h-[13px]"
 									}`}
-								/>
-							)}
+								>
+									<span className="w-[4.5px] h-[4.5px] rounded-full bg-[#1e293b]" />
+								</div>
+							</div>
+
+							{/* Mobile Screenshot Viewport */}
+							<div className="relative flex-1 w-full bg-[#111318] overflow-hidden">
+								{!loaded && !error && (
+									<div className="absolute inset-0 bg-zinc-200/70 animate-pulse" />
+								)}
+								{error ? (
+									<div className="w-full h-full flex flex-col items-center justify-center p-4 text-center gap-2 text-xs text-zinc-400">
+										<span className="font-semibold text-zinc-200">{domain}</span>
+										<span>Vista previa no disponible</span>
+									</div>
+								) : (
+									<img
+										src={screenshotSrc}
+										alt={`${domain} (mobile)`}
+										onLoad={() => setLoaded(true)}
+										onError={() => setError(true)}
+										className={`w-full h-full object-cover object-top transition-opacity duration-300 ${
+											loaded ? "opacity-100" : "opacity-0"
+										}`}
+									/>
+								)}
+							</div>
+
 							{/* Home indicator */}
-							<div className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 w-[34%] h-[3.5px] rounded-full bg-white/45" />
+							<div className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 w-[34%] h-[3.5px] rounded-full bg-black/35" />
 						</div>
 					</div>
 				</div>
 			);
 		}
 
-		// Desktop minimalist browser window
+		// Desktop minimalist browser window (preserves true 16:10 desktop aspect ratio — zero horizontal cropping!)
 		return (
-			<div className="relative flex-1 w-full h-full flex flex-col p-3 pb-16">
+			<div
+				className={`relative flex-1 w-full h-full flex items-center justify-center ${
+					inModal ? "p-6" : "p-2.5"
+				}`}
+			>
 				<div
-					className="flex-1 w-full rounded-[14px] overflow-hidden flex flex-col border shadow-lg"
+					className={`w-full rounded-[14px] overflow-hidden flex flex-col border shadow-lg ${
+						inModal ? "max-w-[900px]" : "max-h-full"
+					}`}
 					style={{
 						background: "var(--mfe-surface, #141414)",
 						borderColor: "var(--mfe-border, rgba(255,255,255,0.12))",
@@ -143,16 +167,16 @@ export function SitePreviewWidget({
 				>
 					{/* Minimal Browser Topbar */}
 					<div
-						className="h-8 px-3 flex items-center justify-between gap-2 border-b shrink-0"
+						className="h-7 px-2.5 flex items-center justify-between gap-2 border-b shrink-0"
 						style={{
 							background: "var(--mfe-surface-subtle, rgba(255,255,255,0.05))",
 							borderColor: "var(--mfe-border, rgba(255,255,255,0.1))",
 						}}
 					>
-						<div className="flex items-center gap-1.5 shrink-0">
-							<span className="w-2 h-2 rounded-full bg-zinc-400/50" />
-							<span className="w-2 h-2 rounded-full bg-zinc-400/50" />
-							<span className="w-2 h-2 rounded-full bg-zinc-400/50" />
+						<div className="flex items-center gap-1 shrink-0">
+							<span className="w-2 h-2 rounded-full bg-zinc-400/55" />
+							<span className="w-2 h-2 rounded-full bg-zinc-400/55" />
+							<span className="w-2 h-2 rounded-full bg-zinc-400/55" />
 						</div>
 
 						<div
@@ -179,8 +203,8 @@ export function SitePreviewWidget({
 						</a>
 					</div>
 
-					{/* Desktop Screenshot Viewport */}
-					<div className="relative flex-1 w-full bg-zinc-900/10 overflow-hidden">
+					{/* Desktop Screenshot Viewport — locked 16:10 ratio so left/right edges are NEVER cropped */}
+					<div className="relative w-full aspect-[16/10] bg-zinc-900/10 overflow-hidden">
 						{!loaded && !error && (
 							<div className="absolute inset-0 bg-zinc-500/15 animate-pulse" />
 						)}
