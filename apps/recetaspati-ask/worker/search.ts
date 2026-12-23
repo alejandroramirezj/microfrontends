@@ -9,6 +9,7 @@ export interface RawRecipeRow {
 	cook_minutes: number | null;
 	ingredients: string | null;
 	steps: string | null;
+	chef_tip?: string | null;
 }
 
 export interface RecipeCardItem {
@@ -31,6 +32,8 @@ export interface ParsedIngredient {
 export interface IndexedRecipe extends RecipeCardItem {
 	ingredients: ParsedIngredient[];
 	steps: string[];
+	chefTip: string | null;
+	flavor: "dulce" | "salado";
 	normTitle: string;
 	normCategory: string;
 	normIngredients: string;
@@ -218,6 +221,31 @@ function parseStructuredSteps(raw: string | null): string[] {
 	}
 }
 
+function classifyFlavor(
+	normCategory: string,
+	normTitle: string,
+	normIngredients: string,
+): "dulce" | "salado" {
+	if (normCategory.includes("postre")) return "dulce";
+	if (
+		normCategory.includes("cena") ||
+		normCategory.includes("ensalada") ||
+		normCategory.includes("crema") ||
+		normCategory.includes("salado")
+	) {
+		return "salado";
+	}
+	if (/\b(salado|salados|salada|saladas)\b/.test(normTitle)) return "salado";
+	const text = `${normTitle} ${normIngredients}`;
+	const savoryRe =
+		/\b(jamon|pollo|ternera|pavo|salmon|atun|melva|aguacate|tomate|feta|parmesano|burrata|salchichon|sobrasada|longaniza|mozzarella|berenjena|calabacin|patata|boniato|cebolla|pepinillo|rucula|espinaca|huevo mollet|tortilla)\b/;
+	const sweetRe =
+		/\b(chocolate|oreo|galleta|galletas|tarta|cheesecake|cookie|cookies|brownie|bizcocho|donut|donuts|muffin|muffins|tortita|tortitas|cinnamon|helado|flan|tiramisu|lotus|azucar|platano|cacahuete|cacao|trufa|trufas|muneco|munecos|osito|ositos|tableta|kinder|dinosaurio|cereales|lacasitos|canela)\b/;
+	if (sweetRe.test(normTitle) && !savoryRe.test(normTitle)) return "dulce";
+	if (sweetRe.test(text) && !savoryRe.test(text)) return "dulce";
+	return "salado";
+}
+
 export function indexRecipeRow(row: RawRecipeRow): IndexedRecipe {
 	const { totalMinutes, timeLabel } = formatTotalTime(
 		row.prep_minutes,
@@ -228,6 +256,9 @@ export function indexRecipeRow(row: RawRecipeRow): IndexedRecipe {
 	const category = row.category?.trim() || "Receta";
 	const ingredients = parseStructuredIngredients(row.ingredients);
 	const steps = parseStructuredSteps(row.steps);
+	const normTitle = normalize(row.title);
+	const normCategory = normalize(category);
+	const normIngredients = normalize(ingredients.map((i) => i.name).join(" "));
 
 	return {
 		id: row.id,
@@ -241,9 +272,11 @@ export function indexRecipeRow(row: RawRecipeRow): IndexedRecipe {
 		recipeUrl: `https://recetaspati.com/receta/${row.slug}`,
 		ingredients,
 		steps,
-		normTitle: normalize(row.title),
-		normCategory: normalize(category),
-		normIngredients: normalize(ingredients.map((i) => i.name).join(" ")),
+		chefTip: row.chef_tip?.trim() || null,
+		flavor: classifyFlavor(normCategory, normTitle, normIngredients),
+		normTitle,
+		normCategory,
+		normIngredients,
 		normSteps: normalize(steps.join(" ")),
 	};
 }

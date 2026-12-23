@@ -4,6 +4,7 @@ import {
 	Clock,
 	Loader2,
 	Maximize2,
+	Play,
 	RotateCcw,
 	X,
 } from "lucide-react";
@@ -38,13 +39,32 @@ interface ParsedIngredient {
 	quantity?: string;
 }
 
+interface ToolCardItem {
+	id: string;
+	slug: string;
+	name: string;
+	priceLabel: string | null;
+	imagePath: string;
+	toolUrl: string;
+}
+
+interface VideoCardItem {
+	id: string;
+	title: string;
+	thumbnailUrl: string;
+	videoUrl: string;
+}
+
 interface AskRecipesResponse {
 	engine: string;
 	totalCatalog: number;
 	message: string;
 	recipes: RecipeCardItem[];
+	tools?: ToolCardItem[];
+	videos?: VideoCardItem[];
 	ingredients?: ParsedIngredient[];
 	steps?: string[];
+	chefTip?: string;
 	quickReplies?: string[];
 }
 
@@ -53,8 +73,11 @@ interface ChatMessage {
 	role: "user" | "assistant";
 	content: string;
 	recipes?: RecipeCardItem[];
+	tools?: ToolCardItem[];
+	videos?: VideoCardItem[];
 	ingredients?: ParsedIngredient[];
 	steps?: string[];
+	chefTip?: string;
 	quickReplies?: string[];
 	loading?: boolean;
 }
@@ -84,7 +107,12 @@ const COPY = {
 		expand: "Abrir en grande",
 		close: "Cerrar",
 		send: "Buscar recetas",
-		loading: "Buscando en el recetario...",
+		loading: "Echando un vistazo al recetario...",
+		thinkingSteps: [
+			"Echando un vistazo al recetario...",
+			"Pensando qué te encaja mejor...",
+			"Revisando mis recetas...",
+		],
 		error: "No pude buscar ahora mismo. Prueba de nuevo.",
 		row1: [
 			"no sé qué cenar hoy",
@@ -110,7 +138,12 @@ const COPY = {
 		expand: "Expand",
 		close: "Close",
 		send: "Find recipes",
-		loading: "Searching Pati's recipes...",
+		loading: "Checking my recipe book...",
+		thinkingSteps: [
+			"Checking my recipe book...",
+			"Picking the best match...",
+			"Reviewing my recipes...",
+		],
 		error: "Couldn't search right now. Please try again.",
 		row1: [
 			"quick dinner tonight",
@@ -156,6 +189,42 @@ function renderBold(text: string): ReactNode {
 		}
 		return <Fragment key={idx}>{p}</Fragment>;
 	});
+}
+
+function ThinkingIndicator({
+	steps,
+	avatarOk,
+}: {
+	steps: readonly string[];
+	avatarOk: boolean;
+}) {
+	const [stepIdx, setStepIdx] = useState(0);
+
+	useEffect(() => {
+		if (steps.length <= 1) return;
+		const id = window.setInterval(() => {
+			setStepIdx((prev) => (prev + 1) % steps.length);
+		}, 1400);
+		return () => window.clearInterval(id);
+	}, [steps.length]);
+
+	return (
+		<div className="inline-flex items-center gap-2 py-1 text-[12.5px] text-[var(--mfe-fg-muted,rgba(255,255,255,0.65))]">
+			{avatarOk && (
+				<img
+					src={PATI_AVATAR_URL}
+					alt=""
+					className="h-5 w-5 shrink-0 rounded-full object-cover ring-1 ring-[var(--pati-accent,#E85D2F)]/35"
+				/>
+			)}
+			<span className="transition-opacity duration-300">{steps[stepIdx]}</span>
+			<span className="inline-flex items-center gap-0.5 pt-0.5" aria-hidden="true">
+				<span className="h-1 w-1 animate-bounce rounded-full bg-[var(--pati-accent,#E85D2F)] [animation-delay:-0.24s]" />
+				<span className="h-1 w-1 animate-bounce rounded-full bg-[var(--pati-accent,#E85D2F)] [animation-delay:-0.12s]" />
+				<span className="h-1 w-1 animate-bounce rounded-full bg-[var(--pati-accent,#E85D2F)]" />
+			</span>
+		</div>
+	);
 }
 
 function MarqueeRow({
@@ -217,6 +286,11 @@ export function RecetasPatiAskWidget({
 
 	const [input, setInput] = useState("");
 	const [messages, setMessages] = useState<ChatMessage[]>([]);
+	const [sessionId, setSessionId] = useState<string>(() =>
+		typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+			? crypto.randomUUID()
+			: `s-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+	);
 	const [lastSlugs, setLastSlugs] = useState<string[]>([]);
 	const [shownSlugs, setShownSlugs] = useState<string[]>([]);
 	const [loading, setLoading] = useState(false);
@@ -226,6 +300,8 @@ export function RecetasPatiAskWidget({
 	const dialogRef = useRef<HTMLDialogElement | null>(null);
 	const cardScrollRef = useRef<HTMLDivElement | null>(null);
 	const modalScrollRef = useRef<HTMLDivElement | null>(null);
+	const cardLatestUserRef = useRef<HTMLDivElement | null>(null);
+	const modalLatestUserRef = useRef<HTMLDivElement | null>(null);
 	const initialSentRef = useRef<string | null>(null);
 	const normalizedBase = apiBaseUrl.replace(/\/+$/, "");
 
@@ -236,10 +312,19 @@ export function RecetasPatiAskWidget({
 		else if (!expanded && dialog.open) dialog.close();
 	}, [expanded]);
 
+	// Regla Claude / ChatGPT: al enviar o recibir turno, mantener el inicio de tu pregunta + respuesta arriba
+	// sin arrastrar la vista hasta abajo del todo ni dar saltos bruscos
+	const userTurnCount = messages.filter((m) => m.role === "user").length;
 	useEffect(() => {
-		const el = expanded ? modalScrollRef.current : cardScrollRef.current;
-		if (el) el.scrollTop = el.scrollHeight;
-	}, [messages, expanded]);
+		if (userTurnCount === 0) return;
+		const scrollEl = expanded ? modalScrollRef.current : cardScrollRef.current;
+		const anchorEl = expanded ? modalLatestUserRef.current : cardLatestUserRef.current;
+		if (!scrollEl || !anchorEl) return;
+		requestAnimationFrame(() => {
+			const top = Math.max(0, anchorEl.offsetTop - 12);
+			scrollEl.scrollTo({ top, behavior: "smooth" });
+		});
+	}, [userTurnCount, expanded]);
 
 	const runSearch = useCallback(
 		async (rawText: string) => {
@@ -290,6 +375,9 @@ export function RecetasPatiAskWidget({
 						history: historyPayload,
 						lastSlugs,
 						excludeSlugs: shownSlugs.slice(-9),
+						sessionId,
+						turnIndex: Math.floor(messages.filter((m) => m.role === "user").length) + 1,
+						host: typeof window !== "undefined" ? window.location.hostname : "",
 					}),
 				});
 				if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -303,8 +391,11 @@ export function RecetasPatiAskWidget({
 									...m,
 									content: data.message || "",
 									recipes: nextRecipes,
+									tools: data.tools,
+									videos: data.videos,
 									ingredients: data.ingredients,
 									steps: data.steps,
+									chefTip: data.chefTip,
 									quickReplies: data.quickReplies,
 									loading: false,
 								}
@@ -331,7 +422,7 @@ export function RecetasPatiAskWidget({
 				setLoading(false);
 			}
 		},
-		[lastSlugs, loading, locale, messages, normalizedBase, shownSlugs, t.error, t.loading],
+		[lastSlugs, loading, locale, messages, normalizedBase, sessionId, shownSlugs, t.error, t.loading],
 	);
 
 	useEffect(() => {
@@ -352,6 +443,11 @@ export function RecetasPatiAskWidget({
 		setLastSlugs([]);
 		setShownSlugs([]);
 		setInput("");
+		setSessionId(
+			typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+				? crypto.randomUUID()
+				: `s-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+		);
 	}
 
 	function renderRecipeCards(recipes: RecipeCardItem[], useGrid: boolean) {
@@ -527,38 +623,42 @@ export function RecetasPatiAskWidget({
 						)}
 					>
 						<div className="flex flex-col gap-3.5">
-							{messages.map((msg) =>
-								msg.role === "user" ? (
-									<div key={msg.id} className="flex justify-end">
+							{messages.map((msg, idx) => {
+								const isLatestUser =
+									msg.role === "user" &&
+									idx ===
+										messages.reduce(
+											(last, m, i) => (m.role === "user" ? i : last),
+											-1,
+										);
+								return msg.role === "user" ? (
+									<div
+										key={msg.id}
+										ref={
+											isLatestUser
+												? isModal
+													? modalLatestUserRef
+													: cardLatestUserRef
+												: undefined
+										}
+										className="flex justify-end"
+									>
 										<span className="max-w-[85%] rounded-2xl rounded-br-md bg-[var(--mfe-btn-bg,#ffffff)] px-3 py-1.5 text-[12px] font-medium leading-snug text-[var(--mfe-btn-fg,#000000)]">
 											{msg.content}
 										</span>
+									</div>
+								) : msg.loading ? (
+									<div key={msg.id} className="flex flex-col gap-1">
+										<ThinkingIndicator
+											steps={t.thinkingSteps}
+											avatarOk={avatarOk}
+										/>
 									</div>
 								) : (
 									<div key={msg.id} className="flex flex-col gap-2.5">
 										<p className="text-[12.5px] leading-snug text-[var(--mfe-fg,#ffffff)]/85">
 											{renderBold(msg.content)}
 										</p>
-
-										{msg.loading && (
-											<div
-												className={cn(
-													useGrid
-														? "grid grid-cols-1 gap-2.5 sm:grid-cols-3"
-														: "flex flex-col gap-2",
-												)}
-											>
-												{[0, 1, 2].map((i) => (
-													<div
-														key={i}
-														className={cn(
-															"animate-pulse rounded-xl bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.07))]",
-															useGrid ? "h-36" : "h-[64px]",
-														)}
-													/>
-												))}
-											</div>
-										)}
 
 										{/* Exact D1 ingredients list */}
 										{msg.ingredients && msg.ingredients.length > 0 && (
@@ -614,10 +714,94 @@ export function RecetasPatiAskWidget({
 											</div>
 										)}
 
+										{/* Chef tip callout when present alongside steps/ingredients */}
+										{msg.chefTip && (msg.steps?.length || msg.ingredients?.length) ? (
+											<div className="rounded-xl border border-[var(--pati-accent,#E85D2F)]/25 bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] px-3 py-2 text-[12px] leading-relaxed text-[var(--mfe-fg,#ffffff)]/90">
+												<span
+													className="font-semibold"
+													style={{ color: "var(--pati-accent, #E85D2F)" }}
+												>
+													Truco de Pati:{" "}
+												</span>
+												{msg.chefTip}
+											</div>
+										) : null}
+
+										{/* Compact kitchen basics rows (only when explicitly asked) */}
+										{msg.tools && msg.tools.length > 0 && (
+											<div className="flex flex-col gap-2 sm:grid sm:grid-cols-2">
+												{msg.tools.map((tool) => {
+													const imgSrc = resolveMediaUrl(tool.imagePath, normalizedBase);
+													return (
+														<a
+															key={tool.slug}
+															href={tool.toolUrl}
+															target={sameTab ? undefined : "_blank"}
+															rel={sameTab ? undefined : "noreferrer"}
+															className="group/card flex items-center gap-2.5 rounded-xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] p-2 transition-colors hover:border-[var(--pati-accent,#E85D2F)]/50"
+														>
+															<div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-white p-1">
+																{imgSrc ? (
+																	<img
+																		src={imgSrc}
+																		alt={tool.name}
+																		loading="lazy"
+																		className="h-full w-full object-contain"
+																	/>
+																) : (
+																	<div className="grid h-full w-full place-items-center text-base">🍳</div>
+																)}
+															</div>
+															<div className="min-w-0 flex-1">
+																<p className="truncate text-[12px] font-semibold text-[var(--mfe-fg,#ffffff)]">
+																	{tool.name}
+																</p>
+																<p className="text-[10.5px] text-[var(--mfe-fg-muted,rgba(255,255,255,0.55))]">
+																	{tool.priceLabel ? `Básico · ${tool.priceLabel}` : "Básico de cocina"}
+																</p>
+															</div>
+														</a>
+													);
+												})}
+											</div>
+										)}
+
+										{/* Compact YouTube video cards (only when explicitly asked) */}
+										{msg.videos && msg.videos.length > 0 && (
+											<div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+												{msg.videos.map((video) => (
+													<a
+														key={video.id}
+														href={video.videoUrl}
+														target="_blank"
+														rel="noreferrer"
+														className="group/card flex flex-col overflow-hidden rounded-xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] transition-colors hover:border-[var(--pati-accent,#E85D2F)]/50"
+													>
+														<div className="relative aspect-video w-full overflow-hidden bg-black">
+															<img
+																src={video.thumbnailUrl}
+																alt={video.title}
+																loading="lazy"
+																className="h-full w-full object-cover"
+															/>
+															<span className="pointer-events-none absolute inset-0 grid place-items-center bg-black/20">
+																<span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-[#E85D2F]">
+																	<Play className="h-3.5 w-3.5 fill-current translate-x-0.5" />
+																</span>
+															</span>
+														</div>
+														<p className="line-clamp-2 p-2 text-[11.5px] font-semibold leading-snug text-[var(--mfe-fg,#ffffff)]">
+															{video.title}
+														</p>
+													</a>
+												))}
+											</div>
+										)}
+
 										{msg.recipes && renderRecipeCards(msg.recipes, useGrid)}
 									</div>
-								),
-							)}
+								);
+							})}
 						</div>
 					</div>
 				) : (
