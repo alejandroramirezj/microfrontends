@@ -1,6 +1,9 @@
+import puppeteer from "@cloudflare/puppeteer";
+
 interface Env {
 	ASSETS: Fetcher;
 	PREVIEWS_BUCKET?: R2Bucket;
+	BROWSER?: Fetcher;
 }
 
 type DeviceMode = "desktop" | "mobile";
@@ -84,65 +87,69 @@ async function hashKey(url: string, device: DeviceMode): Promise<string> {
 		.slice(0, 10)
 		.map((b) => b.toString(16).padStart(2, "0"))
 		.join("");
-	return `site-preview/v1/${hex}-${device}.png`;
+	return `site-preview/v2/${hex}-${device}.webp`;
 }
 
 async function captureFreshScreenshot(
+	env: Env,
 	targetUrl: string,
 	device: DeviceMode,
-): Promise<{ body: ArrayBuffer; contentType: string } | null> {
-	// 1. Microlink Screenshot API (clean real Chromium viewport capture)
+): Promise<{ body: ArrayBuffer | Uint8Array; contentType: string } | { error: string }> {
+	if (!env.BROWSER) {
+		return { error: "BROWSER binding not configured" };
+	}
+
+	let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
 	try {
-		const ml = new URL("https://api.microlink.io/");
-		ml.searchParams.set("url", targetUrl);
-		ml.searchParams.set("screenshot", "true");
-		ml.searchParams.set("meta", "false");
-		ml.searchParams.set("embed", "screenshot.url");
+		browser = await puppeteer.launch(env.BROWSER);
+		const page = await browser.newPage();
+
 		if (device === "mobile") {
-			ml.searchParams.set("viewport.width", "390");
-			ml.searchParams.set("viewport.height", "844");
-			ml.searchParams.set("viewport.isMobile", "true");
+			await page.setViewport({
+				width: 390,
+				height: 844,
+				deviceScaleFactor: 2,
+				isMobile: true,
+				hasTouch: true,
+			});
+			await page.setUserAgent(
+				"Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1",
+			);
 		} else {
-			ml.searchParams.set("viewport.width", "1280");
-			ml.searchParams.set("viewport.height", "800");
+			await page.setViewport({
+				width: 1280,
+				height: 800,
+				deviceScaleFactor: 1.5,
+			});
 		}
 
-		const res = await fetch(ml.toString(), {
-			headers: { Accept: "image/*,*/*" },
-			redirect: "follow",
+		await page.goto(targetUrl, {
+			waitUntil: "networkidle2",
+			timeout: 15_000,
+		}).catch(async () => {
+			// Fallback if a page keeps long-polling connections open
+			await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 10_000 });
 		});
-		const ct = res.headers.get("content-type") || "";
-		if (res.ok && ct.startsWith("image/")) {
-			const buf = await res.arrayBuffer();
-			if (buf.byteLength > 2_000) {
-				return { body: buf, contentType: ct };
+
+		await new Promise((r) => setTimeout(r, 450));
+
+		const raw = await page.screenshot({
+			type: "webp",
+			quality: 82,
+		});
+		const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw as ArrayBuffer);
+		return { body: bytes, contentType: "image/webp" };
+	} catch (err) {
+		return { error: `browser:${err instanceof Error ? err.message : String(err)}` };
+	} finally {
+		if (browser) {
+			try {
+				await browser.close();
+			} catch {
+				// ignore
 			}
 		}
-	} catch {
-		// fallback below
 	}
-
-	// 2. Fallback: thum.io screenshot
-	try {
-		const width = device === "mobile" ? 420 : 1280;
-		const crop = device === "mobile" ? 844 : 800;
-		const thumUrl = `https://image.thum.io/get/width/${width}/crop/${crop}/noanimate/${targetUrl}`;
-		const res = await fetch(thumUrl, {
-			headers: { "User-Agent": "alerami-site-preview/1.0" },
-			redirect: "follow",
-		});
-		const ct = res.headers.get("content-type") || "";
-		if (res.ok && ct.startsWith("image/")) {
-			const buf = await res.arrayBuffer();
-			if (buf.byteLength > 2_000) {
-				return { body: buf, contentType: ct };
-			}
-		}
-	} catch {
-		// ignore
-	}
-
-	return null;
 }
 
 async function getOrCaptureScreenshot(
@@ -150,12 +157,15 @@ async function getOrCaptureScreenshot(
 	targetUrl: string,
 	device: DeviceMode,
 	forceRefresh = false,
-): Promise<{
-	body: ArrayBuffer | ReadableStream;
-	contentType: string;
-	capturedAt: string;
-	cacheStatus: "HIT-R2" | "MISS-CAPTURED";
-} | null> {
+): Promise<
+	| {
+			body: ArrayBuffer | Uint8Array | ReadableStream;
+			contentType: string;
+			capturedAt: string;
+			cacheStatus: "HIT-R2" | "MISS-CAPTURED";
+	  }
+	| { error: string }
+> {
 	const key = await hashKey(targetUrl, device);
 
 	if (env.PREVIEWS_BUCKET && !forceRefresh) {
@@ -178,8 +188,8 @@ async function getOrCaptureScreenshot(
 		}
 	}
 
-	const fresh = await captureFreshScreenshot(targetUrl, device);
-	if (!fresh) return null;
+	const fresh = await captureFreshScreenshot(env, targetUrl, device);
+	if ("error" in fresh) return fresh;
 
 	const capturedAt = new Date().toISOString();
 	if (env.PREVIEWS_BUCKET) {
@@ -248,9 +258,9 @@ export default {
 			}
 
 			const result = await getOrCaptureScreenshot(env, targetUrl, device, forceRefresh);
-			if (!result) {
+			if ("error" in result) {
 				return Response.json(
-					{ error: "No se pudo capturar la web" },
+					{ error: "No se pudo capturar la web", detail: result.error },
 					{ status: 502, headers: CORS_HEADERS },
 				);
 			}
