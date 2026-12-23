@@ -154,13 +154,13 @@ function PhoneMockup({
 
 function DesktopBrowserFrame({
 	src,
+	frameSrc,
 	domain,
-	compact = false,
 	className = "",
 }: {
 	src: string;
+	frameSrc: string;
 	domain: string;
-	compact?: boolean;
 	className?: string;
 }) {
 	const imgRef = useRef<HTMLImageElement | null>(null);
@@ -183,74 +183,76 @@ function DesktopBrowserFrame({
 
 	return (
 		<div
-			className={`w-full rounded-[14px] overflow-hidden flex flex-col border ${className}`}
+			className={`relative aspect-[800/484] w-full select-none ${className}`}
 			style={{
-				background: "var(--mfe-surface, #141414)",
-				borderColor: "var(--mfe-border, rgba(255,255,255,0.14))",
-				boxShadow: "var(--mfe-shadow, 0 14px 36px rgba(15,23,42,0.16))",
+				filter: "drop-shadow(0 18px 34px rgba(0, 0, 0, 0.36))",
 			}}
 		>
-			{/* Minimal Browser Topbar */}
+			{/* Screen layer positioned behind the real transparent MacBook Pro M5 frame */}
 			<div
-				className={`${compact ? "h-6 px-2" : "h-7 px-3"} flex items-center justify-between gap-2 border-b shrink-0`}
+				className="absolute flex flex-col overflow-hidden bg-[#111318]"
 				style={{
-					background: "var(--mfe-surface-subtle, rgba(255,255,255,0.05))",
-					borderColor: "var(--mfe-border, rgba(255,255,255,0.1))",
+					top: "1.6%",
+					bottom: "8.2%",
+					left: "8.2%",
+					right: "8.2%",
+					borderRadius: "2.2% / 3.4%",
 				}}
 			>
-				<div className="flex items-center gap-1 shrink-0">
-					<span className="w-2 h-2 rounded-full bg-zinc-400/55" />
-					<span className="w-2 h-2 rounded-full bg-zinc-400/55" />
-					<span className="w-2 h-2 rounded-full bg-zinc-400/55" />
-				</div>
-
+				{/* Subtle macOS camera pill safe-area strip auto-matching the site's top 1px background */}
 				<div
-					className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold truncate max-w-[72%] border"
-					style={{
-						background: "var(--mfe-surface, #141414)",
-						borderColor: "var(--mfe-border, rgba(255,255,255,0.1))",
-						color: "var(--mfe-fg, #ffffff)",
-					}}
+					className="relative w-full shrink-0 overflow-hidden"
+					style={{ height: "3.8%" }}
 				>
-					<span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-					<span className="truncate">{domain}</span>
+					{loaded && !error && (
+						<img
+							src={effectiveSrc}
+							alt=""
+							aria-hidden="true"
+							className="w-full h-full object-cover object-top scale-y-[50] origin-top"
+						/>
+					)}
 				</div>
 
-				<span className="w-6 shrink-0" />
+				{/* Desktop Screenshot cleanly below the camera pill */}
+				<div className="relative flex-1 min-h-0 w-full overflow-hidden">
+					{!loaded && !error && (
+						<div className="absolute inset-0 bg-zinc-500/15 animate-pulse" />
+					)}
+					{error ? (
+						<div className="w-full h-full flex flex-col items-center justify-center p-4 text-center gap-1 text-xs opacity-70">
+							<span className="font-semibold">{domain}</span>
+							<span>Vista previa no disponible</span>
+						</div>
+					) : (
+						<img
+							ref={imgRef}
+							src={effectiveSrc}
+							alt={`${domain} (desktop)`}
+							onLoad={() => setLoaded(true)}
+							onError={() => {
+								if (retryCount < 2) {
+									setTimeout(() => setRetryCount((c) => c + 1), 2200);
+								} else {
+									setError(true);
+								}
+							}}
+							className={`w-full h-full object-cover object-top transition-opacity duration-200 ${
+								loaded ? "opacity-100" : "opacity-0"
+							}`}
+						/>
+					)}
+				</div>
 			</div>
 
-			{/* Locked 16:10 Desktop Viewport (never crops left/right edges) */}
-			<div
-				className="relative w-full aspect-[16/10] overflow-hidden"
-				style={{ background: "var(--mfe-surface-subtle, rgba(24,24,27,0.1))" }}
-			>
-				{!loaded && !error && (
-					<div className="absolute inset-0 bg-zinc-500/15 animate-pulse" />
-				)}
-				{error ? (
-					<div className="w-full h-full flex flex-col items-center justify-center p-4 text-center gap-1 text-xs opacity-70">
-						<span className="font-semibold">{domain}</span>
-						<span>Vista previa no disponible</span>
-					</div>
-				) : (
-					<img
-						ref={imgRef}
-						src={effectiveSrc}
-						alt={`${domain} (desktop)`}
-						onLoad={() => setLoaded(true)}
-						onError={() => {
-							if (retryCount < 2) {
-								setTimeout(() => setRetryCount((c) => c + 1), 2200);
-							} else {
-								setError(true);
-							}
-						}}
-						className={`w-full h-full object-cover object-top transition-opacity duration-200 ${
-							loaded ? "opacity-100" : "opacity-0"
-						}`}
-					/>
-				)}
-			</div>
+			{/* Real MacBook Pro 16" M5 (2026) transparent frame overlay from Mobile Simulator */}
+			<img
+				src={frameSrc}
+				alt=""
+				aria-hidden="true"
+				draggable={false}
+				className="pointer-events-none relative z-10 block w-full h-full object-contain"
+			/>
 		</div>
 	);
 }
@@ -274,6 +276,7 @@ export function SitePreviewWidget({
 	const desktopSrc = `${base}/api/screenshot?url=${encodeURIComponent(targetUrl)}&device=desktop`;
 	const mobileSrc = `${base}/api/screenshot?url=${encodeURIComponent(targetUrl)}&device=mobile`;
 	const iphoneFrameSrc = `${base}/iphone-18-pro-frame.png`;
+	const macbookFrameSrc = `${base}/macbook-pro-frame.png`;
 
 	const openDialog = () => {
 		setModalDevice(baseDevice);
@@ -311,19 +314,19 @@ export function SitePreviewWidget({
 				>
 					<div
 						className={`relative w-full flex items-end ${
-							inModal ? "max-w-[920px]" : "max-w-full"
+							inModal ? "max-w-[940px]" : "max-w-full"
 						}`}
 					>
-						{/* Desktop window on the left (~84% width) */}
-						<div className="w-[84%] pb-[3%]">
+						{/* MacBook Pro on the left (~92% width) */}
+						<div className="w-[92%] pb-[1%]">
 							<DesktopBrowserFrame
 								src={desktopSrc}
+								frameSrc={macbookFrameSrc}
 								domain={domain}
-								compact={!inModal}
 							/>
 						</div>
-						{/* Overlapping iPhone mockup on the right (~25% width) */}
-						<div className="absolute right-0 bottom-0 w-[25%] z-10">
+						{/* Overlapping iPhone 18 Pro mockup on the right (~22% width) */}
+						<div className="absolute right-0 bottom-0 w-[22%] z-10">
 							<PhoneMockup
 								src={mobileSrc}
 								frameSrc={iphoneFrameSrc}
@@ -345,9 +348,9 @@ export function SitePreviewWidget({
 			>
 				<DesktopBrowserFrame
 					src={desktopSrc}
+					frameSrc={macbookFrameSrc}
 					domain={domain}
-					compact={!inModal}
-					className={inModal ? "max-w-[900px]" : ""}
+					className={inModal ? "max-w-[920px]" : ""}
 				/>
 			</div>
 		);
