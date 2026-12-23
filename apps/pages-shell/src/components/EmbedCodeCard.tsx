@@ -133,6 +133,7 @@ export const SITE_PREVIEW_SITES: Array<{ id: string; label: string; url: string 
 	{ id: "shrek", label: "Fiesta Shrek", url: "https://shrek-atn.pages.dev" },
 	{ id: "bombardino", label: "Bombardino", url: "https://bombardino1.pages.dev" },
 	{ id: "blurgy", label: "Blurgy", url: "https://blurgy.pages.dev" },
+	{ id: "playground", label: "Clevergy Playground", url: "https://docs.clever.gy/playground" },
 ];
 
 export const SITE_PREVIEW_DEVICES: Array<{ id: "both" | "desktop" | "mobile"; label: string }> = [

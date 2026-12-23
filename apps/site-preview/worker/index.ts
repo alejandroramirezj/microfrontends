@@ -39,6 +39,7 @@ const CRON_SITES = [
 	"https://shrek-atn.pages.dev",
 	"https://bombardino1.pages.dev",
 	"https://blurgy.pages.dev",
+	"https://docs.clever.gy/playground",
 ];
 
 function withCors(res: Response): Response {
