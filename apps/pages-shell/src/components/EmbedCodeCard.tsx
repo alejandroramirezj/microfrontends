@@ -124,36 +124,29 @@ export const CARNETS_PRESETS: PresetOption[] = [
 	{ id: "gonzalo", label: "Gonzalo", params: { person: "gonzalo" } },
 ];
 
+export const SITE_PREVIEW_SITES: Array<{ id: string; label: string; url: string }> = [
+	{ id: "recetaspati", label: "Recetas Pati", url: "https://recetaspati.com" },
+	{ id: "alerami", label: "alerami.com", url: "https://alerami.com/es/" },
+];
+
+export const SITE_PREVIEW_DEVICES: Array<{ id: "both" | "desktop" | "mobile"; label: string }> = [
+	{ id: "both", label: "Ambos (Desktop + Mobile)" },
+	{ id: "desktop", label: "Desktop" },
+	{ id: "mobile", label: "Mobile" },
+];
+
+export const SITE_PREVIEW_SIZES: Array<{ id: string; label: string; width: string }> = [
+	{ id: "sm", label: "Compacto (380px)", width: "380px" },
+	{ id: "md", label: "Mediano (560px)", width: "560px" },
+	{ id: "lg", label: "Grande (760px)", width: "760px" },
+	{ id: "full", label: "Ancho completo (100%)", width: "100%" },
+];
+
 export const SITE_PREVIEW_PRESETS: PresetOption[] = [
 	{
 		id: "recetaspati-both",
 		label: "Recetas Pati · Ambos",
 		params: { url: "https://recetaspati.com", device: "both" },
-	},
-	{
-		id: "recetaspati-desktop",
-		label: "Recetas Pati · Desktop",
-		params: { url: "https://recetaspati.com", device: "desktop" },
-	},
-	{
-		id: "recetaspati-mobile",
-		label: "Recetas Pati · Mobile",
-		params: { url: "https://recetaspati.com", device: "mobile" },
-	},
-	{
-		id: "alerami-both",
-		label: "alerami.com · Ambos",
-		params: { url: "https://alerami.com/es/", device: "both" },
-	},
-	{
-		id: "alerami-desktop",
-		label: "alerami.com · Desktop",
-		params: { url: "https://alerami.com/es/", device: "desktop" },
-	},
-	{
-		id: "alerami-mobile",
-		label: "alerami.com · Mobile",
-		params: { url: "https://alerami.com/es/", device: "mobile" },
 	},
 ];
 
@@ -164,15 +157,17 @@ function serializeAttrs(params: MfeParams): string {
 		.join("");
 }
 
-function buildHtmlSnippet(mfeName: string, params: MfeParams): string {
+function buildHtmlSnippet(mfeName: string, params: MfeParams, previewWidth?: string): string {
 	const attrs = serializeAttrs(params);
+	const w = previewWidth || (params.device === "mobile" ? "260px" : "560px");
+	const widthStyle = w === "100%" ? "width:100%" : `max-width:${w}`;
 	const style =
 		mfeName === "clevergy-carnets"
 			? "max-width:420px;--mfe-aspect:5/4"
 			: mfeName === "site-preview" && params.device === "mobile"
-				? "max-width:240px;--mfe-aspect:9/19"
+				? `${widthStyle};--mfe-aspect:9/19`
 				: mfeName === "site-preview"
-					? "max-width:560px;--mfe-aspect:16/10"
+					? `${widthStyle};--mfe-aspect:16/10`
 					: "max-width:380px";
 	return `<script type="module" src="${EMBED_URL}"></script>
 <mfe-widget name="${mfeName}"${attrs} style="${style}"></mfe-widget>`;
@@ -298,6 +293,7 @@ export function EmbedCodeCard({
 	const [selected, setSelected] = useState(MICROFRONTENDS[0].mfeName);
 	const [searchText, setSearchText] = useState("");
 	const [copied, setCopied] = useState<CopyTarget>(null);
+	const [previewWidth, setPreviewWidth] = useState<string>("560px");
 
 	const active =
 		MICROFRONTENDS.find((m) => m.mfeName === selected) ?? MICROFRONTENDS[0];
@@ -333,7 +329,11 @@ export function EmbedCodeCard({
 																? SITE_PREVIEW_PRESETS
 																: PERRETEX_PRESETS;
 
-	const snippet = buildHtmlSnippet(active.mfeName, currentParams);
+	const snippet = buildHtmlSnippet(
+		active.mfeName,
+		currentParams,
+		active.mfeName === "site-preview" ? previewWidth : undefined,
+	);
 	const aiPrompt = buildAiPrompt(active.mfeName, active.title, currentParams);
 
 	function isPresetActive(preset: PresetOption): boolean {
@@ -401,33 +401,136 @@ export function EmbedCodeCard({
 				</div>
 			</div>
 
-			{/* Visual preset pills (live-updates the MFE card on screen) */}
-			<div className="mt-3.5 flex flex-wrap gap-1.5">
-				{presets.map((preset) => {
-					const activePreset = isPresetActive(preset);
-					return (
-						<button
-							key={preset.id}
-							type="button"
-							onClick={() => {
-								setSearchText("");
-								onChangeParams(active.mfeName, preset.params);
-							}}
-							className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
-								activePreset
-									? isLight
-										? "bg-zinc-900 text-white"
-										: "bg-white text-black"
-									: isLight
-										? "bg-zinc-100 text-zinc-700 hover:bg-zinc-200 hover:text-zinc-950"
-										: "bg-white/10 text-white/75 hover:bg-white/20 hover:text-white"
-							}`}
-						>
-							{preset.label}
-						</button>
-					);
-				})}
-			</div>
+			{/* Selectores separados para Site Preview (Web + Vista + Tamaño) */}
+			{active.mfeName === "site-preview" ? (
+				<div className="mt-3.5 space-y-2.5">
+					<div className="flex flex-wrap items-center gap-1.5">
+						<span className={`text-[10px] font-mono uppercase font-bold mr-1 ${isLight ? "text-zinc-400" : "text-white/45"}`}>
+							Web:
+						</span>
+						{SITE_PREVIEW_SITES.map((s) => {
+							const currentUrl = currentParams.url || "https://recetaspati.com";
+							const isSelected = currentUrl === s.url;
+							return (
+								<button
+									key={s.id}
+									type="button"
+									onClick={() =>
+										onChangeParams("site-preview", {
+											url: s.url,
+											device: currentParams.device || "both",
+										})
+									}
+									className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+										isSelected
+											? isLight
+												? "bg-zinc-900 text-white"
+												: "bg-white text-black"
+											: isLight
+												? "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
+												: "bg-white/10 text-white/75 hover:bg-white/20"
+									}`}
+								>
+									{s.label}
+								</button>
+							);
+						})}
+					</div>
+
+					<div className="flex flex-wrap items-center gap-1.5">
+						<span className={`text-[10px] font-mono uppercase font-bold mr-1 ${isLight ? "text-zinc-400" : "text-white/45"}`}>
+							Vista:
+						</span>
+						{SITE_PREVIEW_DEVICES.map((d) => {
+							const currentDevice = currentParams.device || "both";
+							const isSelected = currentDevice === d.id;
+							return (
+								<button
+									key={d.id}
+									type="button"
+									onClick={() => {
+										if (d.id === "mobile" && previewWidth === "560px") {
+											setPreviewWidth("260px");
+										} else if (d.id !== "mobile" && previewWidth === "260px") {
+											setPreviewWidth("560px");
+										}
+										onChangeParams("site-preview", {
+											url: currentParams.url || "https://recetaspati.com",
+											device: d.id,
+										});
+									}}
+									className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+										isSelected
+											? isLight
+												? "bg-zinc-900 text-white"
+												: "bg-white text-black"
+											: isLight
+												? "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
+												: "bg-white/10 text-white/75 hover:bg-white/20"
+									}`}
+								>
+									{d.label}
+								</button>
+							);
+						})}
+					</div>
+
+					<div className="flex flex-wrap items-center gap-1.5">
+						<span className={`text-[10px] font-mono uppercase font-bold mr-1 ${isLight ? "text-zinc-400" : "text-white/45"}`}>
+							Tamaño:
+						</span>
+						{SITE_PREVIEW_SIZES.map((sz) => {
+							const isSelected = previewWidth === sz.width;
+							return (
+								<button
+									key={sz.id}
+									type="button"
+									onClick={() => setPreviewWidth(sz.width)}
+									className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+										isSelected
+											? isLight
+												? "bg-zinc-900 text-white"
+												: "bg-white text-black"
+											: isLight
+												? "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"
+												: "bg-white/10 text-white/75 hover:bg-white/20"
+									}`}
+								>
+									{sz.label}
+								</button>
+							);
+						})}
+					</div>
+				</div>
+			) : (
+				/* Visual preset pills (live-updates the MFE card on screen) */
+				<div className="mt-3.5 flex flex-wrap gap-1.5">
+					{presets.map((preset) => {
+						const activePreset = isPresetActive(preset);
+						return (
+							<button
+								key={preset.id}
+								type="button"
+								onClick={() => {
+									setSearchText("");
+									onChangeParams(active.mfeName, preset.params);
+								}}
+								className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+									activePreset
+										? isLight
+											? "bg-zinc-900 text-white"
+											: "bg-white text-black"
+										: isLight
+											? "bg-zinc-100 text-zinc-700 hover:bg-zinc-200 hover:text-zinc-950"
+											: "bg-white/10 text-white/75 hover:bg-white/20 hover:text-white"
+								}`}
+							>
+								{preset.label}
+							</button>
+						);
+					})}
+				</div>
+			)}
 
 			{/* Quick live filter input (only for Perretex & Recetas Pati) */}
 			{(active.mfeName === "recetaspati" || active.mfeName === "perretex") && (

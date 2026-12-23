@@ -57,12 +57,22 @@ function PhoneMockup({
 	size?: "card" | "both" | "modal";
 	className?: string;
 }) {
+	const imgRef = useRef<HTMLImageElement | null>(null);
 	const [loaded, setLoaded] = useState(false);
 	const [error, setError] = useState(false);
+	const [retryCount, setRetryCount] = useState(0);
+
+	const effectiveSrc = retryCount > 0 ? `${src}&r=${retryCount}` : src;
 
 	useEffect(() => {
-		setLoaded(false);
+		setRetryCount(0);
 		setError(false);
+		const el = imgRef.current;
+		if (el && el.complete && el.naturalWidth > 0) {
+			setLoaded(true);
+		} else {
+			setLoaded(false);
+		}
 	}, [src]);
 
 	const outerRadius =
@@ -123,11 +133,18 @@ function PhoneMockup({
 						</div>
 					) : (
 						<img
-							src={src}
+							ref={imgRef}
+							src={effectiveSrc}
 							alt={`${domain} (mobile)`}
 							onLoad={() => setLoaded(true)}
-							onError={() => setError(true)}
-							className={`w-full h-full object-cover object-top transition-opacity duration-300 ${
+							onError={() => {
+								if (retryCount < 2) {
+									setTimeout(() => setRetryCount((c) => c + 1), 2200);
+								} else {
+									setError(true);
+								}
+							}}
+							className={`w-full h-full object-cover object-top transition-opacity duration-200 ${
 								loaded ? "opacity-100" : "opacity-0"
 							}`}
 						/>
@@ -152,12 +169,22 @@ function DesktopBrowserFrame({
 	compact?: boolean;
 	className?: string;
 }) {
+	const imgRef = useRef<HTMLImageElement | null>(null);
 	const [loaded, setLoaded] = useState(false);
 	const [error, setError] = useState(false);
+	const [retryCount, setRetryCount] = useState(0);
+
+	const effectiveSrc = retryCount > 0 ? `${src}&r=${retryCount}` : src;
 
 	useEffect(() => {
-		setLoaded(false);
+		setRetryCount(0);
 		setError(false);
+		const el = imgRef.current;
+		if (el && el.complete && el.naturalWidth > 0) {
+			setLoaded(true);
+		} else {
+			setLoaded(false);
+		}
 	}, [src]);
 
 	return (
@@ -209,11 +236,18 @@ function DesktopBrowserFrame({
 					</div>
 				) : (
 					<img
-						src={src}
+						ref={imgRef}
+						src={effectiveSrc}
 						alt={`${domain} (desktop)`}
 						onLoad={() => setLoaded(true)}
-						onError={() => setError(true)}
-						className={`w-full h-full object-cover object-top transition-opacity duration-300 ${
+						onError={() => {
+							if (retryCount < 2) {
+								setTimeout(() => setRetryCount((c) => c + 1), 2200);
+							} else {
+								setError(true);
+							}
+						}}
+						className={`w-full h-full object-cover object-top transition-opacity duration-200 ${
 							loaded ? "opacity-100" : "opacity-0"
 						}`}
 					/>

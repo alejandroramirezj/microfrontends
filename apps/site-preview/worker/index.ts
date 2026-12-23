@@ -168,7 +168,8 @@ async function getOrCaptureScreenshot(
 > {
 	const key = await hashKey(targetUrl, device);
 
-	if (env.PREVIEWS_BUCKET && !forceRefresh) {
+	const readFromR2 = async () => {
+		if (!env.PREVIEWS_BUCKET) return null;
 		try {
 			const obj = await env.PREVIEWS_BUCKET.get(key);
 			if (obj) {
@@ -177,18 +178,36 @@ async function getOrCaptureScreenshot(
 				if (!Number.isNaN(age) && age < TTL_MS) {
 					return {
 						body: obj.body,
-						contentType: obj.httpMetadata?.contentType || "image/png",
+						contentType: obj.httpMetadata?.contentType || "image/webp",
 						capturedAt,
-						cacheStatus: "HIT-R2",
+						cacheStatus: "HIT-R2" as const,
 					};
 				}
 			}
 		} catch {
-			// continue to capture
+			// ignore
 		}
+		return null;
+	};
+
+	if (!forceRefresh) {
+		const hit = await readFromR2();
+		if (hit) return hit;
 	}
 
-	const fresh = await captureFreshScreenshot(env, targetUrl, device);
+	// Reintento con backoff por si Browser Rendering alcanza el límite de sesiones concurrentes
+	let fresh = await captureFreshScreenshot(env, targetUrl, device);
+	if ("error" in fresh) {
+		for (const waitMs of [1500, 2800]) {
+			await new Promise((r) => setTimeout(r, waitMs));
+			if (!forceRefresh) {
+				const hitAfterWait = await readFromR2();
+				if (hitAfterWait) return hitAfterWait;
+			}
+			fresh = await captureFreshScreenshot(env, targetUrl, device);
+			if (!("error" in fresh)) break;
+		}
+	}
 	if ("error" in fresh) return fresh;
 
 	const capturedAt = new Date().toISOString();
@@ -197,7 +216,7 @@ async function getOrCaptureScreenshot(
 			await env.PREVIEWS_BUCKET.put(key, fresh.body, {
 				httpMetadata: {
 					contentType: fresh.contentType,
-					cacheControl: "public, max-age=86400",
+					cacheControl: "public, max-age=86400, stale-while-revalidate=604800",
 				},
 				customMetadata: {
 					url: targetUrl,
