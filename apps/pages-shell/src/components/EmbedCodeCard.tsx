@@ -21,10 +21,11 @@ export const PROFILE_PRESETS: PresetOption[] = [
 export const ASK_PRESETS: PresetOption[] = [
 	{ id: "es", label: "Español", params: {} },
 	{ id: "en", label: "English", params: { lang: "en" } },
+	{ id: "compact", label: "Compacto", params: { layout: "compact", size: "md" } },
 	{
-		id: "clevergy",
-		label: "Clevergy",
-		params: { question: "¿Qué construiste en Clevergy aparte de PM?" },
+		id: "lg",
+		label: "Grande (lg)",
+		params: { layout: "compact", size: "lg", "max-height": "580px" },
 	},
 ];
 
@@ -195,10 +196,13 @@ Al pulsar el carnet gira 180° en 3D entre anverso y reverso, y con el botón �
 												: mfeName === "ask"
 													? `\nAtributos opcionales:
 - Idioma: <mfe-widget name="ask" lang="es"></mfe-widget> (es | en)
-- Pregunta inicial automática: <mfe-widget name="ask" question="¿Qué construiste en Clevergy?"></mfe-widget>
-- Placeholder personalizado: placeholder="Pregunta sobre mi experiencia..."
+- Modo de layout: layout="card" (bento 4:5), layout="compact" (barra adaptable con --mfe-aspect:auto), o layout="full" (ocupa el 100% del contenedor)
+- Escala visual: size="sm" | "md" | "lg" (escala tipografía, padding, input y tarjetas embebidas)
+- Altura máxima en modo compact: max-height="580px" (o "70vh" / "none")
+- Ancho de microfrontends embebidos en las respuestas: embed-width="310px"
+- Pregunta inicial automática: question="¿Qué construiste en Clevergy?"
 - Tema claro/oscuro: theme="light" o theme="dark".
-Responde en streaming (SSE) con Workers AI desde el edge de Cloudflare.\n`
+Responde en streaming (SSE) con Workers AI + datos en vivo de tus otros microfrontends.\n`
 													: "";
 
 	return `Integra en mi web el microfrontend "${mfeName}" (${title}).

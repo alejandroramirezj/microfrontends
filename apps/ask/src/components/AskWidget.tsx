@@ -90,15 +90,78 @@ const COPY = {
 	},
 } as const;
 
+export type AskSize = "sm" | "md" | "lg";
+export type AskLayout = "card" | "compact" | "full";
+
 export interface AskWidgetProps {
 	apiBaseUrl?: string;
 	embedded?: boolean;
-	layout?: "card" | "compact";
+	layout?: AskLayout;
+	size?: AskSize;
+	maxHeight?: string;
+	embedWidth?: string;
 	lang?: string;
 	placeholder?: string;
 	question?: string;
 	className?: string;
 }
+
+const SIZE_TOKENS: Record<
+	AskSize,
+	{
+		padX: string;
+		avatar: string;
+		title: string;
+		subtitle: string;
+		chip: string;
+		bubble: string;
+		body: string;
+		inputWrap: string;
+		inputText: string;
+		sendBtn: string;
+		defaultMaxH: string;
+	}
+> = {
+	sm: {
+		padX: "px-4",
+		avatar: "h-7 w-7",
+		title: "text-[13px]",
+		subtitle: "text-[11px]",
+		chip: "px-3 py-1.5 text-[11.5px]",
+		bubble: "px-3 py-1.5 text-[12.5px]",
+		body: "text-[12.5px] leading-[1.55]",
+		inputWrap: "py-1.5 pl-3.5 pr-1.5",
+		inputText: "text-[12.5px]",
+		sendBtn: "h-7 w-7",
+		defaultMaxH: "440px",
+	},
+	md: {
+		padX: "px-4 sm:px-5",
+		avatar: "h-8 w-8",
+		title: "text-[14px]",
+		subtitle: "text-[11.5px]",
+		chip: "px-3.5 py-1.5 text-[12px]",
+		bubble: "px-3.5 py-2 text-[13.5px]",
+		body: "text-[13.5px] leading-[1.6]",
+		inputWrap: "py-1.5 pl-4 pr-1.5",
+		inputText: "text-[13.5px]",
+		sendBtn: "h-8 w-8",
+		defaultMaxH: "460px",
+	},
+	lg: {
+		padX: "px-5 sm:px-6",
+		avatar: "h-9 w-9",
+		title: "text-[15.5px]",
+		subtitle: "text-[12px]",
+		chip: "px-3.5 py-2 text-[12.5px]",
+		bubble: "px-4 py-2 text-[14.5px]",
+		body: "text-[14.5px] leading-[1.65]",
+		inputWrap: "py-2 pl-4 pr-2",
+		inputText: "text-[14.5px]",
+		sendBtn: "h-8 w-8",
+		defaultMaxH: "580px",
+	},
+};
 
 function renderMarkdownInline(text: string): ReactNode {
 	const lines = text.split("\n");
@@ -139,10 +202,12 @@ function renderMarkdownInline(text: string): ReactNode {
 function MarqueeRow({
 	items,
 	direction,
+	chipClass,
 	onPick,
 }: {
 	items: readonly string[];
 	direction: "left" | "right";
+	chipClass: string;
 	onPick: (q: string) => void;
 }) {
 	const doubled = [...items, ...items];
@@ -161,7 +226,8 @@ function MarqueeRow({
 						type="button"
 						onClick={() => onPick(q)}
 						className={cn(
-							"shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3 py-1.5 text-[11.5px] leading-none transition-colors",
+							"shrink-0 cursor-pointer whitespace-nowrap rounded-full leading-none transition-colors",
+							chipClass,
 							"border border-[var(--mfe-border,rgba(255,255,255,0.1))]",
 							"bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))] text-[var(--mfe-fg-muted,rgba(255,255,255,0.72))]",
 							"hover:border-transparent hover:bg-[var(--mfe-btn-bg,#ffffff)] hover:text-[var(--mfe-btn-fg,#000000)]",
@@ -179,6 +245,9 @@ export function AskWidget({
 	apiBaseUrl = "",
 	embedded = false,
 	layout = "card",
+	size,
+	maxHeight,
+	embedWidth,
 	lang,
 	placeholder,
 	question,
@@ -187,6 +256,11 @@ export function AskWidget({
 	const locale = lang?.toLowerCase().startsWith("en") ? "en" : "es";
 	const t = COPY[locale];
 	const isCompact = layout === "compact";
+	const resolvedSize: AskSize =
+		size ?? (layout === "full" ? "lg" : layout === "compact" ? "md" : "sm");
+	const sz = SIZE_TOKENS[resolvedSize];
+	const resolvedMaxHeight =
+		maxHeight === "none" ? undefined : maxHeight || sz.defaultMaxH;
 
 	const [messages, setMessages] = useState<Message[]>([]);
 	const [input, setInput] = useState("");
@@ -392,24 +466,38 @@ export function AskWidget({
 				{/* Header */}
 				<div
 					className={cn(
-						"flex shrink-0 items-center justify-between gap-2 px-4",
+						"flex shrink-0 items-center justify-between gap-2",
+						sz.padX,
 						hasMessages &&
 							"border-b border-[var(--mfe-border,rgba(255,255,255,0.1))] pb-2.5",
 						!hasMessages && "pb-1.5",
-						embedded && !isModal && !isCompact ? "pt-6" : "pt-3.5",
+						embedded && !isModal && layout === "card" ? "pt-6" : "pt-4",
 					)}
 				>
 					<div className="flex min-w-0 items-center gap-2.5">
 						<img
 							src={AVATAR_URL}
 							alt="Alejandro Ramírez"
-							className="h-7 w-7 shrink-0 rounded-full object-cover object-top"
+							className={cn(
+								"shrink-0 rounded-full object-cover object-top",
+								sz.avatar,
+							)}
 						/>
 						<div className="min-w-0">
-							<h2 className="truncate text-[13px] font-semibold leading-tight tracking-tight text-[var(--mfe-fg,#ffffff)]">
+							<h2
+								className={cn(
+									"truncate font-semibold leading-tight tracking-tight text-[var(--mfe-fg,#ffffff)]",
+									sz.title,
+								)}
+							>
 								{t.title}
 							</h2>
-							<p className="truncate text-[11px] leading-tight text-[var(--mfe-fg-muted,rgba(255,255,255,0.55))]">
+							<p
+								className={cn(
+									"truncate leading-tight text-[var(--mfe-fg-muted,rgba(255,255,255,0.55))]",
+									sz.subtitle,
+								)}
+							>
 								{t.subtitle}
 							</p>
 						</div>
@@ -447,22 +535,37 @@ export function AskWidget({
 				{hasMessages ? (
 					<div
 						ref={isModal ? modalScrollRef : cardScrollRef}
+						style={
+							isCompact && !isModal && resolvedMaxHeight
+								? { maxHeight: resolvedMaxHeight }
+								: undefined
+						}
 						className={cn(
-							"ask-scroll min-h-0 flex-1 overflow-y-auto px-4 py-3 transition-all duration-200",
-							isCompact && !isModal && "max-h-[440px]",
+							"ask-scroll min-h-0 flex-1 overflow-y-auto py-3.5 transition-all duration-200",
+							sz.padX,
 						)}
 					>
 						<div className="flex flex-col gap-3">
 							{messages.map((msg) =>
 								msg.role === "user" ? (
 									<div key={msg.id} className="flex justify-end">
-										<div className="max-w-[85%] rounded-2xl rounded-br-md bg-[var(--mfe-btn-bg,#ffffff)] px-3 py-1.5 text-[12.5px] font-medium leading-snug text-[var(--mfe-btn-fg,#000000)]">
+										<div
+											className={cn(
+												"max-w-[85%] rounded-2xl rounded-br-md bg-[var(--mfe-btn-bg,#ffffff)] font-medium leading-snug text-[var(--mfe-btn-fg,#000000)]",
+												sz.bubble,
+											)}
+										>
 											{msg.content}
 										</div>
 									</div>
 								) : (
-									<div key={msg.id} className="flex flex-col gap-2">
-										<div className="text-[12.5px] leading-[1.55] text-[var(--mfe-fg,#ffffff)]/85">
+									<div key={msg.id} className="flex flex-col gap-2.5">
+										<div
+											className={cn(
+												"text-[var(--mfe-fg,#ffffff)]/85",
+												sz.body,
+											)}
+										>
 											{msg.content ? (
 												renderMarkdownInline(msg.content)
 											) : (
@@ -480,7 +583,14 @@ export function AskWidget({
 											)}
 										</div>
 
-										{msg.card && <LiveCardView card={msg.card} lang={locale} />}
+										{msg.card && (
+											<LiveCardView
+												card={msg.card}
+												lang={locale}
+												size={isModal ? "lg" : resolvedSize}
+												embedWidth={embedWidth}
+											/>
+										)}
 
 										{!msg.streaming &&
 											!msg.card &&
@@ -518,12 +628,14 @@ export function AskWidget({
 						<MarqueeRow
 							items={t.row1}
 							direction="left"
+							chipClass={sz.chip}
 							onPick={(q) => void sendQuery(q)}
 						/>
 						{(!isCompact || isModal) && (
 							<MarqueeRow
 								items={t.row2}
 								direction="right"
+								chipClass={sz.chip}
 								onPick={(q) => void sendQuery(q)}
 							/>
 						)}
@@ -531,15 +643,26 @@ export function AskWidget({
 				)}
 
 				{/* Input Bar */}
-				<form onSubmit={handleSubmit} className="shrink-0 px-3.5 pb-3.5 pt-1.5">
-					<div className="flex items-center gap-1.5 rounded-full border border-[var(--mfe-border,rgba(255,255,255,0.12))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.06))] py-1.5 pl-3.5 pr-1.5 transition-colors focus-within:border-[var(--mfe-fg-muted,rgba(255,255,255,0.35))]">
+				<form
+					onSubmit={handleSubmit}
+					className={cn("shrink-0 pb-3.5 pt-1.5", sz.padX)}
+				>
+					<div
+						className={cn(
+							"flex items-center gap-1.5 rounded-full border border-[var(--mfe-border,rgba(255,255,255,0.12))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.06))] transition-colors focus-within:border-[var(--mfe-fg-muted,rgba(255,255,255,0.35))]",
+							sz.inputWrap,
+						)}
+					>
 						<input
 							type="text"
 							value={input}
 							onChange={(e) => setInput(e.target.value)}
 							placeholder={placeholder || t.placeholder}
 							maxLength={300}
-							className="min-w-0 flex-1 bg-transparent text-[12.5px] text-[var(--mfe-fg,#ffffff)] placeholder:text-[var(--mfe-fg-muted,rgba(255,255,255,0.45))] focus:outline-none"
+							className={cn(
+								"min-w-0 flex-1 bg-transparent text-[var(--mfe-fg,#ffffff)] placeholder:text-[var(--mfe-fg-muted,rgba(255,255,255,0.45))] focus:outline-none",
+								sz.inputText,
+							)}
 						/>
 						{isStreaming ? (
 							<button
@@ -547,7 +670,10 @@ export function AskWidget({
 								onClick={stopStreaming}
 								aria-label={t.stop}
 								title={t.stop}
-								className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--mfe-btn-bg,#ffffff)] text-[var(--mfe-btn-fg,#000000)] transition-opacity hover:opacity-85"
+								className={cn(
+									"inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--mfe-btn-bg,#ffffff)] text-[var(--mfe-btn-fg,#000000)] transition-opacity hover:opacity-85",
+									sz.sendBtn,
+								)}
 							>
 								<Square className="h-3 w-3 fill-current" />
 							</button>
@@ -557,7 +683,10 @@ export function AskWidget({
 								disabled={!input.trim()}
 								aria-label={t.send}
 								title={t.send}
-								className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--mfe-btn-bg,#ffffff)] text-[var(--mfe-btn-fg,#000000)] transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-25"
+								className={cn(
+									"inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--mfe-btn-bg,#ffffff)] text-[var(--mfe-btn-fg,#000000)] transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-25",
+									sz.sendBtn,
+								)}
 							>
 								<ArrowUp className="h-3.5 w-3.5" />
 							</button>

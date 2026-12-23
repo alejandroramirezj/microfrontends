@@ -30,13 +30,21 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 
 	const p = ctx.props ?? {};
 
+	const layout =
+		p.layout === "compact" || p.layout === "full" ? p.layout : "card";
+	const size =
+		p.size === "sm" || p.size === "md" || p.size === "lg" ? p.size : undefined;
+
 	const root = createRoot(container);
 	root.render(
 		<StrictMode>
 			<AskWidget
 				embedded
 				apiBaseUrl={ctx.apiBaseUrl}
-				layout={p.layout === "compact" ? "compact" : "card"}
+				layout={layout}
+				size={size}
+				maxHeight={p["max-height"] || p.maxHeight}
+				embedWidth={p["embed-width"] || p.embedWidth}
 				lang={p.lang}
 				placeholder={p.placeholder}
 				question={p.question}

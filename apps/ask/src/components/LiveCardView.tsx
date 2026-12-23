@@ -63,10 +63,12 @@ function EmbeddedMfeHost({
 	name,
 	attrs,
 	lang,
+	maxWidth,
 }: {
 	name: string;
 	attrs: Record<string, string>;
 	lang: "es" | "en";
+	maxWidth: string;
 }) {
 	const hostRef = useRef<HTMLDivElement | null>(null);
 	const attrsKey = JSON.stringify({ attrs, lang });
@@ -113,7 +115,8 @@ function EmbeddedMfeHost({
 	return (
 		<div
 			ref={hostRef}
-			className="w-full max-w-[250px] overflow-hidden rounded-[16px] border border-[var(--mfe-border,rgba(255,255,255,0.1))]"
+			style={{ maxWidth }}
+			className="w-full overflow-hidden rounded-[16px] border border-[var(--mfe-border,rgba(255,255,255,0.1))]"
 		/>
 	);
 }
@@ -121,11 +124,19 @@ function EmbeddedMfeHost({
 export function LiveCardView({
 	card,
 	lang = "es",
+	size = "sm",
+	embedWidth,
 }: {
 	card: LiveCard;
 	lang?: "es" | "en";
+	size?: "sm" | "md" | "lg";
+	embedWidth?: string;
 }) {
 	const isEn = lang === "en";
+	const resolvedEmbedWidth =
+		embedWidth || (size === "lg" ? "310px" : size === "md" ? "265px" : "240px");
+	const cardMaxW =
+		size === "lg" ? "max-w-[440px]" : size === "md" ? "max-w-[380px]" : "max-w-[340px]";
 	if (card.kind === "strava") {
 		const pts =
 			card.polyline.length >= 2
@@ -137,7 +148,7 @@ export function LiveCardView({
 				href={`${ROUTER_BASE_URL}/strava`}
 				target="_blank"
 				rel="noreferrer"
-				className="group/live flex w-full max-w-[360px] items-center justify-between gap-3 overflow-hidden rounded-2xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))] p-3.5 transition-colors hover:border-[#FC4C02]/50"
+				className={`group/live flex w-full ${cardMaxW} items-center justify-between gap-3 overflow-hidden rounded-2xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))] p-3.5 transition-colors hover:border-[#FC4C02]/50`}
 			>
 				<div className="min-w-0 flex-1 space-y-1">
 					<div className="flex items-center gap-1.5">
@@ -190,7 +201,7 @@ export function LiveCardView({
 				href={`${ROUTER_BASE_URL}/analytics`}
 				target="_blank"
 				rel="noreferrer"
-				className="group/live flex w-full max-w-[360px] items-center justify-between gap-3 overflow-hidden rounded-2xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))] p-3.5 transition-colors hover:border-[#ff7849]/50"
+				className={`group/live flex w-full ${cardMaxW} items-center justify-between gap-3 overflow-hidden rounded-2xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))] p-3.5 transition-colors hover:border-[#ff7849]/50`}
 			>
 				<div className="min-w-0 flex-1 space-y-1">
 					<div className="flex items-center gap-1.5">
@@ -241,7 +252,7 @@ export function LiveCardView({
 				href={`${ROUTER_BASE_URL}/github-activity`}
 				target="_blank"
 				rel="noreferrer"
-				className="group/live flex w-full max-w-[360px] items-center justify-between gap-3 rounded-2xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))] p-3.5 transition-colors hover:border-emerald-500/50"
+				className={`group/live flex w-full ${cardMaxW} items-center justify-between gap-3 rounded-2xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))] p-3.5 transition-colors hover:border-emerald-500/50`}
 			>
 				<div className="space-y-1">
 					<div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-emerald-500">
@@ -267,7 +278,12 @@ export function LiveCardView({
 	// Interactive real <mfe-widget> embedded right inside the answer!
 	return (
 		<div className="space-y-1.5">
-			<EmbeddedMfeHost name={card.mfeName} attrs={card.mfeAttrs} lang={lang} />
+			<EmbeddedMfeHost
+				name={card.mfeName}
+				attrs={card.mfeAttrs}
+				lang={lang}
+				maxWidth={resolvedEmbedWidth}
+			/>
 		</div>
 	);
 }
