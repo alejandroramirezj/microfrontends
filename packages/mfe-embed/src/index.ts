@@ -17,6 +17,7 @@ export const DEFAULT_ALLOWED_ORIGINS = [
 	"https://mfe-profile.alejandroramirez.workers.dev",
 	"https://mfe-ask.alejandroramirez.workers.dev",
 	"https://mfe-recetaspati-ask.alejandroramirez.workers.dev",
+	"https://mfe-site-preview.alejandroramirez.workers.dev",
 	"http://localhost:8787",
 	"http://localhost:5173",
 	"http://localhost:5174",

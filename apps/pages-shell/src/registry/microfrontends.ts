@@ -138,6 +138,15 @@ export const MICROFRONTENDS: MicrofrontendItem[] = [
 		aspectClass: "aspect-[4/5]",
 	},
 	{
+		id: "site-preview",
+		name: "mfe-site-preview",
+		title: "Site Preview",
+		route: "/site-preview",
+		mfeName: "site-preview",
+		standaloneUrl: `${ROUTER_BASE_URL}/site-preview`,
+		aspectClass: "aspect-[4/5]",
+	},
+	{
 		id: "clevergy-carnets",
 		name: "mfe-clevergy-carnets",
 		title: "Carnets",
