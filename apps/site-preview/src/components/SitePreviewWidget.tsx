@@ -2,13 +2,33 @@ import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Layers, Monitor, Smartphone, X } from "lucide-react";
 
 export type DeviceMode = "desktop" | "mobile" | "both";
+export type PreviewView = "landing" | "product";
 
 export interface SitePreviewWidgetProps {
 	apiBaseUrl: string;
 	url?: string;
 	device?: string;
+	view?: string;
 	theme?: string;
 	embedded?: boolean;
+}
+
+const PRODUCT_PREVIEW_HOSTS = new Set([
+	"arcilla.pages.dev",
+	"regalos.pages.dev",
+]);
+
+function hasProductPreview(fullUrl: string): boolean {
+	try {
+		return PRODUCT_PREVIEW_HOSTS.has(new URL(fullUrl).hostname.toLowerCase());
+	} catch {
+		return false;
+	}
+}
+
+function parseView(raw: string | undefined, supported: boolean): PreviewView {
+	if (supported && raw === "product") return "product";
+	return "landing";
 }
 
 const SITE_ALIASES: Record<string, string> = {
@@ -261,25 +281,36 @@ export function SitePreviewWidget({
 	apiBaseUrl,
 	url,
 	device: initialDevice,
+	view: initialView,
 }: SitePreviewWidgetProps) {
 	const targetUrl = resolveUrl(url);
 	const domain = displayDomain(targetUrl);
+	const supportsProduct = hasProductPreview(targetUrl);
 	const baseDevice = parseDevice(initialDevice);
+	const baseView = parseView(initialView, supportsProduct);
 	const [modalDevice, setModalDevice] = useState<DeviceMode>(baseDevice);
+	const [modalView, setModalView] = useState<PreviewView>(baseView);
 	const dialogRef = useRef<HTMLDialogElement | null>(null);
 
 	useEffect(() => {
 		setModalDevice(parseDevice(initialDevice));
 	}, [initialDevice]);
 
+	useEffect(() => {
+		setModalView(parseView(initialView, supportsProduct));
+	}, [initialView, supportsProduct]);
+
 	const base = apiBaseUrl.replace(/\/$/, "");
-	const desktopSrc = `${base}/api/screenshot?url=${encodeURIComponent(targetUrl)}&device=desktop`;
-	const mobileSrc = `${base}/api/screenshot?url=${encodeURIComponent(targetUrl)}&device=mobile`;
+	const buildSrc = (device: "desktop" | "mobile", view: PreviewView) =>
+		`${base}/api/screenshot?url=${encodeURIComponent(targetUrl)}&device=${device}${
+			view === "product" ? "&view=product" : ""
+		}`;
 	const iphoneFrameSrc = `${base}/iphone-18-pro-frame.png`;
 	const macbookFrameSrc = `${base}/macbook-pro-frame.png`;
 
 	const openDialog = () => {
 		setModalDevice(baseDevice);
+		setModalView(baseView);
 		dialogRef.current?.showModal();
 	};
 
@@ -287,7 +318,9 @@ export function SitePreviewWidget({
 		dialogRef.current?.close();
 	};
 
-	const renderStage = (mode: DeviceMode, inModal: boolean) => {
+	const renderStage = (mode: DeviceMode, view: PreviewView, inModal: boolean) => {
+		const desktopSrc = buildSrc("desktop", view);
+		const mobileSrc = buildSrc("mobile", view);
 		if (mode === "mobile") {
 			return (
 				<div
@@ -370,7 +403,7 @@ export function SitePreviewWidget({
 				}}
 			>
 				<div className="w-full h-full flex items-center justify-center transition-transform duration-300 group-hover:scale-[1.015]">
-					{renderStage(baseDevice, false)}
+					{renderStage(baseDevice, baseView, false)}
 				</div>
 			</button>
 
@@ -401,6 +434,40 @@ export function SitePreviewWidget({
 						</div>
 
 						<div className="flex items-center gap-2 shrink-0">
+							{supportsProduct && (
+								<div
+									className="inline-flex items-center p-0.5 rounded-full border"
+									style={{
+										background: "var(--mfe-surface-subtle, rgba(255,255,255,0.1))",
+										borderColor: "var(--mfe-border, rgba(255,255,255,0.1))",
+									}}
+								>
+									{(
+										[
+											{ id: "landing", label: "Landing" },
+											{ id: "product", label: "Producto" },
+										] as const
+									).map(({ id, label }) => (
+										<button
+											key={id}
+											type="button"
+											onClick={() => setModalView(id)}
+											className="inline-flex items-center h-7 px-2.5 rounded-full text-[11px] font-semibold cursor-pointer transition-colors"
+											style={
+												modalView === id
+													? {
+															background: "var(--mfe-btn-bg, #ffffff)",
+															color: "var(--mfe-btn-fg, #000000)",
+														}
+													: { color: "var(--mfe-fg-muted, rgba(255,255,255,0.75))" }
+											}
+										>
+											{label}
+										</button>
+									))}
+								</div>
+							)}
+
 							<div
 								className="inline-flex items-center p-0.5 rounded-full border"
 								style={{
@@ -493,7 +560,7 @@ export function SitePreviewWidget({
 							background: "var(--mfe-surface-stage, radial-gradient(circle at 50% 45%, #242424 0%, #101010 100%))",
 						}}
 					>
-						{renderStage(modalDevice, true)}
+						{renderStage(modalDevice, modalView, true)}
 					</div>
 				</div>
 			</dialog>

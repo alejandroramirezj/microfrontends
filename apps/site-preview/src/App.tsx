@@ -4,6 +4,7 @@ export function App() {
 	const params = new URLSearchParams(window.location.search);
 	const url = params.get("url") || "https://recetaspati.com";
 	const device = params.get("device") || "desktop";
+	const view = params.get("view") || "landing";
 
 	return (
 		<div className="min-h-screen bg-[#0a0a0a] flex items-center justify-center p-6">
@@ -12,6 +13,7 @@ export function App() {
 					apiBaseUrl={window.location.origin}
 					url={url}
 					device={device}
+					view={view}
 				/>
 			</div>
 		</div>

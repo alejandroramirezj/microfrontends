@@ -4,9 +4,29 @@ interface Env {
 	ASSETS: Fetcher;
 	PREVIEWS_BUCKET?: R2Bucket;
 	BROWSER?: Fetcher;
+	SITE_PREVIEW_SECRET?: string;
 }
 
 type DeviceMode = "desktop" | "mobile";
+type PreviewView = "landing" | "product";
+
+const PRODUCT_PREVIEW_HOSTS = new Set([
+	"arcilla.pages.dev",
+	"regalos.pages.dev",
+]);
+
+const PRODUCT_CRON_SITES = [
+	"https://arcilla.pages.dev",
+	"https://regalos.pages.dev",
+];
+
+function isProductPreviewHost(targetUrl: string): boolean {
+	try {
+		return PRODUCT_PREVIEW_HOSTS.has(new URL(targetUrl).hostname.toLowerCase());
+	} catch {
+		return false;
+	}
+}
 
 const CORS_HEADERS: Record<string, string> = {
 	"Access-Control-Allow-Origin": "*",
@@ -116,14 +136,20 @@ function normalizeTargetUrl(raw: string | null): string | null {
 	}
 }
 
-async function hashKey(url: string, device: DeviceMode): Promise<string> {
+async function hashKey(
+	url: string,
+	device: DeviceMode,
+	view: PreviewView = "landing",
+): Promise<string> {
 	const data = new TextEncoder().encode(`${url}|${device}`);
 	const digest = await crypto.subtle.digest("SHA-256", data);
 	const hex = Array.from(new Uint8Array(digest))
 		.slice(0, 10)
 		.map((b) => b.toString(16).padStart(2, "0"))
 		.join("");
-	return `site-preview/v2/${hex}-${device}.webp`;
+	return view === "product"
+		? `site-preview/v2/${hex}-product-${device}.webp`
+		: `site-preview/v2/${hex}-${device}.webp`;
 }
 
 async function waitForPageReady(
@@ -221,6 +247,7 @@ async function captureFreshScreenshot(
 	env: Env,
 	targetUrl: string,
 	device: DeviceMode,
+	view: PreviewView = "landing",
 ): Promise<{ body: ArrayBuffer | Uint8Array; contentType: string } | { error: string }> {
 	if (!env.BROWSER) {
 		return { error: "BROWSER binding not configured" };
@@ -230,6 +257,26 @@ async function captureFreshScreenshot(
 	try {
 		browser = await puppeteer.launch(env.BROWSER);
 		const page = await browser.newPage();
+
+		if (
+			view === "product" &&
+			isProductPreviewHost(targetUrl) &&
+			env.SITE_PREVIEW_SECRET?.trim()
+		) {
+			await page.setExtraHTTPHeaders({
+				"X-Site-Preview-Secret": env.SITE_PREVIEW_SECRET.trim(),
+			});
+			const host = new URL(targetUrl).hostname.toLowerCase();
+			if (host === "regalos.pages.dev") {
+				await page.evaluateOnNewDocument(() => {
+					try {
+						localStorage.setItem("mimo-entered", "1");
+					} catch {
+						// ignore
+					}
+				});
+			}
+		}
 
 		if (device === "mobile") {
 			await page.setViewport({
@@ -295,6 +342,7 @@ async function getOrCaptureScreenshot(
 	targetUrl: string,
 	device: DeviceMode,
 	forceRefresh = false,
+	view: PreviewView = "landing",
 ): Promise<
 	| {
 			body: ArrayBuffer | Uint8Array | ReadableStream;
@@ -304,7 +352,7 @@ async function getOrCaptureScreenshot(
 	  }
 	| { error: string }
 > {
-	const key = await hashKey(targetUrl, device);
+	const key = await hashKey(targetUrl, device, view);
 
 	const readFromR2 = async () => {
 		if (!env.PREVIEWS_BUCKET) return null;
@@ -335,7 +383,7 @@ async function getOrCaptureScreenshot(
 	}
 
 	// Reintento con backoff por si Browser Rendering alcanza el límite de sesiones concurrentes
-	let fresh = await captureFreshScreenshot(env, targetUrl, device);
+	let fresh = await captureFreshScreenshot(env, targetUrl, device, view);
 	if ("error" in fresh) {
 		for (const waitMs of [1500, 2800]) {
 			await new Promise((r) => setTimeout(r, waitMs));
@@ -343,7 +391,7 @@ async function getOrCaptureScreenshot(
 				const hitAfterWait = await readFromR2();
 				if (hitAfterWait) return hitAfterWait;
 			}
-			fresh = await captureFreshScreenshot(env, targetUrl, device);
+			fresh = await captureFreshScreenshot(env, targetUrl, device, view);
 			if (!("error" in fresh)) break;
 		}
 	}
@@ -360,6 +408,7 @@ async function getOrCaptureScreenshot(
 				customMetadata: {
 					url: targetUrl,
 					device,
+					view,
 					capturedAt,
 				},
 			});
@@ -413,6 +462,12 @@ export default {
 			}
 			const device: DeviceMode =
 				url.searchParams.get("device") === "mobile" ? "mobile" : "desktop";
+			const requestedView: PreviewView =
+				url.searchParams.get("view") === "product" ? "product" : "landing";
+			const view: PreviewView =
+				requestedView === "product" && isProductPreviewHost(targetUrl)
+					? "product"
+					: "landing";
 			const forceRefresh = url.searchParams.get("refresh") === "1";
 
 			const cache = caches.default;
@@ -427,6 +482,7 @@ export default {
 				targetUrl,
 				device,
 				forceRefresh,
+				view,
 			);
 			if ("error" in result) {
 				return Response.json(
@@ -466,8 +522,12 @@ export default {
 		ctx.waitUntil(
 			(async () => {
 				for (const site of CRON_SITES) {
-					await getOrCaptureScreenshot(env, site, "desktop", true);
-					await getOrCaptureScreenshot(env, site, "mobile", true);
+					await getOrCaptureScreenshot(env, site, "desktop", true, "landing");
+					await getOrCaptureScreenshot(env, site, "mobile", true, "landing");
+				}
+				for (const site of PRODUCT_CRON_SITES) {
+					await getOrCaptureScreenshot(env, site, "desktop", true, "product");
+					await getOrCaptureScreenshot(env, site, "mobile", true, "product");
 				}
 			})(),
 		);
