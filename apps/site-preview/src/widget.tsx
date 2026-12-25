@@ -24,11 +24,13 @@ function hoistPropertyRules() {
 export function mount(container: HTMLElement, ctx: MfeMountContext) {
 	hoistPropertyRules();
 
-	const styleTag = document.createElement("style");
-	styleTag.textContent = styles;
-	ctx.shadowRoot.appendChild(styleTag);
-
 	const p = ctx.props ?? {};
+	const device = p.device || p.mode;
+	const defaultAspect = device === "mobile" ? "4 / 5" : "16 / 10";
+
+	const styleTag = document.createElement("style");
+	styleTag.textContent = `:host { aspect-ratio: var(--mfe-aspect, ${defaultAspect}); }\n${styles}`;
+	ctx.shadowRoot.appendChild(styleTag);
 
 	const root = createRoot(container);
 	root.render(
