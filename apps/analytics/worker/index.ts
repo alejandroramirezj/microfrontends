@@ -60,6 +60,85 @@ const SITES: SiteConfig[] = [
 		accent: "#eab308",
 		siteTags: ["93947b889c5c4e9593cbe59c07215c7c"],
 	},
+	{
+		id: "arcilla",
+		label: "Arcilla",
+		domain: "arcilla.pages.dev",
+		favicon: "https://www.google.com/s2/favicons?domain=arcilla.pages.dev&sz=64",
+		accent: "#f97316",
+		siteTags: ["7e82d2d238e34ad0968017ba8a82e7a6"],
+	},
+	{
+		id: "microfrontends",
+		label: "Microfrontends",
+		domain: "microfrontends-hub.pages.dev",
+		favicon:
+			"https://www.google.com/s2/favicons?domain=microfrontends-hub.pages.dev&sz=64",
+		accent: "#6366f1",
+		siteTags: ["078846871ca349238bc02240cbe886b9"],
+	},
+	{
+		id: "sideprojects",
+		label: "Sideprojects",
+		domain: "sideprojects.pages.dev",
+		favicon:
+			"https://www.google.com/s2/favicons?domain=sideprojects.pages.dev&sz=64",
+		accent: "#14b8a6",
+		siteTags: ["f089f476db3e498bbed0f6cb5b70e529"],
+	},
+	{
+		id: "projects",
+		label: "Projects Hub",
+		domain: "projects-hub-2as.pages.dev",
+		favicon:
+			"https://www.google.com/s2/favicons?domain=projects-hub-2as.pages.dev&sz=64",
+		accent: "#e4e4e7",
+		siteTags: ["39b878c7a91f47b786ac8fdcc468538a"],
+	},
+	{
+		id: "clevergy-game",
+		label: "Clevergy",
+		domain: "clevergy-game.pages.dev",
+		favicon:
+			"https://www.google.com/s2/favicons?domain=clevergy-game.pages.dev&sz=64",
+		accent: "#22c55e",
+		siteTags: ["ae431c2fafe24fbea6c67db613ebda1f"],
+	},
+	{
+		id: "universitaurio",
+		label: "Universitaurio",
+		domain: "universitaurio.pages.dev",
+		favicon:
+			"https://www.google.com/s2/favicons?domain=universitaurio.pages.dev&sz=64",
+		accent: "#ec4899",
+		siteTags: ["4e83f90955eb43c0bd34eb7c973b4e05"],
+	},
+	{
+		id: "viajes",
+		label: "Viajes",
+		domain: "viajes-22u.pages.dev",
+		favicon:
+			"https://www.google.com/s2/favicons?domain=viajes-22u.pages.dev&sz=64",
+		accent: "#06b6d4",
+		siteTags: ["29c07e7979fb4727bbb4f6b49d300c26"],
+	},
+	{
+		id: "laura32",
+		label: "Laura 32",
+		domain: "laura32.pages.dev",
+		favicon: "https://www.google.com/s2/favicons?domain=laura32.pages.dev&sz=64",
+		accent: "#f43f5e",
+		siteTags: ["ebd5fe2de44b473f8ff3a675be57cbc5"],
+	},
+	{
+		id: "onemessage",
+		label: "OneMessage",
+		domain: "onemessage.pages.dev",
+		favicon:
+			"https://www.google.com/s2/favicons?domain=onemessage.pages.dev&sz=64",
+		accent: "#8b5cf6",
+		siteTags: ["9840251bc2f2447ca5c1ac6ee11819bd"],
+	},
 ];
 
 const CORS_HEADERS: Record<string, string> = {
