@@ -292,75 +292,48 @@ export function SitePreviewWidget({
 			return (
 				<div
 					className={`w-full h-full flex items-center justify-center ${
-						inModal ? "p-6" : "px-3 pt-5 pb-3"
+						inModal ? "p-6" : "p-2"
 					}`}
 				>
 					<PhoneMockup
 						src={mobileSrc}
 						frameSrc={iphoneFrameSrc}
 						domain={domain}
-						className={
-							inModal
-								? "h-[min(76vh,660px)] w-auto"
-								: "h-full max-h-full max-w-full w-auto transition-transform duration-500 ease-out group-hover:-translate-y-1.5 group-hover:scale-[1.02]"
-						}
+						className={inModal ? "h-[min(76vh,660px)] w-auto" : "h-full max-h-full max-w-full w-auto"}
 					/>
 				</div>
 			);
 		}
 
 		if (mode === "both") {
-			if (inModal) {
-				return (
-					<div className="w-full h-full flex items-center justify-center p-8">
-						<div className="relative w-full max-w-[940px] flex items-end">
-							{/* MacBook Pro on the left (~92% width) */}
-							<div className="w-[92%] pb-[1%]">
-								<DesktopBrowserFrame
-									src={desktopSrc}
-									frameSrc={macbookFrameSrc}
-									domain={domain}
-								/>
-							</div>
-							{/* Overlapping iPhone 18 Pro mockup on the right (~22% width) */}
-							<div className="absolute right-0 bottom-0 w-[22%] z-10">
-								<PhoneMockup
-									src={mobileSrc}
-									frameSrc={iphoneFrameSrc}
-									domain={domain}
-									className="w-full"
-								/>
-							</div>
-						</div>
-					</div>
-				);
-			}
-
-			// Bento / Card view: full-bleed asymmetric layered composition with top clearance for floating pills
 			return (
-				<div className="relative w-full h-full flex items-end justify-start overflow-hidden pt-[18%]">
-					{/* MacBook Pro bleeding softly off bottom-left for +40% larger readable screen */}
-					<div className="w-[116%] shrink-0 -ml-[14%] -mb-[3%] transition-transform duration-500 ease-out group-hover:-translate-y-1">
-						<DesktopBrowserFrame
-							src={desktopSrc}
-							frameSrc={macbookFrameSrc}
-							domain={domain}
-						/>
-					</div>
-
-					{/* Larger iPhone 18 Pro in foreground on bottom-right with layered hover parallax */}
+				<div
+					className={`w-full h-full flex items-center justify-center ${
+						inModal ? "p-8" : "p-3"
+					}`}
+				>
 					<div
-						className="absolute right-[3.5%] -bottom-[4%] w-[33%] z-10 transition-transform duration-500 ease-out group-hover:-translate-y-2.5 group-hover:scale-[1.02]"
-						style={{
-							filter: "drop-shadow(0 24px 34px rgba(0, 0, 0, 0.32))",
-						}}
+						className={`relative w-full flex items-end ${
+							inModal ? "max-w-[940px]" : "max-w-full"
+						}`}
 					>
-						<PhoneMockup
-							src={mobileSrc}
-							frameSrc={iphoneFrameSrc}
-							domain={domain}
-							className="w-full"
-						/>
+						{/* MacBook Pro on the left (~92% width) */}
+						<div className="w-[92%] pb-[1%]">
+							<DesktopBrowserFrame
+								src={desktopSrc}
+								frameSrc={macbookFrameSrc}
+								domain={domain}
+							/>
+						</div>
+						{/* Overlapping iPhone 18 Pro mockup on the right (~22% width) */}
+						<div className="absolute right-0 bottom-0 w-[22%] z-10">
+							<PhoneMockup
+								src={mobileSrc}
+								frameSrc={iphoneFrameSrc}
+								domain={domain}
+								className="w-full"
+							/>
+						</div>
 					</div>
 				</div>
 			);
@@ -370,18 +343,14 @@ export function SitePreviewWidget({
 		return (
 			<div
 				className={`w-full h-full flex items-center justify-center ${
-					inModal ? "p-6" : "px-1.5 pt-6 pb-2"
+					inModal ? "p-6" : "p-2"
 				}`}
 			>
 				<DesktopBrowserFrame
 					src={desktopSrc}
 					frameSrc={macbookFrameSrc}
 					domain={domain}
-					className={
-						inModal
-							? "max-w-[920px]"
-							: "transition-transform duration-500 ease-out group-hover:-translate-y-1 group-hover:scale-[1.02]"
-					}
+					className={inModal ? "max-w-[920px]" : ""}
 				/>
 			</div>
 		);
@@ -394,13 +363,13 @@ export function SitePreviewWidget({
 				type="button"
 				onClick={openDialog}
 				aria-label={`Ampliar vista previa de ${domain}`}
-				className="group relative w-full h-full flex items-center justify-center overflow-hidden select-none cursor-pointer text-left focus:outline-none"
+				className="group relative w-full h-full flex items-center justify-center overflow-hidden select-none cursor-pointer text-left transition-transform duration-200 focus:outline-none"
 				style={{
 					background: "var(--mfe-surface-stage, radial-gradient(circle at 50% 45%, #242424 0%, #101010 100%))",
 					color: "var(--mfe-fg, #ffffff)",
 				}}
 			>
-				<div className="w-full h-full flex items-center justify-center">
+				<div className="w-full h-full flex items-center justify-center transition-transform duration-300 group-hover:scale-[1.015]">
 					{renderStage(baseDevice, false)}
 				</div>
 			</button>
