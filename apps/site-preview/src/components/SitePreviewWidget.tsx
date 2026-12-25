@@ -342,7 +342,7 @@ export function SitePreviewWidget({
 			return (
 				<div
 					className={`w-full h-full flex items-center justify-center ${
-						inModal ? "p-8" : "p-3"
+						inModal ? "p-8" : "px-4 py-3"
 					}`}
 				>
 					<div
@@ -376,7 +376,7 @@ export function SitePreviewWidget({
 		return (
 			<div
 				className={`w-full h-full flex items-center justify-center ${
-					inModal ? "p-6" : "p-2"
+					inModal ? "p-6" : "px-4 py-3"
 				}`}
 			>
 				<DesktopBrowserFrame
@@ -396,7 +396,9 @@ export function SitePreviewWidget({
 				type="button"
 				onClick={openDialog}
 				aria-label={`Ampliar vista previa de ${domain}`}
-				className="group relative w-full h-full flex items-center justify-center overflow-hidden select-none cursor-pointer text-left transition-transform duration-200 focus:outline-none"
+				className={`group relative w-full h-full ${
+					baseDevice === "mobile" ? "aspect-[4/5]" : "aspect-[16/10]"
+				} flex items-center justify-center overflow-hidden select-none cursor-pointer text-left transition-transform duration-200 focus:outline-none`}
 				style={{
 					background: "var(--mfe-surface-stage, radial-gradient(circle at 50% 45%, #242424 0%, #101010 100%))",
 					color: "var(--mfe-fg, #ffffff)",
