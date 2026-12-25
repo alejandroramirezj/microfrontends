@@ -28,6 +28,22 @@ const SITE_ALIASES: Record<string, string> = {
 	bombardino: "https://bombardino1.pages.dev",
 	universitaurio: "https://universitaurio.pages.dev",
 	alerami: "https://alerami.com/es/",
+	arcilla: "https://arcilla.pages.dev",
+	microfrontends: "https://microfrontends-hub.pages.dev",
+	sideprojects: "https://sideprojects.pages.dev",
+	projects: "https://projects-hub-2as.pages.dev",
+	"solar-pack": "https://solar-pack.pages.dev",
+	inktasks: "https://inktasks.pages.dev",
+	simplyhabit: "https://simplyhabit.pages.dev",
+	onemessage: "https://onemessage.pages.dev",
+	viajes: "https://viajes-22u.pages.dev",
+	wormi: "https://wormi.pages.dev",
+	laboratorio: "https://laboratorio-alejandro.pages.dev",
+	laura32: "https://laura32.pages.dev",
+	cvanimado: "https://cvanimado.pages.dev",
+	porfolio: "https://alejandro-porfolio.pages.dev",
+	"clevergy-cards": "https://clevergy-cards.pages.dev",
+	"clevergy-game": "https://clevergy-game.pages.dev",
 };
 
 const CRON_SITES = [
@@ -36,10 +52,27 @@ const CRON_SITES = [
 	"https://alerami.com/es/",
 	"https://perretex.com",
 	"https://regalos.pages.dev",
+	"https://arcilla.pages.dev",
+	"https://microfrontends-hub.pages.dev",
+	"https://sideprojects.pages.dev",
+	"https://projects-hub-2as.pages.dev",
 	"https://shrek-atn.pages.dev",
 	"https://bombardino1.pages.dev",
 	"https://blurgy.pages.dev",
 	"https://docs.clever.gy/playground",
+	"https://clevergy-game.pages.dev",
+	"https://clevergy-cards.pages.dev",
+	"https://solar-pack.pages.dev",
+	"https://inktasks.pages.dev",
+	"https://simplyhabit.pages.dev",
+	"https://onemessage.pages.dev",
+	"https://viajes-22u.pages.dev",
+	"https://universitaurio.pages.dev",
+	"https://wormi.pages.dev",
+	"https://laboratorio-alejandro.pages.dev",
+	"https://laura32.pages.dev",
+	"https://cvanimado.pages.dev",
+	"https://alejandro-porfolio.pages.dev",
 ];
 
 function withCors(res: Response): Response {
@@ -59,7 +92,8 @@ function normalizeTargetUrl(raw: string | null): string | null {
 	const trimmed = raw.trim();
 	if (!trimmed) return null;
 	const aliasHit = SITE_ALIASES[trimmed.toLowerCase()];
-	const candidate = aliasHit ?? (/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+	const candidate =
+		aliasHit ?? (/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
 	try {
 		const u = new URL(candidate);
 		if (u.protocol !== "https:" && u.protocol !== "http:") return null;
@@ -90,6 +124,97 @@ async function hashKey(url: string, device: DeviceMode): Promise<string> {
 		.map((b) => b.toString(16).padStart(2, "0"))
 		.join("");
 	return `site-preview/v2/${hex}-${device}.webp`;
+}
+
+async function waitForPageReady(
+	page: Awaited<ReturnType<Awaited<ReturnType<typeof puppeteer.launch>>["newPage"]>>,
+): Promise<void> {
+	await page
+		.evaluate(async () => {
+			const MAX_WAIT_MS = 7500;
+			const start = Date.now();
+
+			const collectDeep = (root: Document | ShadowRoot): Element[] => {
+				const out: Element[] = [];
+				const walk = (node: Document | ShadowRoot) => {
+					const els = node.querySelectorAll("*");
+					for (const el of els) {
+						out.push(el);
+						if (el.shadowRoot) {
+							walk(el.shadowRoot);
+						}
+					}
+				};
+				walk(root);
+				return out;
+			};
+
+			const isNearViewport = (el: Element): boolean => {
+				const rect = el.getBoundingClientRect();
+				return (
+					rect.width > 0 &&
+					rect.height > 0 &&
+					rect.top < window.innerHeight * 1.4 &&
+					rect.bottom > -100
+				);
+			};
+
+			// 1. Wait for web fonts
+			if (document.fonts?.ready) {
+				await Promise.race([
+					document.fonts.ready,
+					new Promise((r) => setTimeout(r, 2500)),
+				]);
+			}
+
+			// 2. Poll until visible <mfe-widget> shadow roots and visible images are settled
+			while (Date.now() - start < MAX_WAIT_MS) {
+				const all = collectDeep(document);
+
+				const pendingWidgets = all.filter((el) => {
+					if (el.tagName.toLowerCase() !== "mfe-widget") return false;
+					if (!isNearViewport(el)) return false;
+					const sr = el.shadowRoot;
+					if (!sr || sr.children.length === 0) return true;
+					const text = (sr.textContent || "").trim();
+					if (/cargando|loading/i.test(text) && text.length < 40) return true;
+					return false;
+				});
+
+				const pendingImages = all.filter((el) => {
+					if (el.tagName.toLowerCase() !== "img") return false;
+					const img = el as HTMLImageElement;
+					if (!img.src && !img.currentSrc) return false;
+					if (!isNearViewport(img)) return false;
+					return !img.complete;
+				});
+
+				if (pendingWidgets.length === 0 && pendingImages.length === 0) {
+					break;
+				}
+				await new Promise((r) => setTimeout(r, 250));
+			}
+
+			// 3. Best-effort image decode for visible images (including inside Shadow DOM)
+			const visibleImgs = collectDeep(document).filter((el): el is HTMLImageElement => {
+				if (el.tagName.toLowerCase() !== "img") return false;
+				return isNearViewport(el) && Boolean((el as HTMLImageElement).currentSrc);
+			});
+			await Promise.race([
+				Promise.allSettled(visibleImgs.map((img) => img.decode?.())),
+				new Promise((r) => setTimeout(r, 1200)),
+			]);
+
+			// 4. Two animation frames so charts/canvas/transitions finish painting
+			await new Promise((r) =>
+				requestAnimationFrame(() => requestAnimationFrame(r)),
+			);
+		})
+		.catch(() => {
+			// Best-effort readiness check; never fail capture because of page evaluation
+		});
+
+	await new Promise((r) => setTimeout(r, 800));
 }
 
 async function captureFreshScreenshot(
@@ -125,24 +250,35 @@ async function captureFreshScreenshot(
 			});
 		}
 
-		await page.goto(targetUrl, {
-			waitUntil: "networkidle2",
-			timeout: 15_000,
-		}).catch(async () => {
-			// Fallback if a page keeps long-polling connections open
-			await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 10_000 });
-		});
+		await page
+			.goto(targetUrl, {
+				waitUntil: "networkidle0",
+				timeout: 20_000,
+			})
+			.catch(async () => {
+				await page
+					.goto(targetUrl, { waitUntil: "networkidle2", timeout: 12_000 })
+					.catch(async () => {
+						await page.goto(targetUrl, {
+							waitUntil: "load",
+							timeout: 10_000,
+						});
+					});
+			});
 
-		await new Promise((r) => setTimeout(r, 450));
+		await waitForPageReady(page);
 
 		const raw = await page.screenshot({
 			type: "webp",
 			quality: 82,
 		});
-		const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw as ArrayBuffer);
+		const bytes =
+			raw instanceof Uint8Array ? raw : new Uint8Array(raw as ArrayBuffer);
 		return { body: bytes, contentType: "image/webp" };
 	} catch (err) {
-		return { error: `browser:${err instanceof Error ? err.message : String(err)}` };
+		return {
+			error: `browser:${err instanceof Error ? err.message : String(err)}`,
+		};
 	} finally {
 		if (browser) {
 			try {
@@ -175,7 +311,8 @@ async function getOrCaptureScreenshot(
 		try {
 			const obj = await env.PREVIEWS_BUCKET.get(key);
 			if (obj) {
-				const capturedAt = obj.customMetadata?.capturedAt || obj.uploaded.toISOString();
+				const capturedAt =
+					obj.customMetadata?.capturedAt || obj.uploaded.toISOString();
 				const age = Date.now() - Date.parse(capturedAt);
 				if (!Number.isNaN(age) && age < TTL_MS) {
 					return {
@@ -240,7 +377,11 @@ async function getOrCaptureScreenshot(
 }
 
 export default {
-	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+	async fetch(
+		request: Request,
+		env: Env,
+		ctx: ExecutionContext,
+	): Promise<Response> {
 		if (request.method === "OPTIONS") {
 			return new Response(null, { status: 204, headers: CORS_HEADERS });
 		}
@@ -259,7 +400,10 @@ export default {
 			);
 		}
 
-		if (pathname === "/api/screenshot" && (request.method === "GET" || request.method === "HEAD")) {
+		if (
+			pathname === "/api/screenshot" &&
+			(request.method === "GET" || request.method === "HEAD")
+		) {
 			const targetUrl = normalizeTargetUrl(url.searchParams.get("url"));
 			if (!targetUrl) {
 				return Response.json(
@@ -278,7 +422,12 @@ export default {
 				if (edgeCached) return withCors(edgeCached);
 			}
 
-			const result = await getOrCaptureScreenshot(env, targetUrl, device, forceRefresh);
+			const result = await getOrCaptureScreenshot(
+				env,
+				targetUrl,
+				device,
+				forceRefresh,
+			);
 			if ("error" in result) {
 				return Response.json(
 					{ error: "No se pudo capturar la web", detail: result.error },
@@ -309,7 +458,11 @@ export default {
 		return withCors(assetRes);
 	},
 
-	async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+	async scheduled(
+		_controller: ScheduledController,
+		env: Env,
+		ctx: ExecutionContext,
+	) {
 		ctx.waitUntil(
 			(async () => {
 				for (const site of CRON_SITES) {
