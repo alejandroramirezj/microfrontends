@@ -271,6 +271,7 @@ async function captureFreshScreenshot(
 				await page.evaluateOnNewDocument(() => {
 					try {
 						localStorage.setItem("mimo-entered", "1");
+						localStorage.setItem("mimo-stories-seen", "1");
 					} catch {
 						// ignore
 					}
