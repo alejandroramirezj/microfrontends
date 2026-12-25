@@ -303,7 +303,7 @@ export function SitePreviewWidget({
 	const base = apiBaseUrl.replace(/\/$/, "");
 	const buildSrc = (device: "desktop" | "mobile", view: PreviewView) =>
 		`${base}/api/screenshot?url=${encodeURIComponent(targetUrl)}&device=${device}${
-			view === "product" ? "&view=product" : ""
+			view === "product" ? "&view=product&v=2" : ""
 		}`;
 	const iphoneFrameSrc = `${base}/iphone-18-pro-frame.png`;
 	const macbookFrameSrc = `${base}/macbook-pro-frame.png`;

@@ -472,7 +472,12 @@ export default {
 			const forceRefresh = url.searchParams.get("refresh") === "1";
 
 			const cache = caches.default;
-			const cacheKey = new Request(url.toString(), { method: "GET" });
+			const canonicalCacheUrl = new URL(url.toString());
+			canonicalCacheUrl.searchParams.delete("refresh");
+			canonicalCacheUrl.searchParams.set("_cv", "3");
+			const cacheKey = new Request(canonicalCacheUrl.toString(), {
+				method: "GET",
+			});
 			if (!forceRefresh) {
 				const edgeCached = await cache.match(cacheKey);
 				if (edgeCached) return withCors(edgeCached);
@@ -497,15 +502,13 @@ export default {
 				headers: {
 					...CORS_HEADERS,
 					"Content-Type": result.contentType,
-					"Cache-Control": "public, max-age=3600, s-maxage=86400",
+					"Cache-Control": "public, max-age=300, s-maxage=3600",
 					"X-Preview-Cache": result.cacheStatus,
 					"X-Captured-At": result.capturedAt,
 				},
 			});
 
-			if (!forceRefresh) {
-				ctx.waitUntil(cache.put(cacheKey, response.clone()));
-			}
+			ctx.waitUntil(cache.put(cacheKey, response.clone()));
 			return response;
 		}
 
