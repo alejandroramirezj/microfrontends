@@ -59,6 +59,9 @@ export interface TripOptionCard {
 	country: string;
 	region: string;
 	highlight: string;
+	apresSkiScore: 1 | 2 | 3;
+	recommended?: boolean;
+	badgeLabel?: string;
 	airportName: string;
 	airportCode: string;
 	originLabel: string;
@@ -735,9 +738,10 @@ export async function buildTripOptionCard(params: {
 	return {
 		resortId: resort.id,
 		resortName: resort.name,
-		country: resort.country,
+		country: resort.country[lang],
 		region: resort.region,
 		highlight: resort.highlights[lang],
+		apresSkiScore: resort.apresSki,
 		airportName: resort.airportName,
 		airportCode: resort.airportCode,
 		originLabel: originInfo.label,

@@ -52,6 +52,9 @@ export interface TripOptionCard {
 	country: string;
 	region: string;
 	highlight: string;
+	apresSkiScore?: 1 | 2 | 3;
+	recommended?: boolean;
+	badgeLabel?: string;
 	airportName: string;
 	airportCode: string;
 	originLabel: string;
@@ -91,6 +94,7 @@ export interface ChatMessage {
 export interface ChatApiResponse {
 	action: "clarify" | "quote";
 	message: string;
+	recommendedId?: string | null;
 	tripState: TripState;
 	trips: TripOptionCard[];
 	quickReplies: string[];

@@ -1,14 +1,31 @@
-import { ArrowUp, Loader2, Maximize2, RotateCcw, X } from "lucide-react";
 import {
+	ArrowUp,
+	Check,
+	Copy,
+	Loader2,
+	Maximize2,
+	RotateCcw,
+	Snowflake,
+	X,
+} from "lucide-react";
+import {
+	Fragment,
 	type FormEvent,
+	type ReactNode,
 	useCallback,
 	useEffect,
 	useRef,
 	useState,
 } from "react";
 import { cn } from "../lib/utils";
-import type { ChatApiResponse, ChatMessage, TripState } from "../types";
-import { TripCard } from "./TripCard";
+import type {
+	ChatApiResponse,
+	ChatMessage,
+	TripOptionCard,
+	TripState,
+} from "../types";
+import { SnowCanvas } from "./SnowCanvas";
+import { TripCard, formatDateRange, formatDuration } from "./TripCard";
 
 const CARD_HERO_PHOTO =
 	"https://images.unsplash.com/photo-1551524559-8af4e6624178?auto=format&fit=crop&w=900&q=80";
@@ -30,16 +47,21 @@ const COPY = {
 		dialogTitle: "Planificador Alps2Alps",
 		dialogSubtitle: "Transfers y alquiler reales · Nieve en vivo",
 		placeholder: "Ej: 5 desde Madrid en marzo...",
-		dialogPlaceholder: "Afina fechas, cambia aeropuerto o pega tu encuesta de WhatsApp...",
+		dialogPlaceholder:
+			"Afina fechas, cambia aeropuerto o pega tu encuesta de WhatsApp...",
 		reset: "Reiniciar",
 		expand: "Abrir chat completo",
 		close: "Cerrar",
 		send: "Enviar",
-		error: "No pude consultar las APIs ahora mismo. Prueba de nuevo en unos segundos.",
+		snowToggle: "Activar o pausar nieve",
+		copyCompare: "Copiar comparativa de las 3 para WhatsApp",
+		copiedCompare: "Comparativa copiada para WhatsApp",
+		error:
+			"No pude consultar las APIs ahora mismo. Prueba de nuevo en unos segundos.",
 		loadingSteps: [
-			"Cotizando transfer en Alps2Alps...",
-			"Consultando alquiler de esquís en Alps2Alps...",
-			"Comprobando nieve en vivo...",
+			"Analizando fechas y preferencias del grupo...",
+			"Cotizando transfers reales en Alps2Alps...",
+			"Consultando alquiler de esquís y nieve en vivo...",
 		],
 		row1: [
 			"5 amigos desde Madrid, 4 días en marzo, buen après-ski",
@@ -58,16 +80,21 @@ const COPY = {
 		dialogTitle: "Alps2Alps Trip Planner",
 		dialogSubtitle: "Live transfers & ski rental · Real snow",
 		placeholder: "e.g. 5 friends from Madrid in March...",
-		dialogPlaceholder: "Refine dates, airport, or paste your WhatsApp group poll...",
+		dialogPlaceholder:
+			"Refine dates, airport, or paste your WhatsApp group poll...",
 		reset: "Reset",
 		expand: "Open full planner",
 		close: "Close",
 		send: "Send",
-		error: "Couldn't reach the live APIs right now. Please try again in a moment.",
+		snowToggle: "Toggle snow effect",
+		copyCompare: "Copy 3-option poll for WhatsApp",
+		copiedCompare: "3-option poll copied for WhatsApp",
+		error:
+			"Couldn't reach the live APIs right now. Please try again in a moment.",
 		loadingSteps: [
-			"Quoting private transfer on Alps2Alps...",
-			"Checking live ski rental packs on Alps2Alps...",
-			"Checking live snow forecast...",
+			"Analyzing group dates and preferences...",
+			"Quoting live transfers on Alps2Alps...",
+			"Checking ski rental packs & live snow...",
 		],
 		row1: [
 			"5 friends from Madrid, 4 days in March, good après-ski",
@@ -81,6 +108,23 @@ const COPY = {
 		],
 	},
 } as const;
+
+function renderBold(text: string): ReactNode {
+	const parts = text.split(/(\*\*[^*]+\*\*)/g);
+	return parts.map((p, idx) => {
+		if (p.startsWith("**") && p.endsWith("**") && p.length > 4) {
+			return (
+				<strong
+					key={idx}
+					className="font-semibold text-[var(--mfe-fg,#ffffff)]"
+				>
+					{p.slice(2, -2)}
+				</strong>
+			);
+		}
+		return <Fragment key={idx}>{p}</Fragment>;
+	});
+}
 
 function MarqueeRow({
 	items,
@@ -127,6 +171,7 @@ export function Alps2AlpsAskWidget({
 	origin,
 	lang,
 	prompt,
+	theme,
 	className,
 }: Alps2AlpsAskWidgetProps) {
 	const locale: "es" | "en" = lang?.toLowerCase().startsWith("en") ? "en" : "es";
@@ -147,6 +192,8 @@ export function Alps2AlpsAskWidget({
 	const [loading, setLoading] = useState(false);
 	const [loadingStepIdx, setLoadingStepIdx] = useState(0);
 	const [expanded, setExpanded] = useState(false);
+	const [snowEnabled, setSnowEnabled] = useState(true);
+	const [copiedCompareId, setCopiedCompareId] = useState<string | null>(null);
 	const [faviconOk, setFaviconOk] = useState(true);
 	const [heroOk, setHeroOk] = useState(true);
 
@@ -282,7 +329,44 @@ export function Alps2AlpsAskWidget({
 		setInput("");
 	}
 
-	function renderAvatar(sizeClass = "h-9 w-9") {
+	function handleCopyComparison(msgId: string, trips: TripOptionCard[]) {
+		if (trips.length === 0) return;
+		const isEn = locale === "en";
+		const first = trips[0];
+		const dateLabel = formatDateRange(first.startDate, first.endDate, locale);
+		const header = isEn
+			? `Alps ski options (${dateLabel} · ${first.groupSize} friends from ${first.originLabel}):`
+			: `Opciones de esquí en los Alpes (${dateLabel} · ${first.groupSize} amigos desde ${first.originLabel}):`;
+
+		const rows = trips.map((trip, idx) => {
+			const transferPp =
+				trip.transfer.totalPriceEur !== null
+					? Math.round(trip.transfer.totalPriceEur / Math.max(1, trip.groupSize))
+					: 0;
+			const rentalPp = trip.rental.pricePerPersonEur ?? 0;
+			const stay =
+				trip.stayAndFlights.flightPerPersonEur +
+				trip.stayAndFlights.hotelTotalPerPersonEur;
+			const total = transferPp + rentalPp + stay;
+			const snow =
+				trip.snow.snow7dCm && trip.snow.snow7dCm > 0
+					? `+${trip.snow.snow7dCm} cm`
+					: trip.snow.summary;
+			return `${idx + 1}. ${trip.resortName}${trip.recommended ? (isEn ? " (Recommended)" : " (Recomendada)") : ""} — ~${total} €/p | ${trip.airportCode} ${formatDuration(trip.transfer.durationMinutes)} | ${snow}`;
+		});
+
+		const footer = isEn
+			? "Reply 1, 2 or 3 to vote!"
+			: "¡Responded 1, 2 o 3 para votar!";
+
+		navigator.clipboard
+			?.writeText([header, ...rows, footer].join("\n"))
+			.catch(() => {});
+		setCopiedCompareId(msgId);
+		setTimeout(() => setCopiedCompareId(null), 2200);
+	}
+
+	function renderAvatar(sizeClass = "h-8 w-8") {
 		if (faviconOk) {
 			return (
 				<img
@@ -311,7 +395,7 @@ export function Alps2AlpsAskWidget({
 	const summaryMeta = [
 		tripState.origin,
 		tripState.startDate && tripState.endDate
-			? `${tripState.startDate} → ${tripState.endDate}`
+			? formatDateRange(tripState.startDate, tripState.endDate, locale)
 			: null,
 		tripState.groupSize
 			? `${tripState.groupSize} ${locale === "en" ? "friends" : "amigos"}`
@@ -322,7 +406,7 @@ export function Alps2AlpsAskWidget({
 
 	return (
 		<>
-			{/* 4:5 Hub Card: ultra-visual entry, zero awkward scroll */}
+			{/* 4:5 Hub Card: ultra-visual entry + subtle Antigravity snowfall, zero scroll */}
 			<section
 				className={cn(
 					"relative flex w-full flex-col justify-between overflow-hidden",
@@ -333,10 +417,17 @@ export function Alps2AlpsAskWidget({
 					className,
 				)}
 			>
+				<SnowCanvas
+					enabled={snowEnabled && !expanded}
+					density="card"
+					theme={theme}
+					className="z-10"
+				/>
+
 				{/* Header */}
 				<div
 					className={cn(
-						"flex shrink-0 items-center justify-between gap-2 px-4 pb-2",
+						"relative z-20 flex shrink-0 items-center justify-between gap-2 px-4 pb-2",
 						embedded ? "pt-6" : "pt-4",
 					)}
 				>
@@ -363,7 +454,7 @@ export function Alps2AlpsAskWidget({
 				</div>
 
 				{/* Visual Alpine Hero Photo */}
-				<div className="min-h-0 flex-1 px-4 py-1.5">
+				<div className="relative z-20 min-h-0 flex-1 px-4 py-1.5">
 					<button
 						type="button"
 						onClick={() => setExpanded(true)}
@@ -384,7 +475,7 @@ export function Alps2AlpsAskWidget({
 				</div>
 
 				{/* 2-Row Smooth Marquee Starter Chips */}
-				<div className="shrink-0 space-y-1.5 py-2">
+				<div className="relative z-20 shrink-0 space-y-1.5 py-2">
 					<MarqueeRow
 						items={t.row1}
 						direction="left"
@@ -398,7 +489,10 @@ export function Alps2AlpsAskWidget({
 				</div>
 
 				{/* Direct Chat Input Bar */}
-				<form onSubmit={handleSubmit} className="shrink-0 px-4 pb-4 pt-1">
+				<form
+					onSubmit={handleSubmit}
+					className="relative z-20 shrink-0 px-4 pb-4 pt-1"
+				>
 					<div className="flex items-center gap-1.5 rounded-full border border-[var(--mfe-border,rgba(255,255,255,0.14))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.06))] py-1.5 pl-3.5 pr-1.5 transition-colors focus-within:border-[#3185FA]">
 						<input
 							type="text"
@@ -424,7 +518,7 @@ export function Alps2AlpsAskWidget({
 				</form>
 			</section>
 
-			{/* Native Top-Layer <dialog> for Full Conversational Planner + Visual Trip Cards */}
+			{/* Wide Top-Layer <dialog>: 3 cards side-by-side in 1 row + Antigravity SnowCanvas */}
 			<dialog
 				ref={dialogRef}
 				onCancel={(e) => {
@@ -434,11 +528,19 @@ export function Alps2AlpsAskWidget({
 				onClick={(e) => {
 					if (e.target === dialogRef.current) setExpanded(false);
 				}}
-				className="m-auto h-[min(740px,90dvh)] w-[min(920px,95vw)] overflow-hidden rounded-[22px] border border-[var(--mfe-border,rgba(255,255,255,0.14))] bg-[var(--mfe-surface,#141414)] p-0 text-[var(--mfe-fg,#ffffff)] shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-xs"
+				className="m-auto h-[min(780px,92dvh)] w-[min(1180px,96vw)] overflow-hidden rounded-[22px] border border-[var(--mfe-border,rgba(255,255,255,0.14))] bg-[var(--mfe-surface,#141414)] p-0 text-[var(--mfe-fg,#ffffff)] shadow-2xl backdrop:bg-black/75 backdrop:backdrop-blur-xs"
 			>
-				<div className="flex h-full w-full flex-col">
+				<div className="relative flex h-full w-full flex-col overflow-hidden">
+					{/* Ambient Antigravity physical snowfall behind cards */}
+					<SnowCanvas
+						enabled={snowEnabled && expanded}
+						density="modal"
+						theme={theme}
+						className="z-0"
+					/>
+
 					{/* Dialog Header */}
-					<div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--mfe-border,rgba(255,255,255,0.1))] px-5 py-3.5">
+					<div className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface,#141414)]/80 px-5 py-3 backdrop-blur-sm">
 						<div className="flex min-w-0 items-center gap-2.5">
 							{renderAvatar("h-8 w-8")}
 							<div className="min-w-0">
@@ -451,7 +553,21 @@ export function Alps2AlpsAskWidget({
 							</div>
 						</div>
 
-						<div className="flex shrink-0 items-center gap-2">
+						<div className="flex shrink-0 items-center gap-1.5">
+							<button
+								type="button"
+								onClick={() => setSnowEnabled((s) => !s)}
+								aria-label={t.snowToggle}
+								title={t.snowToggle}
+								className={cn(
+									"inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border transition-colors",
+									snowEnabled
+										? "border-[#3185FA]/45 bg-[#3185FA]/15 text-[#3185FA]"
+										: "border-[var(--mfe-border,rgba(255,255,255,0.12))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.06))] text-[var(--mfe-fg-muted,rgba(255,255,255,0.6))]",
+								)}
+							>
+								<Snowflake className="h-3.5 w-3.5" />
+							</button>
 							{messages.length > 0 && (
 								<button
 									type="button"
@@ -476,18 +592,18 @@ export function Alps2AlpsAskWidget({
 					{/* Conversation Thread */}
 					<div
 						ref={scrollRef}
-						className="alps-scroll min-h-0 flex-1 overflow-y-auto px-5 py-4"
+						className="alps-scroll relative z-10 min-h-0 flex-1 overflow-y-auto px-5 py-4"
 					>
 						{messages.length === 0 ? (
-							<div className="mx-auto flex max-w-xl flex-col items-center justify-center py-10 text-center">
+							<div className="mx-auto flex max-w-xl flex-col items-center justify-center py-12 text-center">
 								{renderAvatar("h-12 w-12")}
 								<h3 className="mt-3 text-[16px] font-semibold text-[var(--mfe-fg,#ffffff)]">
 									{t.title}
 								</h3>
 								<p className="mt-1 text-[13px] text-[var(--mfe-fg-muted,rgba(255,255,255,0.65))]">
 									{locale === "en"
-										? "Tell me your departure city, rough dates and group size, or paste your WhatsApp poll to compare live Alps2Alps transfers, ski rentals and snow."
-										: "Cuéntame desde dónde salís, fechas aproximadas y cuántos sois, o pega vuestra encuesta de WhatsApp para comparar transfers, alquiler y nieve reales."}
+										? "Tell me your departure city, rough dates and group size, or paste your WhatsApp poll to compare 3 live Alpine options in one row."
+										: "Cuéntame desde dónde salís, fechas aproximadas y cuántos sois, o pega vuestra encuesta de WhatsApp para comparar 3 opciones reales en una fila."}
 								</p>
 								<div className="mt-5 flex flex-wrap justify-center gap-2">
 									{t.row1.map((chip) => (
@@ -507,7 +623,7 @@ export function Alps2AlpsAskWidget({
 								{messages.map((msg) =>
 									msg.role === "user" ? (
 										<div key={msg.id} className="flex justify-end">
-											<div className="max-w-[82%] rounded-2xl rounded-br-md bg-[#142C52] px-3.5 py-2 text-[13px] leading-snug text-white">
+											<div className="max-w-[80%] rounded-2xl rounded-br-md bg-[#142C52] px-3.5 py-2 text-[13px] leading-snug text-white">
 												{msg.content}
 											</div>
 										</div>
@@ -519,11 +635,11 @@ export function Alps2AlpsAskWidget({
 														<Loader2 className="h-3.5 w-3.5 animate-spin" />
 														<span>{t.loadingSteps[loadingStepIdx]}</span>
 													</div>
-													<div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-														{[0, 1].map((idx) => (
+													<div className="grid grid-cols-1 gap-3.5 lg:grid-cols-3">
+														{[0, 1, 2].map((idx) => (
 															<div
 																key={idx}
-																className="h-72 animate-pulse rounded-2xl border border-[var(--mfe-border,rgba(255,255,255,0.08))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))]"
+																className="h-80 animate-pulse rounded-2xl border border-[var(--mfe-border,rgba(255,255,255,0.08))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))]"
 															/>
 														))}
 													</div>
@@ -538,14 +654,18 @@ export function Alps2AlpsAskWidget({
 																: "text-[var(--mfe-fg,#ffffff)]/90",
 														)}
 													>
-														{msg.content}
+														{renderBold(msg.content)}
 													</p>
 
 													{msg.trips && msg.trips.length > 0 && (
 														<div
 															className={cn(
-																"grid grid-cols-1 gap-4",
-																msg.trips.length >= 2 && "md:grid-cols-2",
+																"grid grid-cols-1 gap-3.5",
+																msg.trips.length >= 3
+																	? "lg:grid-cols-3"
+																	: msg.trips.length === 2
+																		? "md:grid-cols-2"
+																		: "",
 															)}
 														>
 															{msg.trips.map((trip) => (
@@ -558,20 +678,43 @@ export function Alps2AlpsAskWidget({
 														</div>
 													)}
 
-													{msg.quickReplies && msg.quickReplies.length > 0 && (
-														<div className="flex flex-wrap gap-2 pt-0.5">
-															{msg.quickReplies.map((qr) => (
+													{/* Follow-up chips + 1-click copy 3-option comparison for WhatsApp */}
+													<div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+														<div className="flex flex-wrap gap-1.5">
+															{msg.quickReplies?.map((qr) => (
 																<button
 																	key={qr}
 																	type="button"
 																	onClick={() => void sendQuery(qr, true)}
-																	className="cursor-pointer rounded-full border border-[var(--mfe-border,rgba(255,255,255,0.14))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))] px-3 py-1.5 text-[12px] font-medium text-[var(--mfe-fg,#ffffff)] transition-colors hover:border-[#3185FA] hover:text-[#3185FA]"
+																	className="cursor-pointer rounded-full border border-[var(--mfe-border,rgba(255,255,255,0.14))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.06))] px-3 py-1.5 text-[11.5px] font-medium text-[var(--mfe-fg,#ffffff)] transition-colors hover:border-[#3185FA] hover:text-[#3185FA]"
 																>
 																	{qr}
 																</button>
 															))}
 														</div>
-													)}
+
+														{msg.trips && msg.trips.length >= 2 && (
+															<button
+																type="button"
+																onClick={() =>
+																	handleCopyComparison(msg.id, msg.trips ?? [])
+																}
+																className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#3185FA]/40 bg-[#3185FA]/10 px-3 py-1.5 text-[11.5px] font-semibold text-[#3185FA] transition-colors hover:bg-[#3185FA] hover:text-white"
+															>
+																{copiedCompareId === msg.id ? (
+																	<>
+																		<Check className="h-3.5 w-3.5" />
+																		<span>{t.copiedCompare}</span>
+																	</>
+																) : (
+																	<>
+																		<Copy className="h-3.5 w-3.5" />
+																		<span>{t.copyCompare}</span>
+																	</>
+																)}
+															</button>
+														)}
+													</div>
 												</>
 											)}
 										</div>
@@ -584,7 +727,7 @@ export function Alps2AlpsAskWidget({
 					{/* Dialog Footer Input */}
 					<form
 						onSubmit={handleSubmit}
-						className="shrink-0 border-t border-[var(--mfe-border,rgba(255,255,255,0.1))] px-5 py-3"
+						className="relative z-10 shrink-0 border-t border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface,#141414)]/80 px-5 py-3 backdrop-blur-sm"
 					>
 						<div className="flex items-center gap-2 rounded-full border border-[var(--mfe-border,rgba(255,255,255,0.14))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.06))] py-1.5 pl-4 pr-1.5 transition-colors focus-within:border-[#3185FA]">
 							<input

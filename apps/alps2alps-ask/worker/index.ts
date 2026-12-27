@@ -1,4 +1,9 @@
-import { type ChatTurn, type TripState, runPlannerAI } from "./ai";
+import {
+	type ChatTurn,
+	type TripState,
+	rankTripsAndBuildVerdict,
+	runPlannerExtraction,
+} from "./ai";
 import { type TripOptionCard, buildTripOptionCard } from "./apis";
 import { RESORTS_CATALOG } from "./resorts";
 
@@ -148,7 +153,7 @@ export default {
 				incomingState.origin = body.origin.trim();
 			}
 
-			const decision = await runPlannerAI({
+			const extraction = await runPlannerExtraction({
 				query,
 				history,
 				tripState: incomingState,
@@ -157,25 +162,27 @@ export default {
 			});
 
 			let trips: TripOptionCard[] = [];
-			if (decision.action === "quote" && decision.resortIds.length > 0) {
+			let message = extraction.clarifyReply;
+			let recommendedId: string | null = null;
+
+			if (extraction.action === "quote" && extraction.resortIds.length > 0) {
 				const byId = new Map(RESORTS_CATALOG.map((r) => [r.id, r]));
-				const resorts = decision.resortIds
+				const resorts = extraction.resortIds
 					.map((id) => byId.get(id))
 					.filter((r): r is (typeof RESORTS_CATALOG)[number] => Boolean(r))
 					.slice(0, 3);
 
-				const startDate = decision.tripState.startDate || "2027-03-13";
-				const endDate = decision.tripState.endDate || "2027-03-17";
+				const startDate = extraction.tripState.startDate || "2027-03-11";
+				const endDate = extraction.tripState.endDate || "2027-03-15";
 				const nights = daysBetween(startDate, endDate);
 				const skiDays = Math.max(1, nights);
-				const groupSize = decision.tripState.groupSize || 5;
+				const groupSize = extraction.tripState.groupSize || 5;
 
-				// Cap to 2-3 resorts in parallel to stay well under Alps2Alps 20 req/min limit
 				const settled = await Promise.allSettled(
 					resorts.map((resort) =>
 						buildTripOptionCard({
 							resort,
-							origin: decision.tripState.origin,
+							origin: extraction.tripState.origin,
 							startDate,
 							endDate,
 							nights,
@@ -189,21 +196,34 @@ export default {
 					),
 				);
 
-				trips = settled
+				const rawTrips = settled
 					.filter(
 						(r): r is PromiseFulfilledResult<TripOptionCard> =>
 							r.status === "fulfilled",
 					)
 					.map((r) => r.value);
+
+				const ranked = await rankTripsAndBuildVerdict({
+					trips: rawTrips,
+					tripState: extraction.tripState,
+					pollNote: extraction.pollNote,
+					userQuery: query,
+					lang,
+					ai: env.AI,
+				});
+				trips = ranked.rankedTrips;
+				recommendedId = ranked.recommendedId;
+				message = ranked.verdict;
 			}
 
 			return Response.json(
 				{
-					action: decision.action,
-					message: decision.reply,
-					tripState: decision.tripState,
+					action: extraction.action,
+					message,
+					recommendedId,
+					tripState: extraction.tripState,
 					trips,
-					quickReplies: decision.quickReplies,
+					quickReplies: extraction.quickReplies,
 					sessionId,
 				},
 				{

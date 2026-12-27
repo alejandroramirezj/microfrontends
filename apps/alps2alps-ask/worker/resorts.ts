@@ -8,7 +8,7 @@ export type TripPriority =
 export interface AlpineResort {
 	id: string;
 	name: string;
-	country: string;
+	country: { es: string; en: string };
 	region: string;
 	bookingQuery: string;
 	rentalQuery: string;
@@ -34,7 +34,7 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 	{
 		id: "val-thorens",
 		name: "Val Thorens",
-		country: "Francia",
+		country: { es: "Francia", en: "France" },
 		region: "Les 3 Vallées",
 		bookingQuery: "Val Thorens",
 		rentalQuery: "Val Thorens",
@@ -58,7 +58,7 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 	{
 		id: "chamonix",
 		name: "Chamonix Mont-Blanc",
-		country: "Francia",
+		country: { es: "Francia", en: "France" },
 		region: "Haute-Savoie",
 		bookingQuery: "Chamonix",
 		rentalQuery: "Chamonix",
@@ -82,7 +82,7 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 	{
 		id: "morzine",
 		name: "Morzine",
-		country: "Francia",
+		country: { es: "Francia", en: "France" },
 		region: "Portes du Soleil",
 		bookingQuery: "Morzine",
 		rentalQuery: "Morzine",
@@ -106,7 +106,7 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 	{
 		id: "avoriaz",
 		name: "Avoriaz",
-		country: "Francia",
+		country: { es: "Francia", en: "France" },
 		region: "Portes du Soleil",
 		bookingQuery: "Avoriaz",
 		rentalQuery: "Avoriaz",
@@ -130,7 +130,7 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 	{
 		id: "tignes",
 		name: "Tignes",
-		country: "Francia",
+		country: { es: "Francia", en: "France" },
 		region: "Tignes - Val d'Isère",
 		bookingQuery: "Tignes",
 		rentalQuery: "Tignes",
@@ -154,7 +154,7 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 	{
 		id: "les-deux-alpes",
 		name: "Les Deux Alpes",
-		country: "Francia",
+		country: { es: "Francia", en: "France" },
 		region: "Isère",
 		bookingQuery: "Les Deux Alpes",
 		rentalQuery: "Les Deux Alpes",
@@ -178,7 +178,7 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 	{
 		id: "st-anton",
 		name: "St. Anton am Arlberg",
-		country: "Austria",
+		country: { es: "Austria", en: "Austria" },
 		region: "Tirol",
 		bookingQuery: "St Anton",
 		rentalQuery: "St. Anton",
@@ -202,7 +202,7 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 	{
 		id: "mayrhofen",
 		name: "Mayrhofen",
-		country: "Austria",
+		country: { es: "Austria", en: "Austria" },
 		region: "Zillertal",
 		bookingQuery: "Mayrhofen",
 		rentalQuery: "Mayrhofen",
@@ -226,7 +226,7 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 	{
 		id: "livigno",
 		name: "Livigno",
-		country: "Italia",
+		country: { es: "Italia", en: "Italy" },
 		region: "Lombardía",
 		bookingQuery: "Livigno",
 		rentalQuery: "Livigno",
