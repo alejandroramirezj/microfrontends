@@ -341,7 +341,10 @@ Devuelve SOLO JSON válido según el esquema. Mantén "reply" en 1-2 frases cort
 		if (!parsed) return fallback;
 
 		const validIds = new Set(RESORTS_CATALOG.map((r) => r.id));
-		const action = parsed.action === "clarify" ? "clarify" : "quote";
+		const action =
+			parsed.action === "clarify" && fallback.action === "clarify"
+				? "clarify"
+				: "quote";
 		const mergedState: TripState = {
 			...fallback.tripState,
 			origin:
