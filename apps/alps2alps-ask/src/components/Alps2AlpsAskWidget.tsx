@@ -1,4 +1,4 @@
-import { ArrowUp, Loader2, RotateCcw, Share2 } from "lucide-react";
+import { ArrowUp, Loader2, RotateCcw } from "lucide-react";
 import {
 	Fragment,
 	type FormEvent,
@@ -40,8 +40,6 @@ const COPY = {
 		reset: "Empezar de nuevo",
 		error: "No pude consultar ahora mismo. Pulsa Reintentar.",
 		retry: "Reintentar",
-		whatsapp: "Enviar a WhatsApp",
-		book: "Reservar en Alps2Alps",
 		chips: [
 			{
 				intent: "compare_resorts" as const,
@@ -54,9 +52,9 @@ const COPY = {
 				query: "¿Qué día me sale mejor? Compara sábado y lunes desde Ginebra",
 			},
 			{
-				intent: "group_share" as const,
-				label: "Decidir en grupo",
-				query: "Decidir en grupo: quiero un enlace para WhatsApp",
+				intent: "compare_resorts" as const,
+				label: "Planificar en grupo",
+				query: "Planifica una escapada para 5 amigos desde Ginebra",
 			},
 		],
 	},
@@ -67,8 +65,6 @@ const COPY = {
 		reset: "Start over",
 		error: "Couldn't reach live prices. Press Retry.",
 		retry: "Retry",
-		whatsapp: "Send to WhatsApp",
-		book: "Book on Alps2Alps",
 		chips: [
 			{
 				intent: "compare_resorts" as const,
@@ -81,9 +77,9 @@ const COPY = {
 				query: "Which day is cheapest? Compare Saturday vs Monday from Geneva",
 			},
 			{
-				intent: "group_share" as const,
-				label: "Decide as a group",
-				query: "Group decision: I want a WhatsApp voting link",
+				intent: "compare_resorts" as const,
+				label: "Plan a group trip",
+				query: "Plan a ski trip for 5 friends from Geneva",
 			},
 		],
 	},
@@ -206,7 +202,6 @@ export function Alps2AlpsAskWidget({
 									content: data.message,
 									trips: data.trips ?? [],
 									dayComparison: data.dayComparison ?? null,
-									share: data.share ?? null,
 									quickReplies: data.quickReplies ?? [],
 									intent: data.intent,
 									loading: false,
@@ -323,7 +318,7 @@ export function Alps2AlpsAskWidget({
 						<div className="flex flex-wrap gap-1.5">
 							{t.chips.map((chip) => (
 								<button
-									key={chip.intent}
+									key={chip.query}
 									type="button"
 									onClick={() =>
 										void sendQuery(chip.query, chip.intent, {
@@ -402,11 +397,7 @@ export function Alps2AlpsAskWidget({
 												/>
 											)}
 											{focus === "default" && msg.trips && msg.trips.length > 0 && (
-												<ResortOptionList
-													trips={msg.trips}
-													lang={locale}
-													share={msg.share}
-												/>
+												<ResortOptionList trips={msg.trips} lang={locale} />
 											)}
 											{focus === "video" && featured && (
 												<ResortDetailPanel trip={featured} lang={locale} focus="video" />
@@ -417,41 +408,26 @@ export function Alps2AlpsAskWidget({
 											{focus === "events" && featured && (
 												<ResortDetailPanel trip={featured} lang={locale} focus="events" />
 											)}
-											{focus === "share" && msg.share && (
-												<div className="flex flex-wrap gap-1.5">
-													<a
-														href={msg.share.whatsappUrl}
-														target="_blank"
-														rel="noreferrer"
-														className="inline-flex h-9 items-center gap-1 rounded-full bg-[#25D366] px-3 text-[12px] font-semibold text-[#0b101b]"
-													>
-														<Share2 className="h-3.5 w-3.5" />
-														{t.whatsapp}
-													</a>
-													{msg.share.quoteUrl && (
-														<a
-															href={msg.share.quoteUrl}
-															target="_blank"
-															rel="noreferrer"
-															className="inline-flex h-9 items-center rounded-full bg-[#3185FA] px-3 text-[12px] font-semibold text-white"
-														>
-															{t.book}
-														</a>
-													)}
-												</div>
-											)}
 											{msg.quickReplies && msg.quickReplies.length > 0 && focus === "default" && (
 												<div className="flex flex-wrap gap-1.5">
-													{msg.quickReplies.slice(0, 2).map((qr) => (
-														<button
-															key={qr}
-															type="button"
-															onClick={() => void sendQuery(qr)}
-															className="cursor-pointer rounded-full border border-[var(--mfe-border,rgba(255,255,255,0.14))] px-3 py-1 text-[11.5px]"
-														>
-															{qr}
-														</button>
-													))}
+													{msg.quickReplies
+														.filter(
+															(qr) =>
+																!/\b(whatsapp|vot(?:e|ing|ar|aci[oó]n)|share(?:able)? link|enlace para)\b/i.test(
+																	qr,
+																),
+														)
+														.slice(0, 2)
+														.map((qr) => (
+															<button
+																key={qr}
+																type="button"
+																onClick={() => void sendQuery(qr)}
+																className="cursor-pointer rounded-full border border-[var(--mfe-border,rgba(255,255,255,0.14))] px-3 py-1 text-[11.5px]"
+															>
+																{qr}
+															</button>
+														))}
 												</div>
 											)}
 										</>

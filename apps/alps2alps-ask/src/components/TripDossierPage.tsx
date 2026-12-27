@@ -13,7 +13,6 @@ import {
 	Plane,
 	Play,
 	RefreshCw,
-	Share2,
 	Snowflake,
 	Users,
 	Video,
@@ -178,10 +177,6 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 		(isEn ? "Next 7 days forecast" : "Previsión próximos 7 días");
 
 	const shareUrl = window.location.href;
-	const waText = isEn
-		? `Check out our Alps ski trip proposal (${trip.resortName}, ${dateLabel}, ${verifiedPp !== null ? formatEur(verifiedPp, "en") : "—"} /person Alps2Alps) and vote here: ${shareUrl}`
-		: `Mirad el dossier de nuestra escapada a ${trip.resortName} (${dateLabel}, ${verifiedPp !== null ? formatEur(verifiedPp, "es") : "—"}/persona Alps2Alps) y votad aquí: ${shareUrl}`;
-	const waHref = `https://wa.me/?text=${encodeURIComponent(waText)}`;
 
 	async function handleRefreshPrices() {
 		if (refreshing || !dossier) return;
@@ -297,15 +292,6 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 										: "Copiar enlace"}
 							</span>
 						</button>
-						<a
-							href={waHref}
-							target="_blank"
-							rel="noreferrer"
-							className="inline-flex items-center gap-1.5 rounded-full bg-[#25D366] px-3.5 py-1.5 text-xs font-semibold text-[#0b101b] hover:opacity-90"
-						>
-							<Share2 className="h-3.5 w-3.5" />
-							<span>WhatsApp</span>
-						</a>
 					</div>
 				</header>
 

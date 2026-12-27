@@ -117,8 +117,8 @@ export function buildHonestTradeoff(params: {
 	}
 
 	return isEn
-		? `No free lunch: ${durLabel} transfer and ${formatEur(price, lang)} return for ${card.groupSize}. Compare that against the other cards before you vote.`
-		: `Nada es gratis: ${durLabel} de transfer y ${formatEur(price, lang)} ida y vuelta para ${card.groupSize}. Comparadlo con las otras tarjetas antes de votar.`;
+		? `No free lunch: ${durLabel} transfer and ${formatEur(price, lang)} return for ${card.groupSize}. Compare that against the other cards before you book.`
+		: `Nada es gratis: ${durLabel} de transfer y ${formatEur(price, lang)} ida y vuelta para ${card.groupSize}. Comparadlo con las otras tarjetas antes de reservar.`;
 }
 
 export function attachHonestTradeoffs(

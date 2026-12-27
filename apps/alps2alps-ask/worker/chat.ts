@@ -349,8 +349,8 @@ export async function runChatPlanner(params: {
 		if (!env.ALPS2ALPS_TRIPS) {
 			message =
 				lang === "en"
-					? `${ranked.verdict} I could not create the voting link because trip storage is unavailable.`
-					: `${ranked.verdict} No pude crear el enlace de votación porque el almacenamiento no está disponible.`;
+					? `${ranked.verdict} Open a resort card to book the transfer or ski rental on Alps2Alps.`
+					: `${ranked.verdict} Abre una tarjeta de estación para reservar el transfer o el alquiler en Alps2Alps.`;
 		} else {
 			try {
 				const shareTrips = ranked.rankedTrips.filter((t) => !t.unavailable);
@@ -366,25 +366,21 @@ export async function runChatPlanner(params: {
 					ranked.rankedTrips.find((t) => t.recommended)?.transfer.quoteUrl ||
 					ranked.rankedTrips[0]?.transfer.quoteUrl ||
 					null;
-				const waText =
-					lang === "en"
-						? `Vote for our Alps ski trip here: ${created.url}${quoteUrl ? ` · Alps2Alps quote: ${quoteUrl}` : ""}`
-						: `Votad aquí nuestra escapada a los Alpes: ${created.url}${quoteUrl ? ` · Cotización Alps2Alps: ${quoteUrl}` : ""}`;
 				share = {
 					dossierId: created.id,
 					dossierUrl: created.url,
 					quoteUrl,
-					whatsappUrl: `https://wa.me/?text=${encodeURIComponent(waText)}`,
+					whatsappUrl: "",
 				};
 				message =
 					lang === "en"
-						? `${ranked.verdict} Share this voting link in WhatsApp: ${created.url}${quoteUrl ? ` Direct Alps2Alps quote: ${quoteUrl}` : ""}`
-						: `${ranked.verdict} Enlace de votación para WhatsApp: ${created.url}${quoteUrl ? ` Cotización directa Alps2Alps: ${quoteUrl}` : ""}`;
+						? `${ranked.verdict}${quoteUrl ? ` Direct Alps2Alps quote: ${quoteUrl}` : " Open a resort card to book on Alps2Alps."}`
+						: `${ranked.verdict}${quoteUrl ? ` Cotización directa Alps2Alps: ${quoteUrl}` : " Abre una tarjeta de estación para reservar en Alps2Alps."}`;
 			} catch {
 				message =
 					lang === "en"
-						? `${ranked.verdict} I could not create the shareable dossier. Please retry.`
-						: `${ranked.verdict} No pude crear el dossier compartible. Pulsa Reintentar.`;
+						? `${ranked.verdict} Open a resort card to book on Alps2Alps.`
+						: `${ranked.verdict} Abre una tarjeta de estación para reservar en Alps2Alps.`;
 			}
 		}
 	}

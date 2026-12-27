@@ -1,4 +1,4 @@
-export type ChatFocus = "default" | "days" | "video" | "snow" | "events" | "share";
+export type ChatFocus = "default" | "days" | "video" | "snow" | "events";
 
 export interface ChatFocusContext {
 	isFollowUp?: boolean;
@@ -19,12 +19,6 @@ function isTripPlanningQuery(norm: string): boolean {
 
 function isNarrowDaysQuery(norm: string): boolean {
 	return /\b(saturday|monday|sabado|lunes|which day|que dia|cheapest day|sale mejor|saturday vs monday|sabado vs lunes)\b/.test(
-		norm,
-	);
-}
-
-function isNarrowShareQuery(norm: string): boolean {
-	return /\b(whatsapp|voting link|enlace|votar|share with|compart|send to whatsapp|enviar a whatsapp|group decision|decidir en grupo)\b/.test(
 		norm,
 	);
 }
@@ -61,9 +55,6 @@ export function detectChatFocus(
 
 	if (intent === "compare_days" || (isNarrowDaysQuery(norm) && (!tripPlanning || followUp))) {
 		return "days";
-	}
-	if (intent === "group_share" || (isNarrowShareQuery(norm) && (!tripPlanning || followUp))) {
-		return "share";
 	}
 
 	if (tripPlanning && !followUp) {
