@@ -1,6 +1,13 @@
 import { Alps2AlpsAskWidget } from "./components/Alps2AlpsAskWidget";
+import { TripDossierPage } from "./components/TripDossierPage";
 
 export function App() {
+	const path = window.location.pathname;
+	const tripMatch = path.match(/(?:^|\/alps2alps-ask)\/trip\/([a-z0-9-]+)$/i);
+	if (tripMatch) {
+		return <TripDossierPage tripId={tripMatch[1]} />;
+	}
+
 	const params = new URLSearchParams(window.location.search);
 	const origin = params.get("origin") || undefined;
 	const lang = params.get("lang") || undefined;

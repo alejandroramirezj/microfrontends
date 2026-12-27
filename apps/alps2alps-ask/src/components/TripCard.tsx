@@ -3,8 +3,11 @@ import {
 	ArrowUpRight,
 	Car,
 	Check,
-	Copy,
 	Info,
+	Loader2,
+	Music,
+	Play,
+	Share2,
 	Snowflake,
 	Users,
 } from "lucide-react";
@@ -12,30 +15,8 @@ import { useState } from "react";
 import { cn } from "../lib/utils";
 import type { TripOptionCard } from "../types";
 
-// Unique Alpine photo per resort (zero duplicates across cards)
-const RESORT_PHOTOS: Record<string, string> = {
-	"val-thorens":
-		"https://images.unsplash.com/photo-1551524559-8af4e6624178?auto=format&fit=crop&w=800&q=80",
-	chamonix:
-		"https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=800&q=80",
-	morzine:
-		"https://images.unsplash.com/photo-1605540436563-5bca919ae766?auto=format&fit=crop&w=800&q=80",
-	avoriaz:
-		"https://images.unsplash.com/photo-1548777123-e216912df7d8?auto=format&fit=crop&w=800&q=80",
-	tignes:
-		"https://images.unsplash.com/photo-1517299321609-52687d1bc55a?auto=format&fit=crop&w=800&q=80",
-	"les-deux-alpes":
-		"https://images.unsplash.com/photo-1483921020237-2ff51e8e4b22?auto=format&fit=crop&w=800&q=80",
-	"st-anton":
-		"https://images.unsplash.com/photo-1491002052546-bf38f186af56?auto=format&fit=crop&w=800&q=80",
-	mayrhofen:
-		"https://images.unsplash.com/photo-1516912481808-3406841bd33c?auto=format&fit=crop&w=800&q=80",
-	livigno:
-		"https://images.unsplash.com/photo-1454496522488-7a8e488e8606?auto=format&fit=crop&w=800&q=80",
-};
-
 const DEFAULT_ALPINE_PHOTO =
-	"https://images.unsplash.com/photo-1551524559-8af4e6624178?auto=format&fit=crop&w=800&q=80";
+	"https://images.unsplash.com/photo-1551524559-8af4e6624178?auto=format&fit=crop&w=900&q=80";
 
 export function formatDuration(minutes: number): string {
 	const h = Math.floor(minutes / 60);
@@ -66,13 +47,17 @@ export function formatDateRange(
 export function TripCard({
 	trip,
 	lang,
+	apiBaseUrl = "",
 }: {
 	trip: TripOptionCard;
 	lang: "es" | "en";
+	apiBaseUrl?: string;
 }) {
 	const isEn = lang === "en";
 	const [pax, setPax] = useState<number>(trip.groupSize);
-	const [copied, setCopied] = useState(false);
+	const [creatingDossier, setCreatingDossier] = useState(false);
+	const [dossierUrl, setDossierUrl] = useState<string | null>(null);
+	const [copiedLink, setCopiedLink] = useState(false);
 	const [imgErr, setImgErr] = useState(false);
 
 	const paxOptions =
@@ -95,7 +80,7 @@ export function TripCard({
 
 	const durLabel = formatDuration(trip.transfer.durationMinutes);
 	const dateLabel = formatDateRange(trip.startDate, trip.endDate, lang);
-	const coverPhoto = RESORT_PHOTOS[trip.resortId] ?? DEFAULT_ALPINE_PHOTO;
+	const coverPhoto = trip.photoUrl || DEFAULT_ALPINE_PHOTO;
 	const isRecommended = Boolean(trip.recommended);
 
 	const snowPill =
@@ -109,29 +94,32 @@ export function TripCard({
 					: trip.snow.summary
 			: trip.snow.summary;
 
-	function handleCopyWhatsApp() {
-		const lines = [
-			`${trip.resortName} (${trip.country}) · ${dateLabel} · ${pax} ${isEn ? "friends" : "amigos"}`,
-			`- ${isEn ? "Airport & transfer" : "Aeropuerto y transfer"}: ${trip.airportCode} (${durLabel})`,
-			`- ${isEn ? "Live snow" : "Nieve en vivo"}: ${snowPill}`,
-			transferPerPerson !== null
-				? `- Transfer Alps2Alps: ${transferPerPerson} €/p (${trip.transfer.totalPriceEur} € ${isEn ? "r/t" : "i/v"})`
-				: `- Transfer Alps2Alps: ${trip.transfer.quoteUrl}`,
-			rentalPerPerson !== null
-				? `- ${isEn ? "Ski rental Alps2Alps" : "Alquiler esquís Alps2Alps"} (${trip.skiDays}d): ${rentalPerPerson} €/p`
-				: `- ${isEn ? "Ski rental Alps2Alps" : "Alquiler esquís Alps2Alps"}: ${trip.rental.quoteUrl}`,
-			`- ${isEn ? "Flights + hotel" : "Vuelos + hotel"} (${trip.stayAndFlights.label}): ~${stayFlightsTotal} €/p`,
-			`- ${isEn ? "Approx. total" : "Total aprox"}: ${totalPerPerson} €/${isEn ? "person" : "persona"}`,
-			trip.earlyFlightWarning?.triggered
-				? `- ${trip.earlyFlightWarning.message}`
-				: null,
-			`${isEn ? "Transfer" : "Link transfer"}: ${trip.transfer.bookingUrl}`,
-			`${isEn ? "Vote for this option?" : "¿Votamos esta opción?"}`,
-		].filter(Boolean);
-
-		navigator.clipboard?.writeText(lines.join("\n")).catch(() => {});
-		setCopied(true);
-		setTimeout(() => setCopied(false), 2200);
+	async function handleCreateDossier() {
+		if (creatingDossier) return;
+		setCreatingDossier(true);
+		try {
+			const base = apiBaseUrl.replace(/\/+$/, "");
+			const res = await fetch(`${base}/api/trips`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					mode: "single",
+					lang,
+					trips: [{ ...trip, groupSize: pax }],
+					deadlineHours: 48,
+				}),
+			});
+			if (!res.ok) throw new Error("Failed");
+			const data = (await res.json()) as { url: string };
+			setDossierUrl(data.url);
+			navigator.clipboard?.writeText(data.url).catch(() => {});
+			setCopiedLink(true);
+			setTimeout(() => setCopiedLink(false), 2600);
+		} catch {
+			// ignore
+		} finally {
+			setCreatingDossier(false);
+		}
 	}
 
 	return (
@@ -321,6 +309,27 @@ export function TripCard({
 						</a>
 					</div>
 
+					{/* Seasonal Event / Party Highlight + Videos */}
+					{trip.matchingEvent && (
+						<div className="flex items-center justify-between gap-1.5 rounded-xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] px-2.5 py-1.5 text-[10.5px]">
+							<span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-[var(--mfe-fg,#ffffff)]">
+								<Music className="h-3 w-3 shrink-0 text-[#3185FA]" />
+								<span className="truncate">{trip.matchingEvent.name}</span>
+							</span>
+							{trip.pistesVideoUrl && (
+								<a
+									href={trip.pistesVideoUrl}
+									target="_blank"
+									rel="noreferrer"
+									className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-[#3185FA] hover:underline"
+								>
+									<Play className="h-2.5 w-2.5" />
+									<span>{isEn ? "Videos" : "Vídeos"}</span>
+								</a>
+							)}
+						</div>
+					)}
+
 					{/* Early Flight Warning OR Short-Transfer Note */}
 					{trip.earlyFlightWarning?.triggered ? (
 						<div className="flex items-start gap-1.5 rounded-xl border border-[#FF6B4A]/40 bg-[#FF6B4A]/10 px-2.5 py-1.5 text-[10.5px] leading-snug text-[#FF6B4A]">
@@ -366,23 +375,54 @@ export function TripCard({
 						<ArrowUpRight className="h-3 w-3" />
 					</a>
 				</div>
-				<button
-					type="button"
-					onClick={handleCopyWhatsApp}
-					className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[var(--mfe-border,rgba(255,255,255,0.12))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] px-2.5 py-1.5 text-[11px] font-medium text-[var(--mfe-fg,#ffffff)]/85 transition-colors hover:border-[#3185FA]"
-				>
-					{copied ? (
-						<>
-							<Check className="h-3 w-3 text-emerald-500" />
-							<span>{isEn ? "Copied for WhatsApp" : "Copiado para WhatsApp"}</span>
-						</>
-					) : (
-						<>
-							<Copy className="h-3 w-3 opacity-75" />
-							<span>{isEn ? "Copy for WhatsApp" : "Copiar para WhatsApp"}</span>
-						</>
-					)}
-				</button>
+				{dossierUrl ? (
+					<div className="grid grid-cols-2 gap-1.5">
+						<a
+							href={dossierUrl}
+							target="_blank"
+							rel="noreferrer"
+							className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#3185FA] bg-[#3185FA]/12 px-2.5 py-1.5 text-[11px] font-semibold text-[#3185FA] hover:bg-[#3185FA] hover:text-white transition-colors"
+						>
+							{copiedLink ? (
+								<Check className="h-3 w-3" />
+							) : (
+								<ArrowUpRight className="h-3 w-3" />
+							)}
+							<span>{isEn ? "Open dossier" : "Abrir dossier"}</span>
+						</a>
+						<a
+							href={`https://wa.me/?text=${encodeURIComponent(
+								isEn
+									? `Check out our ${trip.resortName} ski trip (${dateLabel}, ~${totalPerPerson} €/p): ${dossierUrl}`
+									: `Mirad esta escapada a ${trip.resortName} (${dateLabel}, ~${totalPerPerson} €/p): ${dossierUrl}`,
+							)}`}
+							target="_blank"
+							rel="noreferrer"
+							className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#25D366] px-2.5 py-1.5 text-[11px] font-semibold text-[#0b101b] hover:opacity-90"
+						>
+							<Share2 className="h-3 w-3" />
+							<span>WhatsApp</span>
+						</a>
+					</div>
+				) : (
+					<button
+						type="button"
+						onClick={() => void handleCreateDossier()}
+						disabled={creatingDossier}
+						className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[var(--mfe-border,rgba(255,255,255,0.12))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] px-2.5 py-1.5 text-[11px] font-medium text-[var(--mfe-fg,#ffffff)]/85 transition-colors hover:border-[#3185FA] disabled:opacity-50"
+					>
+						{creatingDossier ? (
+							<Loader2 className="h-3 w-3 animate-spin" />
+						) : (
+							<Share2 className="h-3 w-3 opacity-80" />
+						)}
+						<span>
+							{isEn
+								? "Create shareable trip dossier"
+								: "Crear dossier y compartir"}
+						</span>
+					</button>
+				)}
 			</div>
 		</article>
 	);

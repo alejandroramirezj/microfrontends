@@ -12,8 +12,14 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/health", "/widget.js"]
+    "run_worker_first": ["/api/*", "/trip/*", "/health", "/widget.js"]
   },
+  "kv_namespaces": [
+    {
+      "binding": "ALPS2ALPS_TRIPS",
+      "id": "ec7d1b1fae05445fa334b0761f397d8a"
+    }
+  ],
   "observability": {
     "enabled": true,
     "traces": {

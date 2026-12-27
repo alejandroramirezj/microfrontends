@@ -22,6 +22,13 @@ export interface RentalQuote {
 	note?: string;
 }
 
+export interface DailySnowPoint {
+	date: string;
+	snowCm: number;
+	tempMinC: number | null;
+	tempMaxC: number | null;
+}
+
 export interface SnowData {
 	source: "global-ski-forecast" | "open-meteo" | "unavailable";
 	snow7dCm: number | null;
@@ -29,6 +36,7 @@ export interface SnowData {
 	tempMinC: number | null;
 	tempMaxC: number | null;
 	summary: string;
+	daily?: DailySnowPoint[];
 }
 
 export interface StayAndFlightsQuote {
@@ -52,6 +60,14 @@ export interface TripOptionCard {
 	country: string;
 	region: string;
 	highlight: string;
+	photoUrl?: string;
+	elevationM?: number;
+	pisteKm?: number;
+	apresSkiSpots?: string[];
+	matchingEvent?: { name: string; summary: string } | null;
+	pisteMapUrl?: string;
+	pistesVideoUrl?: string;
+	apresSkiVideoUrl?: string;
 	apresSkiScore?: 1 | 2 | 3;
 	recommended?: boolean;
 	badgeLabel?: string;
@@ -89,6 +105,24 @@ export interface ChatMessage {
 	quickReplies?: string[];
 	loading?: boolean;
 	error?: boolean;
+}
+
+export interface TripVote {
+	name: string;
+	choice: string;
+	votedAt: string;
+}
+
+export interface StoredTripDossier {
+	id: string;
+	mode: "single" | "compare";
+	lang: "es" | "en";
+	verdict: string;
+	trips: TripOptionCard[];
+	createdAt: string;
+	lastQuotedAt: string;
+	deadlineAt: string;
+	votes: TripVote[];
 }
 
 export interface ChatApiResponse {

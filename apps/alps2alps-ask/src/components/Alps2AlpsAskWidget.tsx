@@ -1,10 +1,11 @@
 import {
 	ArrowUp,
+	ArrowUpRight,
 	Check,
-	Copy,
 	Loader2,
 	Maximize2,
 	RotateCcw,
+	Share2,
 	Snowflake,
 	X,
 } from "lucide-react";
@@ -25,7 +26,7 @@ import type {
 	TripState,
 } from "../types";
 import { SnowCanvas } from "./SnowCanvas";
-import { TripCard, formatDateRange, formatDuration } from "./TripCard";
+import { TripCard, formatDateRange } from "./TripCard";
 
 const CARD_HERO_PHOTO =
 	"https://images.unsplash.com/photo-1551524559-8af4e6624178?auto=format&fit=crop&w=900&q=80";
@@ -54,8 +55,8 @@ const COPY = {
 		close: "Cerrar",
 		send: "Enviar",
 		snowToggle: "Activar o pausar nieve",
-		copyCompare: "Copiar comparativa de las 3 para WhatsApp",
-		copiedCompare: "Comparativa copiada para WhatsApp",
+		copyCompare: "Crear enlace de votación (3 opciones)",
+		copiedCompare: "Enlace copiado · Abrir votación",
 		error:
 			"No pude consultar las APIs ahora mismo. Prueba de nuevo en unos segundos.",
 		loadingSteps: [
@@ -87,8 +88,8 @@ const COPY = {
 		close: "Close",
 		send: "Send",
 		snowToggle: "Toggle snow effect",
-		copyCompare: "Copy 3-option poll for WhatsApp",
-		copiedCompare: "3-option poll copied for WhatsApp",
+		copyCompare: "Create 3-option voting link",
+		copiedCompare: "Link copied · Open poll",
 		error:
 			"Couldn't reach the live APIs right now. Please try again in a moment.",
 		loadingSteps: [
@@ -193,7 +194,8 @@ export function Alps2AlpsAskWidget({
 	const [loadingStepIdx, setLoadingStepIdx] = useState(0);
 	const [expanded, setExpanded] = useState(false);
 	const [snowEnabled, setSnowEnabled] = useState(true);
-	const [copiedCompareId, setCopiedCompareId] = useState<string | null>(null);
+	const [creatingCompareId, setCreatingCompareId] = useState<string | null>(null);
+	const [compareLinks, setCompareLinks] = useState<Record<string, string>>({});
 	const [faviconOk, setFaviconOk] = useState(true);
 	const [heroOk, setHeroOk] = useState(true);
 
@@ -329,41 +331,34 @@ export function Alps2AlpsAskWidget({
 		setInput("");
 	}
 
-	function handleCopyComparison(msgId: string, trips: TripOptionCard[]) {
-		if (trips.length === 0) return;
-		const isEn = locale === "en";
-		const first = trips[0];
-		const dateLabel = formatDateRange(first.startDate, first.endDate, locale);
-		const header = isEn
-			? `Alps ski options (${dateLabel} · ${first.groupSize} friends from ${first.originLabel}):`
-			: `Opciones de esquí en los Alpes (${dateLabel} · ${first.groupSize} amigos desde ${first.originLabel}):`;
-
-		const rows = trips.map((trip, idx) => {
-			const transferPp =
-				trip.transfer.totalPriceEur !== null
-					? Math.round(trip.transfer.totalPriceEur / Math.max(1, trip.groupSize))
-					: 0;
-			const rentalPp = trip.rental.pricePerPersonEur ?? 0;
-			const stay =
-				trip.stayAndFlights.flightPerPersonEur +
-				trip.stayAndFlights.hotelTotalPerPersonEur;
-			const total = transferPp + rentalPp + stay;
-			const snow =
-				trip.snow.snow7dCm && trip.snow.snow7dCm > 0
-					? `+${trip.snow.snow7dCm} cm`
-					: trip.snow.summary;
-			return `${idx + 1}. ${trip.resortName}${trip.recommended ? (isEn ? " (Recommended)" : " (Recomendada)") : ""} — ~${total} €/p | ${trip.airportCode} ${formatDuration(trip.transfer.durationMinutes)} | ${snow}`;
-		});
-
-		const footer = isEn
-			? "Reply 1, 2 or 3 to vote!"
-			: "¡Responded 1, 2 o 3 para votar!";
-
-		navigator.clipboard
-			?.writeText([header, ...rows, footer].join("\n"))
-			.catch(() => {});
-		setCopiedCompareId(msgId);
-		setTimeout(() => setCopiedCompareId(null), 2200);
+	async function handleCreateComparisonDossier(
+		msgId: string,
+		verdict: string,
+		trips: TripOptionCard[],
+	) {
+		if (trips.length === 0 || creatingCompareId === msgId) return;
+		setCreatingCompareId(msgId);
+		try {
+			const res = await fetch(`${normalizedBase}/api/trips`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					mode: "compare",
+					lang: locale,
+					verdict,
+					trips,
+					deadlineHours: 48,
+				}),
+			});
+			if (!res.ok) throw new Error("Failed");
+			const data = (await res.json()) as { url: string };
+			setCompareLinks((prev) => ({ ...prev, [msgId]: data.url }));
+			navigator.clipboard?.writeText(data.url).catch(() => {});
+		} catch {
+			// ignore
+		} finally {
+			setCreatingCompareId(null);
+		}
 	}
 
 	function renderAvatar(sizeClass = "h-8 w-8") {
@@ -673,6 +668,7 @@ export function Alps2AlpsAskWidget({
 																	key={`${msg.id}-${trip.resortId}`}
 																	trip={trip}
 																	lang={locale}
+																	apiBaseUrl={normalizedBase}
 																/>
 															))}
 														</div>
@@ -694,25 +690,53 @@ export function Alps2AlpsAskWidget({
 														</div>
 
 														{msg.trips && msg.trips.length >= 2 && (
-															<button
-																type="button"
-																onClick={() =>
-																	handleCopyComparison(msg.id, msg.trips ?? [])
-																}
-																className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#3185FA]/40 bg-[#3185FA]/10 px-3 py-1.5 text-[11.5px] font-semibold text-[#3185FA] transition-colors hover:bg-[#3185FA] hover:text-white"
-															>
-																{copiedCompareId === msg.id ? (
-																	<>
+															compareLinks[msg.id] ? (
+																<div className="flex items-center gap-1.5">
+																	<a
+																		href={compareLinks[msg.id]}
+																		target="_blank"
+																		rel="noreferrer"
+																		className="inline-flex items-center gap-1 rounded-full bg-[#3185FA] px-3 py-1.5 text-[11.5px] font-semibold text-white hover:bg-[#2756A0]"
+																	>
 																		<Check className="h-3.5 w-3.5" />
 																		<span>{t.copiedCompare}</span>
-																	</>
-																) : (
-																	<>
-																		<Copy className="h-3.5 w-3.5" />
-																		<span>{t.copyCompare}</span>
-																	</>
-																)}
-															</button>
+																		<ArrowUpRight className="h-3.5 w-3.5" />
+																	</a>
+																	<a
+																		href={`https://wa.me/?text=${encodeURIComponent(
+																			locale === "en"
+																				? `Vote for our Alps ski trip destination here: ${compareLinks[msg.id]}`
+																				: `Votad aquí nuestra escapada de esquí a los Alpes (3 opciones con precios reales): ${compareLinks[msg.id]}`,
+																		)}`}
+																		target="_blank"
+																		rel="noreferrer"
+																		className="inline-flex items-center gap-1 rounded-full bg-[#25D366] px-3 py-1.5 text-[11.5px] font-semibold text-[#0b101b] hover:opacity-90"
+																	>
+																		<Share2 className="h-3.5 w-3.5" />
+																		<span>WhatsApp</span>
+																	</a>
+																</div>
+															) : (
+																<button
+																	type="button"
+																	disabled={creatingCompareId === msg.id}
+																	onClick={() =>
+																		void handleCreateComparisonDossier(
+																			msg.id,
+																			msg.content,
+																			msg.trips ?? [],
+																		)
+																	}
+																	className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#3185FA]/40 bg-[#3185FA]/10 px-3 py-1.5 text-[11.5px] font-semibold text-[#3185FA] transition-colors hover:bg-[#3185FA] hover:text-white disabled:opacity-50"
+																>
+																	{creatingCompareId === msg.id ? (
+																		<Loader2 className="h-3.5 w-3.5 animate-spin" />
+																	) : (
+																		<Share2 className="h-3.5 w-3.5" />
+																	)}
+																	<span>{t.copyCompare}</span>
+																</button>
+															)
 														)}
 													</div>
 												</>

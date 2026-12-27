@@ -29,6 +29,13 @@ export interface RentalQuote {
 	note?: string;
 }
 
+export interface DailySnowPoint {
+	date: string;
+	snowCm: number;
+	tempMinC: number | null;
+	tempMaxC: number | null;
+}
+
 export interface SnowData {
 	source: "global-ski-forecast" | "open-meteo" | "unavailable";
 	snow7dCm: number | null;
@@ -36,6 +43,7 @@ export interface SnowData {
 	tempMinC: number | null;
 	tempMaxC: number | null;
 	summary: string;
+	daily?: DailySnowPoint[];
 }
 
 export interface StayAndFlightsQuote {
@@ -59,6 +67,14 @@ export interface TripOptionCard {
 	country: string;
 	region: string;
 	highlight: string;
+	photoUrl: string;
+	elevationM: number;
+	pisteKm: number;
+	apresSkiSpots: string[];
+	matchingEvent: { name: string; summary: string } | null;
+	pisteMapUrl: string;
+	pistesVideoUrl: string;
+	apresSkiVideoUrl: string;
 	apresSkiScore: 1 | 2 | 3;
 	recommended?: boolean;
 	badgeLabel?: string;
@@ -428,6 +444,7 @@ async function fetchRentalQuote(
 
 interface GsfResponse {
 	consensus?: {
+		time?: string[];
 		snowfall_sum?: number[];
 		temperature_2m_max?: number[];
 		temperature_2m_min?: number[];
@@ -436,6 +453,7 @@ interface GsfResponse {
 
 interface OpenMeteoResponse {
 	daily?: {
+		time?: string[];
 		snowfall_sum?: number[];
 		temperature_2m_max?: number[];
 		temperature_2m_min?: number[];
@@ -485,8 +503,15 @@ async function fetchSnowData(
 		);
 		const tMaxArr = gsf?.consensus?.temperature_2m_max ?? [];
 		const tMinArr = gsf?.consensus?.temperature_2m_min ?? [];
+		const timeArr = gsf?.consensus?.time ?? [];
 		const tempMax = tMaxArr.length ? Math.round(tMaxArr[0]) : null;
 		const tempMin = tMinArr.length ? Math.round(tMinArr[0]) : null;
+		const daily: DailySnowPoint[] = gsfSnow.slice(0, 7).map((v, i) => ({
+			date: timeArr[i] || `D+${i + 1}`,
+			snowCm: Math.round(Number(v) || 0),
+			tempMinC: tMinArr[i] !== undefined ? Math.round(tMinArr[i]) : null,
+			tempMaxC: tMaxArr[i] !== undefined ? Math.round(tMaxArr[i]) : null,
+		}));
 		return {
 			source: "global-ski-forecast",
 			snow7dCm: snow7d,
@@ -494,6 +519,7 @@ async function fetchSnowData(
 			tempMinC: tempMin,
 			tempMaxC: tempMax,
 			summary: summarizeSnow(snow7d, tempMax, lang),
+			daily,
 		};
 	}
 
@@ -515,8 +541,15 @@ async function fetchSnowData(
 		);
 		const tMaxArr = om?.daily?.temperature_2m_max ?? [];
 		const tMinArr = om?.daily?.temperature_2m_min ?? [];
+		const timeArr = om?.daily?.time ?? [];
 		const tempMax = tMaxArr.length ? Math.round(tMaxArr[0]) : null;
 		const tempMin = tMinArr.length ? Math.round(tMinArr[0]) : null;
+		const daily: DailySnowPoint[] = omSnow.slice(0, 7).map((v, i) => ({
+			date: timeArr[i] || `D+${i + 1}`,
+			snowCm: Math.round(Number(v) || 0),
+			tempMinC: tMinArr[i] !== undefined ? Math.round(tMinArr[i]) : null,
+			tempMaxC: tMaxArr[i] !== undefined ? Math.round(tMaxArr[i]) : null,
+		}));
 		return {
 			source: "open-meteo",
 			snow7dCm: snow7d,
@@ -524,6 +557,7 @@ async function fetchSnowData(
 			tempMinC: tempMin,
 			tempMaxC: tempMax,
 			summary: summarizeSnow(snow7d, tempMax, lang),
+			daily,
 		};
 	}
 
@@ -668,7 +702,7 @@ function computeEarlyFlightWarning(
 		}
 	}
 
-	if (pickupMinutesFromMidnight >= 6 * 60 + 30 && durMin < 150) {
+	if (pickupMinutesFromMidnight >= 6 * 60 && durMin < 160) {
 		return null;
 	}
 
@@ -735,12 +769,28 @@ export async function buildTripOptionCard(params: {
 		),
 	]);
 
+	const startMonth = Number.parseInt(startDate.slice(5, 7), 10);
+	const matchedEv =
+		resort.seasonalEvents.find((ev) => ev.months.includes(startMonth)) ??
+		resort.seasonalEvents[0] ??
+		null;
+
 	return {
 		resortId: resort.id,
 		resortName: resort.name,
 		country: resort.country[lang],
 		region: resort.region,
 		highlight: resort.highlights[lang],
+		photoUrl: resort.photoUrl,
+		elevationM: resort.elevationM,
+		pisteKm: resort.pisteKm,
+		apresSkiSpots: resort.apresSkiSpots,
+		matchingEvent: matchedEv
+			? { name: matchedEv.name, summary: matchedEv.summary[lang] }
+			: null,
+		pisteMapUrl: resort.pisteMapUrl,
+		pistesVideoUrl: resort.pistesVideoUrl,
+		apresSkiVideoUrl: resort.apresSkiVideoUrl,
 		apresSkiScore: resort.apresSki,
 		airportName: resort.airportName,
 		airportCode: resort.airportCode,

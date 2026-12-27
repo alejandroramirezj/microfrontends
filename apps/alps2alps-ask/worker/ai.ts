@@ -602,17 +602,30 @@ export async function rankTripsAndBuildVerdict(params: {
 					},
 				],
 				temperature: 0.2,
-				max_tokens: 130,
+				max_tokens: 260,
 			},
 			{
 				extraHeaders: {
-					"x-session-affinity": `alps2alps-verdict-${lang}-v2`,
+					"x-session-affinity": `alps2alps-verdict-${lang}-v3`,
 				},
 			},
 		)) as { response?: string };
 
-		const aiText =
+		let aiText =
 			typeof res?.response === "string" ? res.response.trim() : "";
+		// Guard against any truncated sentence
+		if (aiText && !/[.!?]$/.test(aiText)) {
+			const lastPunct = Math.max(
+				aiText.lastIndexOf("."),
+				aiText.lastIndexOf("!"),
+				aiText.lastIndexOf("?"),
+			);
+			if (lastPunct > 40) {
+				aiText = aiText.slice(0, lastPunct + 1).trim();
+			} else {
+				aiText = "";
+			}
+		}
 		return {
 			rankedTrips: annotated,
 			recommendedId: winner.t.resortId,
