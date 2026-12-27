@@ -17,6 +17,16 @@ import {
 	emitProgress,
 	formatEur,
 } from "./progress";
+import {
+	FIRECRAWL_TIMEOUT_MS,
+	SKIPASS_TTL_SECONDS,
+	batchScrapeMarkdown,
+	extractEventsFromText,
+	extractSkiPassPriceFromText,
+	extractSkiPassWithAi,
+	scrapeUrlMarkdown,
+	searchSkiPassHits,
+} from "./firecrawl";
 
 export interface TransferQuote {
 	live: boolean;
@@ -163,10 +173,6 @@ const BOOKING_BASE = "https://booking.alps2alps.com/api/public/v1";
 const RENTAL_BASE = "https://ski-rental.alps2alps.com/api/public/v1";
 const GSF_BASE = "https://globalskiforecast.com/api/forecast";
 const OPEN_METEO_BASE = "https://api.open-meteo.com/v1/forecast";
-const FIRECRAWL_SCRAPE = "https://api.firecrawl.dev/v1/scrape";
-const FIRECRAWL_SEARCH = "https://api.firecrawl.dev/v1/search";
-const SKIPASS_TTL_SECONDS = 7 * 24 * 3600;
-const FIRECRAWL_TIMEOUT_MS = 2800;
 
 function getEdgeCache(): Cache {
 	return (caches as unknown as { default: Cache }).default;
@@ -1103,61 +1109,40 @@ function skiPassFromRecord(
 	};
 }
 
-function extractPriceFromUnknown(payload: unknown): {
-	price: number | null;
-	name: string | null;
-} {
-	if (!payload || typeof payload !== "object") return { price: null, name: null };
-	const obj = payload as Record<string, unknown>;
-	const nested =
-		(obj.json as Record<string, unknown> | undefined) ||
-		(obj.extract as Record<string, unknown> | undefined) ||
-		(obj.data as Record<string, unknown> | undefined) ||
-		obj;
-	const priceRaw =
-		nested.pricePerDayEur ??
-		nested.adultDayPriceEur ??
-		nested.price ??
-		nested.dayPrice;
-	const price =
-		typeof priceRaw === "number"
-			? money(priceRaw)
-			: typeof priceRaw === "string"
-				? money(Number.parseFloat(priceRaw.replace(",", ".").replace(/[^\d.]/g, "")))
-				: null;
-	const name =
-		typeof nested.passName === "string"
-			? nested.passName
-			: typeof nested.name === "string"
-				? nested.name
-				: null;
-	return {
-		price: price && Number.isFinite(price) && price > 10 && price < 250 ? price : null,
-		name,
-	};
+export interface FirecrawlRefreshResult {
+	ok: boolean;
+	status: number;
+	error: string | null;
+	quote: SkiPassQuote;
 }
 
-async function firecrawlFetchJson(
-	url: string,
-	apiKey: string,
-	body: Record<string, unknown>,
-	timeoutMs: number,
-): Promise<unknown | null> {
+async function readSkipassRecord(
+	kv: KVNamespace | undefined,
+	resortId: string,
+): Promise<SkiPassCacheRecord | null> {
+	if (!kv) return null;
 	try {
-		const res = await fetch(url, {
-			method: "POST",
-			headers: {
-				Authorization: `Bearer ${apiKey}`,
-				"Content-Type": "application/json",
-			},
-			body: JSON.stringify(body),
-			signal: AbortSignal.timeout(timeoutMs),
-		});
-		if (!res.ok) return null;
-		return await res.json();
+		const raw = await kv.get(skipassKvKey(resortId));
+		if (!raw) return null;
+		const record = JSON.parse(raw) as SkiPassCacheRecord;
+		return typeof record.pricePerDayEur === "number" ? record : null;
 	} catch {
 		return null;
 	}
+}
+
+async function writeSkipassRecord(
+	kv: KVNamespace | undefined,
+	resortId: string,
+	record: SkiPassCacheRecord,
+	ctx?: ExecutionContext,
+): Promise<void> {
+	if (!kv) return;
+	const write = kv.put(skipassKvKey(resortId), JSON.stringify(record), {
+		expirationTtl: SKIPASS_TTL_SECONDS,
+	});
+	if (ctx) ctx.waitUntil(write);
+	else await write.catch(() => {});
 }
 
 export async function fetchSkiPassPrice(params: {
@@ -1166,18 +1151,11 @@ export async function fetchSkiPassPrice(params: {
 	apiKey?: string;
 	kv?: KVNamespace;
 	ctx?: ExecutionContext;
+	ai?: Ai;
 	onProgress?: ProgressFn;
 	allowLiveFetch?: boolean;
 }): Promise<SkiPassQuote> {
-	const {
-		resort,
-		lang,
-		apiKey,
-		kv,
-		ctx,
-		onProgress,
-		allowLiveFetch = true,
-	} = params;
+	const { resort, lang, apiKey, kv, ctx, ai, onProgress } = params;
 	const started = Date.now();
 	await emitProgress(onProgress, {
 		provider: "firecrawl_skipass",
@@ -1185,88 +1163,46 @@ export async function fetchSkiPassPrice(params: {
 		resortId: resort.id,
 		message:
 			lang === "en"
-				? "Checking cached ski-pass prices (Firecrawl)…"
-				: "Consultando forfaits cacheados (Firecrawl)…",
+				? "Checking cached ski-pass prices…"
+				: "Consultando forfaits en caché…",
 	});
 
-	if (kv) {
-		try {
-			const raw = await kv.get(skipassKvKey(resort.id));
-			if (raw) {
-				const record = JSON.parse(raw) as SkiPassCacheRecord;
-				if (typeof record.pricePerDayEur === "number") {
-					await emitProgress(onProgress, {
-						provider: "firecrawl_skipass",
-						status: "cached",
-						latencyMs: Date.now() - started,
-						resortId: resort.id,
-						message: `✓ ${formatEur(record.pricePerDayEur, lang)}/${lang === "en" ? "day" : "día"} (${lang === "en" ? "cache" : "caché"})`,
-					});
-					return skiPassFromRecord(record, true, lang);
-				}
-			}
-		} catch {
-			// ignore KV read errors
-		}
-	}
-
-	if (!apiKey?.trim() || !allowLiveFetch) {
+	const cached = await readSkipassRecord(kv, resort.id);
+	if (cached) {
 		await emitProgress(onProgress, {
 			provider: "firecrawl_skipass",
-			status: apiKey?.trim() ? "error" : "done",
+			status: "cached",
 			latencyMs: Date.now() - started,
 			resortId: resort.id,
-			message:
-				lang === "en"
-					? apiKey?.trim()
-						? "Ski-pass cache miss"
-						: "Firecrawl key not set · ski pass skipped"
-					: apiKey?.trim()
-						? "Forfait no cacheado"
-						: "Sin clave Firecrawl · forfait omitido",
+			message: `✓ ${formatEur(cached.pricePerDayEur, lang)}/${lang === "en" ? "day" : "día"} (${lang === "en" ? "cache" : "caché"})`,
 		});
-		return unavailableSkiPass(lang);
+		return skiPassFromRecord(cached, true, lang);
 	}
 
-	const live = await scrapeSkiPassLive(resort, apiKey.trim(), FIRECRAWL_TIMEOUT_MS);
-	if (live) {
-		if (kv) {
-			const write = kv.put(skipassKvKey(resort.id), JSON.stringify(live), {
-				expirationTtl: SKIPASS_TTL_SECONDS,
-			});
-			if (ctx) ctx.waitUntil(write);
-			else await write.catch(() => {});
-		}
-		await emitProgress(onProgress, {
-			provider: "firecrawl_skipass",
-			status: "done",
-			latencyMs: Date.now() - started,
-			resortId: resort.id,
-			message: `✓ ${formatEur(live.pricePerDayEur, lang)}/${lang === "en" ? "day" : "día"}`,
-		});
-		return skiPassFromRecord(live, false, lang);
-	}
-
-	if (ctx && kv) {
+	if (apiKey?.trim() && kv && ctx) {
 		ctx.waitUntil(
-			scrapeSkiPassLive(resort, apiKey.trim(), 12000).then(async (warm) => {
-				if (!warm) return;
-				await kv.put(skipassKvKey(resort.id), JSON.stringify(warm), {
-					expirationTtl: SKIPASS_TTL_SECONDS,
-				});
-			}),
+			refreshSkiPassCache({
+				resort,
+				apiKey: apiKey.trim(),
+				kv,
+				ai,
+			}).then(() => undefined),
 		);
 	}
 
 	await emitProgress(onProgress, {
 		provider: "firecrawl_skipass",
-		status: "error",
+		status: apiKey?.trim() ? "cached" : "done",
 		latencyMs: Date.now() - started,
 		resortId: resort.id,
 		message:
 			lang === "en"
-				? "Ski-pass lookup timed out · chat continues"
-				: "Forfait no llegó a tiempo · el chat sigue",
+				? apiKey?.trim()
+					? "Ski-pass cache miss · refreshing in background"
+					: "Firecrawl key not set · ski pass skipped"
+				: apiKey?.trim()
+					? "Forfait no cacheado · actualizando en segundo plano"
+					: "Sin clave Firecrawl · forfait omitido",
 	});
 	return unavailableSkiPass(lang);
 }
@@ -1275,74 +1211,66 @@ async function scrapeSkiPassLive(
 	resort: AlpineResort,
 	apiKey: string,
 	timeoutMs: number,
-): Promise<SkiPassCacheRecord | null> {
-	const schema = {
-		type: "object",
-		properties: {
-			passName: { type: "string" },
-			pricePerDayEur: { type: "number" },
-			currency: { type: "string" },
-		},
-	};
-	const prompt = `Extract the adult 1-day ski pass / forfait price in EUR for ${resort.name}. Prefer the official adult day ticket. Return pricePerDayEur as a number.`;
-
+	ai?: Ai,
+): Promise<{ record: SkiPassCacheRecord | null; status: number; error: string | null }> {
 	if (resort.skiPassUrl) {
-		const scraped = await firecrawlFetchJson(
-			FIRECRAWL_SCRAPE,
-			apiKey,
-			{
-				url: resort.skiPassUrl,
-				formats: ["json"],
-				onlyMainContent: true,
-				timeout: timeoutMs,
-				jsonOptions: { schema, prompt },
-			},
-			timeoutMs,
-		);
-		const extracted = extractPriceFromUnknown(scraped);
+		const scraped = await scrapeUrlMarkdown(resort.skiPassUrl, apiKey, timeoutMs);
+		if (!scraped.ok) {
+			return { record: null, status: scraped.status, error: scraped.error };
+		}
+		let extracted = extractSkiPassPriceFromText(scraped.markdown);
+		if (!extracted.price) {
+			extracted = await extractSkiPassWithAi(ai, scraped.markdown, resort.name);
+		}
 		if (extracted.price) {
 			return {
-				pricePerDayEur: extracted.price,
-				passName: extracted.name || `${resort.name} ski pass`,
-				sourceUrl: resort.skiPassUrl,
-				fetchedAt: new Date().toISOString(),
+				record: {
+					pricePerDayEur: extracted.price,
+					passName: extracted.name || `${resort.name} ski pass`,
+					sourceUrl: resort.skiPassUrl,
+					fetchedAt: new Date().toISOString(),
+				},
+				status: scraped.status,
+				error: null,
 			};
 		}
 	}
 
-	const searched = await firecrawlFetchJson(
-		FIRECRAWL_SEARCH,
+	const searched = await searchSkiPassHits(
+		`${resort.name} ski pass forfait adult 1 day price EUR`,
 		apiKey,
-		{
-			query: `${resort.name} ski pass forfait adult 1 day price EUR`,
-			limit: 3,
-			timeout: timeoutMs,
-			scrapeOptions: {
-				formats: ["json"],
-				jsonOptions: { schema, prompt },
-			},
-		},
 		timeoutMs,
 	);
-	const results = Array.isArray((searched as { data?: unknown[] } | null)?.data)
-		? ((searched as { data: unknown[] }).data ?? [])
-		: [];
-	for (const item of results) {
-		const extracted = extractPriceFromUnknown(item);
-		const sourceUrl =
-			item && typeof item === "object" && typeof (item as { url?: string }).url === "string"
-				? (item as { url: string }).url
-				: resort.skiPassUrl || "";
+	if (!searched.ok) {
+		return { record: null, status: searched.status, error: searched.error };
+	}
+	for (const hit of searched.hits) {
+		const snippet = `${hit.highlights} ${hit.description} ${hit.title}`.trim();
+		let extracted = extractSkiPassPriceFromText(snippet);
+		if (!extracted.price && hit.markdown) {
+			extracted = extractSkiPassPriceFromText(hit.markdown);
+		}
+		if (!extracted.price && hit.markdown) {
+			extracted = await extractSkiPassWithAi(ai, hit.markdown, resort.name);
+		}
 		if (extracted.price) {
 			return {
-				pricePerDayEur: extracted.price,
-				passName: extracted.name || `${resort.name} ski pass`,
-				sourceUrl,
-				fetchedAt: new Date().toISOString(),
+				record: {
+					pricePerDayEur: extracted.price,
+					passName: extracted.name || `${resort.name} ski pass`,
+					sourceUrl: hit.url || resort.skiPassUrl || "",
+					fetchedAt: new Date().toISOString(),
+				},
+				status: searched.status,
+				error: null,
 			};
 		}
 	}
-	return null;
+	return {
+		record: null,
+		status: searched.status || 200,
+		error: "Could not extract an adult 1-day ski-pass price",
+	};
 }
 
 interface ResortEventsCacheRecord {
@@ -1387,72 +1315,27 @@ async function scrapeResortEventsLive(
 	resort: AlpineResort,
 	apiKey: string,
 	timeoutMs: number,
-): Promise<ResortEventsCacheRecord | null> {
-	const schema = {
-		type: "object",
-		properties: {
-			events: {
-				type: "array",
-				items: {
-					type: "object",
-					properties: {
-						name: { type: "string" },
-						summary: { type: "string" },
-						startDate: { type: "string" },
-						endDate: { type: "string" },
-						sourceUrl: { type: "string" },
-					},
-				},
-			},
-		},
+): Promise<{ record: ResortEventsCacheRecord | null; status: number; error: string | null }> {
+	if (!resort.eventsUrl.startsWith("http") || resort.eventsUrl.includes("google.com/search")) {
+		return { record: null, status: 0, error: "No official events URL" };
+	}
+	const scraped = await scrapeUrlMarkdown(resort.eventsUrl, apiKey, timeoutMs);
+	if (!scraped.ok) {
+		return { record: null, status: scraped.status, error: scraped.error };
+	}
+	const events = extractEventsFromText(scraped.markdown, resort.eventsUrl);
+	if (events.length === 0) {
+		return {
+			record: null,
+			status: scraped.status,
+			error: "Could not extract upcoming resort events",
+		};
+	}
+	return {
+		record: { events, fetchedAt: new Date().toISOString() },
+		status: scraped.status,
+		error: null,
 	};
-	const prompt = `Extract upcoming winter events, festivals and après-ski highlights for ${resort.name}. Prefer dated events. Return events as an array.`;
-	const scraped = await firecrawlFetchJson(
-		FIRECRAWL_SCRAPE,
-		apiKey,
-		{
-			url: resort.eventsUrl,
-			formats: ["json"],
-			onlyMainContent: true,
-			timeout: timeoutMs,
-			jsonOptions: { schema, prompt },
-		},
-		timeoutMs,
-	);
-	const nested =
-		scraped && typeof scraped === "object"
-			? ((scraped as { data?: { json?: unknown }; json?: unknown }).data?.json ??
-				(scraped as { json?: unknown }).json ??
-				scraped)
-			: null;
-	const list =
-		nested && typeof nested === "object" && Array.isArray((nested as { events?: unknown }).events)
-			? ((nested as { events: unknown[] }).events ?? [])
-			: [];
-	const events = list
-		.map((item) => {
-			if (!item || typeof item !== "object") return null;
-			const row = item as Record<string, unknown>;
-			if (typeof row.name !== "string" || !row.name.trim()) return null;
-			return {
-				name: row.name.trim().slice(0, 80),
-				summary:
-					typeof row.summary === "string"
-						? row.summary.trim().slice(0, 220)
-						: row.name.trim(),
-				sourceUrl:
-					typeof row.sourceUrl === "string" ? row.sourceUrl : resort.eventsUrl,
-				startDate: typeof row.startDate === "string" ? row.startDate : undefined,
-				endDate: typeof row.endDate === "string" ? row.endDate : undefined,
-				datesLabel:
-					typeof row.startDate === "string" && typeof row.endDate === "string"
-						? `${row.startDate} → ${row.endDate}`
-						: undefined,
-			};
-		})
-		.filter((item): item is NonNullable<typeof item> => Boolean(item));
-	if (events.length === 0) return null;
-	return { events, fetchedAt: new Date().toISOString() };
 }
 
 export async function fetchResortEvents(params: {
@@ -1474,29 +1357,14 @@ export async function fetchResortEvents(params: {
 			record = null;
 		}
 	}
-	if (
-		!record &&
-		apiKey?.trim() &&
-		resort.eventsUrl.startsWith("http") &&
-		!resort.eventsUrl.includes("google.com/search")
-	) {
-		record = await scrapeResortEventsLive(resort, apiKey.trim(), FIRECRAWL_TIMEOUT_MS);
-		if (record && kv) {
-			const write = kv.put(eventsKvKey(resort.id), JSON.stringify(record), {
-				expirationTtl: SKIPASS_TTL_SECONDS,
-			});
-			if (ctx) ctx.waitUntil(write);
-			else await write.catch(() => {});
-		} else if (!record && ctx && kv) {
-			ctx.waitUntil(
-				scrapeResortEventsLive(resort, apiKey.trim(), 12000).then(async (warm) => {
-					if (!warm) return;
-					await kv.put(eventsKvKey(resort.id), JSON.stringify(warm), {
-						expirationTtl: SKIPASS_TTL_SECONDS,
-					});
-				}),
-			);
-		}
+	if (!record && apiKey?.trim() && kv && ctx) {
+		ctx.waitUntil(
+			refreshResortEventsCache({
+				resort,
+				apiKey: apiKey.trim(),
+				kv,
+			}).then(() => undefined),
+		);
 	}
 	if (!record) return [];
 	return record.events
@@ -1511,19 +1379,152 @@ export async function fetchResortEvents(params: {
 		}));
 }
 
+export async function refreshResortEventsCache(params: {
+	resort: AlpineResort;
+	apiKey?: string;
+	kv?: KVNamespace;
+}): Promise<{ ok: boolean; status: number; error: string | null }> {
+	const { resort, apiKey, kv } = params;
+	if (!apiKey?.trim() || !kv) {
+		return {
+			ok: false,
+			status: 0,
+			error: !apiKey?.trim() ? "FIRECRAWL_API_KEY missing" : "KV missing",
+		};
+	}
+	const live = await scrapeResortEventsLive(resort, apiKey.trim(), FIRECRAWL_TIMEOUT_MS);
+	if (!live.record) {
+		return { ok: false, status: live.status, error: live.error };
+	}
+	await kv.put(eventsKvKey(resort.id), JSON.stringify(live.record), {
+		expirationTtl: SKIPASS_TTL_SECONDS,
+	});
+	return { ok: true, status: live.status, error: null };
+}
+
 export async function refreshSkiPassCache(params: {
 	resort: AlpineResort;
 	apiKey?: string;
 	kv?: KVNamespace;
-}): Promise<SkiPassQuote> {
-	const { resort, apiKey, kv } = params;
-	if (!apiKey?.trim() || !kv) return unavailableSkiPass("en");
-	const live = await scrapeSkiPassLive(resort, apiKey.trim(), 12000);
-	if (!live) return unavailableSkiPass("en");
-	await kv.put(skipassKvKey(resort.id), JSON.stringify(live), {
+	ai?: Ai;
+}): Promise<FirecrawlRefreshResult> {
+	const { resort, apiKey, kv, ai } = params;
+	if (!apiKey?.trim() || !kv) {
+		return {
+			ok: false,
+			status: 0,
+			error: !apiKey?.trim() ? "FIRECRAWL_API_KEY missing" : "KV missing",
+			quote: unavailableSkiPass("en"),
+		};
+	}
+	const live = await scrapeSkiPassLive(resort, apiKey.trim(), FIRECRAWL_TIMEOUT_MS, ai);
+	if (!live.record) {
+		return {
+			ok: false,
+			status: live.status,
+			error: live.error,
+			quote: unavailableSkiPass("en"),
+		};
+	}
+	await kv.put(skipassKvKey(resort.id), JSON.stringify(live.record), {
 		expirationTtl: SKIPASS_TTL_SECONDS,
 	});
-	return skiPassFromRecord(live, false, "en");
+	await refreshResortEventsCache({ resort, apiKey, kv });
+	return {
+		ok: true,
+		status: live.status,
+		error: null,
+		quote: skiPassFromRecord(live.record, false, "en"),
+	};
+}
+
+export async function refreshCatalogFirecrawlCache(params: {
+	resorts: AlpineResort[];
+	apiKey?: string;
+	kv?: KVNamespace;
+	ai?: Ai;
+}): Promise<{
+	ok: boolean;
+	status: number;
+	error: string | null;
+	warmed: number;
+	failed: Array<{ resortId: string; error: string | null }>;
+}> {
+	const { resorts, apiKey, kv, ai } = params;
+	if (!apiKey?.trim() || !kv) {
+		return {
+			ok: false,
+			status: 0,
+			error: !apiKey?.trim() ? "FIRECRAWL_API_KEY missing" : "KV missing",
+			warmed: 0,
+			failed: [],
+		};
+	}
+	const urls = Array.from(
+		new Set(
+			resorts.flatMap((resort) =>
+				[resort.skiPassUrl, resort.eventsUrl].filter((url): url is string => {
+					return Boolean(url?.startsWith("http")) && !String(url).includes("google.com/search");
+				}),
+			),
+		),
+	);
+	const batch = await batchScrapeMarkdown(urls, apiKey.trim(), 45_000);
+	const markdownByUrl = new Map(batch.pages.map((page) => [page.url, page.markdown]));
+	let warmed = 0;
+	const failed: Array<{ resortId: string; error: string | null }> = [];
+
+	for (const resort of resorts) {
+		let record: SkiPassCacheRecord | null = null;
+		const passMarkdown = resort.skiPassUrl ? markdownByUrl.get(resort.skiPassUrl) : "";
+		if (passMarkdown) {
+			let extracted = extractSkiPassPriceFromText(passMarkdown);
+			if (!extracted.price) {
+				extracted = await extractSkiPassWithAi(ai, passMarkdown, resort.name);
+			}
+			if (extracted.price && resort.skiPassUrl) {
+				record = {
+					pricePerDayEur: extracted.price,
+					passName: extracted.name || `${resort.name} ski pass`,
+					sourceUrl: resort.skiPassUrl,
+					fetchedAt: new Date().toISOString(),
+				};
+			}
+		}
+		if (!record) {
+			const live = await scrapeSkiPassLive(resort, apiKey.trim(), FIRECRAWL_TIMEOUT_MS, ai);
+			record = live.record;
+			if (!record) {
+				failed.push({ resortId: resort.id, error: live.error || batch.error });
+			}
+		}
+		if (record) {
+			await kv.put(skipassKvKey(resort.id), JSON.stringify(record), {
+				expirationTtl: SKIPASS_TTL_SECONDS,
+			});
+			warmed += 1;
+		}
+
+		const eventsMarkdown = markdownByUrl.get(resort.eventsUrl) || "";
+		const events = extractEventsFromText(eventsMarkdown, resort.eventsUrl);
+		if (events.length > 0) {
+			await kv.put(
+				eventsKvKey(resort.id),
+				JSON.stringify({ events, fetchedAt: new Date().toISOString() }),
+				{ expirationTtl: SKIPASS_TTL_SECONDS },
+			);
+		} else {
+			await refreshResortEventsCache({ resort, apiKey, kv });
+		}
+	}
+
+	return {
+		ok: failed.length === 0 && (batch.ok || warmed > 0),
+		status: batch.status,
+		error: failed.length > 0 ? batch.error || "Some resorts failed to refresh" : batch.error,
+		warmed,
+		failed,
+	};
 }
 
 export async function buildTripOptionCard(params: {
@@ -1541,6 +1542,7 @@ export async function buildTripOptionCard(params: {
 	firecrawlApiKey?: string;
 	kv?: KVNamespace;
 	ctx?: ExecutionContext;
+	ai?: Ai;
 	onProgress?: ProgressFn;
 }): Promise<TripOptionCard> {
 	const {
@@ -1558,6 +1560,7 @@ export async function buildTripOptionCard(params: {
 		firecrawlApiKey,
 		kv,
 		ctx,
+		ai,
 		onProgress,
 	} = params;
 	const originInfo = resolveOriginIata(origin);
@@ -1601,6 +1604,7 @@ export async function buildTripOptionCard(params: {
 			apiKey: firecrawlApiKey,
 			kv,
 			ctx,
+			ai,
 			onProgress,
 		}),
 		fetchResortEvents({

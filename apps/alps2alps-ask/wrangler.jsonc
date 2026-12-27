@@ -20,6 +20,9 @@
       "id": "ec7d1b1fae05445fa334b0761f397d8a"
     }
   ],
+  "triggers": {
+    "crons": ["0 4 * * 1"]
+  },
   "observability": {
     "enabled": true,
     "traces": {

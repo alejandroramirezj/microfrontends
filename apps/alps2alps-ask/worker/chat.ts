@@ -285,6 +285,7 @@ export async function runChatPlanner(params: {
 			firecrawlApiKey: env.FIRECRAWL_API_KEY,
 			kv: env.ALPS2ALPS_TRIPS,
 			ctx,
+			ai: env.AI,
 			onProgress,
 		});
 		const dayCards = attachHonestTradeoffs([card], lang);
@@ -319,6 +320,7 @@ export async function runChatPlanner(params: {
 				firecrawlApiKey: env.FIRECRAWL_API_KEY,
 				kv: env.ALPS2ALPS_TRIPS,
 				ctx,
+				ai: env.AI,
 				onProgress,
 			}),
 		),

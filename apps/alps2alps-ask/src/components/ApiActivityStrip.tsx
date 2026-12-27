@@ -1,13 +1,5 @@
-import {
-	Car,
-	Check,
-	CloudSnow,
-	Loader2,
-	RotateCcw,
-	Store,
-	Ticket,
-	X,
-} from "lucide-react";
+import { Car, CloudSnow, Loader2, Store, Ticket } from "lucide-react";
+import { useState } from "react";
 import { cn } from "../lib/utils";
 import type { ApiProgressEvent, ApiProvider } from "../types";
 
@@ -17,10 +9,10 @@ const PROVIDERS: Array<{
 	es: string;
 	en: string;
 }> = [
-	{ id: "alps2alps_booking", icon: Car, es: "Booking", en: "Booking" },
+	{ id: "alps2alps_booking", icon: Car, es: "Alps2Alps", en: "Alps2Alps" },
 	{ id: "alps2alps_rental", icon: Store, es: "Alquiler", en: "Rental" },
 	{ id: "snow", icon: CloudSnow, es: "Nieve", en: "Snow" },
-	{ id: "firecrawl_skipass", icon: Ticket, es: "Forfait", en: "Ski pass" },
+	{ id: "firecrawl_skipass", icon: Ticket, es: "Forfaits", en: "Passes" },
 ];
 
 function latestByProvider(
@@ -34,74 +26,77 @@ function latestByProvider(
 export function ApiActivityStrip({
 	events,
 	lang,
-	onRetry,
-	showRetry,
+	loading,
 }: {
 	events: ApiProgressEvent[];
 	lang: "es" | "en";
-	onRetry?: () => void;
-	showRetry?: boolean;
+	loading?: boolean;
 }) {
 	const isEn = lang === "en";
+	const [open, setOpen] = useState(false);
 	const latest = latestByProvider(events);
-	const hasError = events.some((e) => e.status === "error");
+	const latestRunning = Object.values(latest).find(
+		(event) => event?.status === "running",
+	);
+	const running = Boolean(loading);
+	const latestMessage =
+		latestRunning?.message ||
+		(isEn
+			? "Checking Alps2Alps transfers & ski rental…"
+			: "Consultando transfers Alps2Alps y alquiler de esquís…");
+
+	if (running) {
+		return (
+			<p className="flex items-center gap-1.5 text-[12px] text-[var(--mfe-fg-muted,rgba(255,255,255,0.62))]">
+				<Loader2 className="h-3 w-3 animate-spin" />
+				<Car className="h-3 w-3" />
+				<Store className="h-3 w-3" />
+				<span className="truncate">{latestMessage}</span>
+			</p>
+		);
+	}
+
+	if (events.length === 0) return null;
 
 	return (
-		<div className="rounded-xl border border-[var(--mfe-border,rgba(255,255,255,0.12))] bg-[var(--mfe-surface,#141414)]/90 px-3 py-2">
-			<div className="mb-1.5 flex items-center justify-between gap-2">
-				<p className="text-[11px] font-semibold text-[var(--mfe-fg,#ffffff)]">
-					{isEn ? "Live API status" : "Estado de APIs en vivo"}
-				</p>
-				{(showRetry || hasError) && onRetry && (
-					<button
-						type="button"
-						onClick={onRetry}
-						className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#3185FA]/40 bg-[#3185FA]/10 px-2 py-0.5 text-[10.5px] font-semibold text-[#3185FA] hover:bg-[#3185FA] hover:text-white"
-					>
-						<RotateCcw className="h-3 w-3" />
-						<span>{isEn ? "Retry" : "Reintentar"}</span>
-					</button>
-				)}
-			</div>
-			<div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-				{PROVIDERS.map((provider) => {
-					const event = latest[provider.id];
-					const Icon = provider.icon;
-					const status = event?.status;
-					return (
-						<div
-							key={provider.id}
-							className="flex min-w-0 items-center gap-1.5 text-[11px]"
-						>
-							<Icon className="h-3 w-3 shrink-0 text-[#3185FA]" />
-							<span className="shrink-0 font-medium text-[var(--mfe-fg,#ffffff)]">
-								{isEn ? provider.en : provider.es}
-							</span>
-							{status === "running" && (
-								<Loader2 className="h-3 w-3 shrink-0 animate-spin text-[#3185FA]" />
-							)}
-							{(status === "done" || status === "cached") && (
-								<Check className="h-3 w-3 shrink-0 text-emerald-400" />
-							)}
-							{status === "error" && (
-								<X className="h-3 w-3 shrink-0 text-[#FF6B4A]" />
-							)}
-							<span
-								className={cn(
-									"min-w-0 truncate",
-									status === "error"
-										? "text-[#FF6B4A]"
-										: "text-[var(--mfe-fg-muted,rgba(255,255,255,0.68))]",
-								)}
-							>
-								{event?.message ||
-									(isEn ? "Waiting…" : "En espera…")}
-								{event?.latencyMs != null ? ` · ${event.latencyMs} ms` : ""}
-							</span>
-						</div>
-					);
-				})}
-			</div>
+		<div className="text-[11.5px] text-[var(--mfe-fg-muted,rgba(255,255,255,0.62))]">
+			<button
+				type="button"
+				onClick={() => setOpen((value) => !value)}
+				className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--mfe-border,rgba(255,255,255,0.12))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.05))] px-2.5 py-1"
+			>
+				<span>
+					{isEn
+						? "Live data: Alps2Alps · Snow · Passes"
+						: "Datos en vivo: Alps2Alps · Nieve · Forfaits"}
+				</span>
+				<span aria-hidden="true">{open ? "▴" : "▾"}</span>
+			</button>
+			{open && (
+				<ul className="mt-1.5 space-y-1">
+					{PROVIDERS.map((provider) => {
+						const event = latest[provider.id];
+						const Icon = provider.icon;
+						return (
+							<li key={provider.id} className="flex min-w-0 items-center gap-1.5">
+								<Icon className="h-3 w-3 shrink-0" />
+								<span className="shrink-0 font-medium text-[var(--mfe-fg,#ffffff)]">
+									{isEn ? provider.en : provider.es}
+								</span>
+								<span
+									className={cn(
+										"min-w-0 truncate",
+										event?.status === "error" && "text-[#FF6B4A]",
+									)}
+								>
+									{event?.message || (isEn ? "No update" : "Sin actualización")}
+									{event?.latencyMs != null ? ` · ${event.latencyMs} ms` : ""}
+								</span>
+							</li>
+						);
+					})}
+				</ul>
+			)}
 		</div>
 	);
 }

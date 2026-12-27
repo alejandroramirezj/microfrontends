@@ -196,6 +196,7 @@ export interface ChatMessage {
 	share?: ChatSharePayload | null;
 	quickReplies?: string[];
 	progress?: ApiProgressEvent[];
+	intent?: PlannerIntent;
 	loading?: boolean;
 	error?: boolean;
 	retryQuery?: string;

@@ -713,9 +713,20 @@ export async function rankTripsAndBuildVerdict(params: {
 		? ` ${eventsDigest(annotated, lang)}`
 		: "";
 
+	const runnerUp = annotated.find((t) => t.resortId !== winner.resortId && !t.unavailable);
+	const followUp = isEn
+		? "How many days are you going, and do you care more about a short transfer or après-ski?"
+		: "¿Cuántos días vais, y os importa más un transfer corto o el après-ski?";
+	const shortTradeoff = isEn
+		? winner.transfer.durationMinutes >= 180
+			? `${winner.resortName} is a long transfer for a short trip.`
+			: `${winner.resortName} is the easiest live quote from ${airportLabel || "your airport"}.`
+		: winner.transfer.durationMinutes >= 180
+			? `${winner.resortName} implica un transfer largo para un viaje corto.`
+			: `${winner.resortName} es la cotización en vivo más sencilla desde ${airportLabel || "vuestro aeropuerto"}.`;
 	const fallbackVerdict = isEn
-		? `${pollNote ? `${pollNote} ` : ""}For ${winner.groupSize} arriving at ${airportLabel}${fromLabel} (${winner.startDate} to ${winner.endDate}), I recommend **${winner.resortName}**: live Alps2Alps transfer ${wPrice ?? "unavailable"} and ${wSnowText} in the next 7 days forecast. ${winnerCard.honestTradeoff ?? ""}${vibeNote}`
-		: `${pollNote ? `${pollNote} ` : ""}Para ${winner.groupSize} llegando a ${airportLabel}${fromLabel} (${winner.startDate} al ${winner.endDate}), os recomiendo **${winner.resortName}**: transfer Alps2Alps en vivo ${wPrice ?? "no disponible"} y ${wSnowText} en la previsión de los próximos 7 días. ${winnerCard.honestTradeoff ?? ""}${vibeNote}`;
+		? `${pollNote ? `${pollNote} ` : ""}I'd start with **${winner.resortName}**${runnerUp ? ` and keep ${runnerUp.resortName} as the backup` : ""}. ${shortTradeoff} ${followUp}`
+		: `${pollNote ? `${pollNote} ` : ""}Yo empezaría por **${winner.resortName}**${runnerUp ? ` y dejaría ${runnerUp.resortName} como plan B` : ""}. ${shortTradeoff} ${followUp}`;
 
 	if (!ai) {
 		return {
@@ -751,8 +762,8 @@ export async function rankTripsAndBuildVerdict(params: {
 					{
 						role: "system",
 						content: isEn
-							? `You are a sharp, honest friend helping a group pick where and when to ski. Reply ONLY in English. Write 2-3 sentences based ONLY on the verified live quotes below. Name the #1 recommended resort in **bold**. Never hide drawbacks: mention the #1 trade-off (especially transfer time vs trip length) with real minutes and euros. If the user asked about party, après-ski or events, name the dated events from the facts. Never recommend a resort marked unavailable. Snow figures are the NEXT 7 DAYS FORECAST, never "last 7 days" and never the trip dates if those dates are weeks away. NEVER invent numbers.`
-							: `Eres un amigo sincero que ayuda a un grupo a decidir dónde y cuándo esquiar. Responde SOLO en español. Escribe 2-3 frases basadas ÚNICAMENTE en las cotizaciones reales. Destaca la #1 en **negrita**. Nunca ocultes pegas: menciona el trade-off de la #1 (sobre todo transfer vs duración del viaje) con minutos y euros reales. Si preguntan por fiesta, après-ski o eventos, nombra los eventos fechados. Nunca recomiendes una estación unavailable. Las cifras de nieve son la PREVISIÓN DE LOS PRÓXIMOS 7 DÍAS, nunca "los últimos 7 días" ni la previsión de un viaje dentro de semanas. NUNCA inventes cifras.`,
+							? `You are a friend who skis, helping a group pick a resort. Reply ONLY in English. Write 2-3 short natural sentences based ONLY on the verified live quotes below. Pick 1-2 favourites and name the #1 in **bold**. Call out one honest trade-off, for example a long transfer on a short trip. End with one natural follow-up question such as "How many days are you going?" or "Do you care more about saving on transfer or après-ski?". Never recommend a resort marked unavailable. NEVER invent numbers.`
+							: `Eres un amigo que esquía y ayuda a un grupo a elegir estación. Responde SOLO en español. Escribe 2-3 frases cortas y naturales basadas ÚNICAMENTE en las cotizaciones reales. Elige 1-2 favoritas y nombra la #1 en **negrita**. Menciona un trade-off honesto, por ejemplo un transfer largo en un viaje corto. Termina con una pregunta natural como "¿Cuántos días vais?" o "¿Os importa más ahorrar en transfer o el après-ski?". Nunca recomiendes una estación unavailable. NUNCA inventes cifras.`,
 					},
 					{
 						role: "user",
@@ -836,6 +847,6 @@ export function buildDayComparisonVerdict(
 				: ` Ahorráis ${formatEur(comparison.savingsTotalEur, lang)} en total (${formatEur(comparison.savingsPerPersonEur ?? 0, lang)} por persona).`
 			: "";
 	return lang === "en"
-		? `Same route ${comparison.airportCode} → ${comparison.resortName}, ${comparison.groupSize} people, same vehicle class (${comparison.vehicleClass ?? "minivan"}). Cheapest day: **${cheapest.weekdayLabel}** at ${formatEur(cheapest.totalPriceEur, lang)}.${others ? ` Other days: ${others}.` : ""}${savings}`
-		: `Misma ruta ${comparison.airportCode} → ${comparison.resortName}, ${comparison.groupSize} personas y misma clase de vehículo (${comparison.vehicleClass ?? "minivan"}). El día más barato es **${cheapest.weekdayLabel}** a ${formatEur(cheapest.totalPriceEur, lang)}.${others ? ` Otros días: ${others}.` : ""}${savings}`;
+		? `Same route into **${comparison.resortName}**. **${cheapest.weekdayLabel}** is the cheaper start.${savings} Want me to lock that day in?`
+		: `Misma ruta hacia **${comparison.resortName}**. El día más barato para salir es **${cheapest.weekdayLabel}**.${savings} ¿Lo dejamos cerrado?`;
 }

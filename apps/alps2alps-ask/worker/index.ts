@@ -5,6 +5,7 @@ import {
 	fetchSkiPassPrice,
 	lookupLiveResort,
 	quoteRouteOnly,
+	refreshCatalogFirecrawlCache,
 	refreshSkiPassCache,
 	resolveArrivalAirportLive,
 } from "./apis";
@@ -283,6 +284,7 @@ export default {
 				apiKey: env.FIRECRAWL_API_KEY,
 				kv: env.ALPS2ALPS_TRIPS,
 				ctx,
+				ai: env.AI,
 			});
 			return Response.json(quote, {
 				headers: { ...CORS_HEADERS, "Cache-Control": "no-store" },
@@ -306,12 +308,24 @@ export default {
 					{ status: 404, headers: CORS_HEADERS },
 				);
 			}
-			const quote = await refreshSkiPassCache({
+			const refreshed = await refreshSkiPassCache({
 				resort,
 				apiKey: env.FIRECRAWL_API_KEY,
 				kv: env.ALPS2ALPS_TRIPS,
+				ai: env.AI,
 			});
-			return Response.json(quote, { headers: CORS_HEADERS });
+			return Response.json(
+				{
+					...refreshed.quote,
+					ok: refreshed.ok,
+					status: refreshed.status,
+					error: refreshed.error,
+				},
+				{
+					status: refreshed.ok ? 200 : refreshed.status >= 400 ? refreshed.status : 502,
+					headers: CORS_HEADERS,
+				},
+			);
 		}
 
 		if (pathname === "/api/trips" && request.method === "POST") {
@@ -445,6 +459,7 @@ export default {
 							firecrawlApiKey: env.FIRECRAWL_API_KEY,
 							kv: env.ALPS2ALPS_TRIPS,
 							ctx,
+							ai: env.AI,
 						});
 						return {
 							...fresh,
@@ -525,5 +540,31 @@ export default {
 		assetUrl.pathname = pathname;
 		const assetRes = await env.ASSETS.fetch(new Request(assetUrl, request));
 		return withCors(assetRes);
+	},
+
+	async scheduled(
+		_controller: ScheduledController,
+		env: Env,
+		ctx: ExecutionContext,
+	): Promise<void> {
+		ctx.waitUntil(
+			refreshCatalogFirecrawlCache({
+				resorts: RESORTS_CATALOG,
+				apiKey: env.FIRECRAWL_API_KEY,
+				kv: env.ALPS2ALPS_TRIPS,
+				ai: env.AI,
+			}).then((result) => {
+				console.log(
+					JSON.stringify({
+						event: "skipass_weekly_refresh",
+						ok: result.ok,
+						status: result.status,
+						warmed: result.warmed,
+						failed: result.failed,
+						error: result.error,
+					}),
+				);
+			}),
+		);
 	},
 };

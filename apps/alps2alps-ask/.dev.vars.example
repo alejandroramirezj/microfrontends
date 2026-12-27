@@ -4,6 +4,6 @@
 SERPAPI_API_KEY=
 
 # Opcional: FIRECRAWL_API_KEY (wrangler secret put FIRECRAWL_API_KEY) activa el scrape
-# de precios de forfait por estación, cacheados 7 días en KV. Sin clave, el chat sigue
-# funcionando y omite el forfait. El scrape tiene timeout corto para no bloquear el chat.
+# v2 de precios de forfait y eventos, cacheados 7 días en KV. El chat lee solo KV y
+# nunca espera a Firecrawl. Un cron semanal (lunes 04:00 UTC) recalienta el catálogo.
 FIRECRAWL_API_KEY=

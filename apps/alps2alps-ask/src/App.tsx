@@ -7,6 +7,8 @@ export function App() {
 	const origin = params.get("origin") || undefined;
 	const lang = params.get("lang") || undefined;
 	const prompt = params.get("prompt") || undefined;
+	const theme = params.get("theme") || undefined;
+	const isLight = theme === "light";
 	if (typeof document !== "undefined") {
 		document.documentElement.lang = lang?.toLowerCase().startsWith("en")
 			? "en"
@@ -19,12 +21,19 @@ export function App() {
 	}
 
 	return (
-		<main className="flex min-h-screen items-center justify-center bg-[#0b101b] p-6">
+		<main
+			className={
+				isLight
+					? "flex min-h-screen items-center justify-center bg-[#f4f5f7] p-4"
+					: "flex min-h-screen items-center justify-center bg-[#0b101b] p-4"
+			}
+		>
 			<Alps2AlpsAskWidget
 				apiBaseUrl={window.location.origin}
 				origin={origin}
 				lang={lang}
 				prompt={prompt}
+				theme={theme}
 			/>
 		</main>
 	);
