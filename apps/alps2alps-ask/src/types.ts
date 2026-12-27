@@ -103,12 +103,18 @@ export interface TripOptionCard {
 		summary: string;
 		sourceUrl?: string;
 		datesLabel?: string;
+		startDate?: string;
+		endDate?: string;
+		vibe?: "party" | "music" | "festival" | "sport";
 	} | null;
 	matchingEvents?: Array<{
 		name: string;
 		summary: string;
 		sourceUrl?: string;
 		datesLabel?: string;
+		startDate?: string;
+		endDate?: string;
+		vibe?: "party" | "music" | "festival" | "sport";
 	}>;
 	honestTradeoff?: string;
 	pisteMapUrl?: string;

@@ -5,7 +5,9 @@ import {
 	fetchSkiPassPrice,
 	lookupLiveResort,
 	quoteRouteOnly,
+	refreshCatalogEventsCache,
 	refreshCatalogFirecrawlCache,
+	refreshResortEventsCache,
 	refreshSkiPassCache,
 	resolveArrivalAirportLive,
 } from "./apis";
@@ -320,12 +322,67 @@ export default {
 					ok: refreshed.ok,
 					status: refreshed.status,
 					error: refreshed.error,
+					events: {
+						ok: refreshed.events?.ok ?? false,
+						count: refreshed.events?.count ?? 0,
+						error: refreshed.events?.error ?? null,
+					},
 				},
 				{
 					status: refreshed.ok ? 200 : refreshed.status >= 400 ? refreshed.status : 502,
 					headers: CORS_HEADERS,
 				},
 			);
+		}
+
+		if (pathname === "/api/events/refresh" && request.method === "POST") {
+			let body: { resort?: string } = {};
+			try {
+				body = (await request.json()) as typeof body;
+			} catch {
+				body = {};
+			}
+			const resortName = body.resort || url.searchParams.get("resort") || "";
+			if (resortName) {
+				const resort = findCatalogResort(resortName);
+				const lang = langFromRequest(request, url);
+				if (!resort) {
+					return Response.json(
+						{ error: apiError(lang, "resortNotFound") },
+						{ status: 404, headers: CORS_HEADERS },
+					);
+				}
+				const refreshed = await refreshResortEventsCache({
+					resort,
+					apiKey: env.FIRECRAWL_API_KEY,
+					kv: env.ALPS2ALPS_TRIPS,
+					ai: env.AI,
+				});
+				return Response.json(
+					{
+						ok: refreshed.ok,
+						status: refreshed.status,
+						error: refreshed.error,
+						resortId: resort.id,
+						count: refreshed.count,
+						events: refreshed.events,
+					},
+					{
+						status: refreshed.ok ? 200 : refreshed.status >= 400 ? refreshed.status : 502,
+						headers: CORS_HEADERS,
+					},
+				);
+			}
+			const catalog = await refreshCatalogEventsCache({
+				resorts: RESORTS_CATALOG,
+				apiKey: env.FIRECRAWL_API_KEY,
+				kv: env.ALPS2ALPS_TRIPS,
+				ai: env.AI,
+			});
+			return Response.json(catalog, {
+				status: catalog.ok ? 200 : 502,
+				headers: CORS_HEADERS,
+			});
 		}
 
 		if (pathname === "/api/trips" && request.method === "POST") {

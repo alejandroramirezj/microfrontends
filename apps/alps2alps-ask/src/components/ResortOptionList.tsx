@@ -2,8 +2,11 @@ import { useState } from "react";
 import { formatEur, perPerson } from "../lib/money";
 import { cn } from "../lib/utils";
 import { youtubeEmbedUrl } from "../lib/youtube";
-import type { TripOptionCard } from "../types";
+import type { ChatSharePayload, TripOptionCard } from "../types";
 import { formatDuration } from "./TripCard";
+
+const FALLBACK_PHOTO =
+	"https://images.unsplash.com/photo-1551524559-8af4e6624178?auto=format&fit=crop&w=900&q=80";
 
 function pricePerPerson(trip: TripOptionCard): number | null {
 	const transfer =
@@ -12,6 +15,52 @@ function pricePerPerson(trip: TripOptionCard): number | null {
 			: null;
 	if (transfer === null) return trip.rental.pricePerPersonEur;
 	return Math.round((transfer + (trip.rental.pricePerPersonEur ?? 0)) * 100) / 100;
+}
+
+function cleanCopy(value?: string | null): string {
+	if (!value) return "";
+	return value
+		.replace(/!\[[^\]]*]\([^)]*\)/g, " ")
+		.replace(/\[([^\]]+)]\([^)]*\)/g, "$1")
+		.replace(/https?:\/\/\S+/gi, " ")
+		.replace(/<[^>]+>/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+function cardVibe(trip: TripOptionCard, lang: "es" | "en"): string {
+	const tradeoff = cleanCopy(trip.honestTradeoff);
+	if ((trip.pisteKm ?? 0) > 0 && (trip.pisteKm ?? 0) < 180) {
+		return lang === "en"
+			? `Epic town vibe · smaller ${trip.pisteKm} km area`
+			: `Ambiente de pueblo · dominio más compacto (${trip.pisteKm} km)`;
+	}
+	if (tradeoff) {
+		return tradeoff.length > 78 ? `${tradeoff.slice(0, 75).trim()}…` : tradeoff;
+	}
+	return cleanCopy(trip.highlight);
+}
+
+function microLine(trip: TripOptionCard, lang: "es" | "en"): string | null {
+	const events = (trip.matchingEvents?.length
+		? trip.matchingEvents
+		: trip.matchingEvent
+			? [trip.matchingEvent]
+			: []
+	)
+		.map((event) => ({ ...event, name: cleanCopy(event.name) }))
+		.filter((event) => event.name && !/après-ski on these dates|apres-ski en estas fechas/i.test(event.name));
+	if (events[0]?.name) {
+		return lang === "en"
+			? `Après-ski · ${events[0].name} on your dates`
+			: `Après-ski · ${events[0].name} en vuestras fechas`;
+	}
+	if ((trip.apresSkiScore ?? 0) >= 3 && trip.apresSkiSpots?.[0]) {
+		return lang === "en"
+			? `Après-ski · ${trip.apresSkiSpots[0]}`
+			: `Après-ski · ${trip.apresSkiSpots[0]}`;
+	}
+	return null;
 }
 
 function SnowChart({
@@ -54,51 +103,140 @@ function SnowChart({
 	);
 }
 
+function ResortPhoto({
+	src,
+	alt,
+	topPick,
+	topPickLabel,
+}: {
+	src?: string;
+	alt: string;
+	topPick?: boolean;
+	topPickLabel: string;
+}) {
+	const [failed, setFailed] = useState(false);
+	const photo = !failed && src ? src : FALLBACK_PHOTO;
+	return (
+		<div className="relative aspect-[16/10] overflow-hidden bg-[#1b3a4b]">
+			{failed ? (
+				<div
+					className="absolute inset-0"
+					style={{
+						background:
+							"linear-gradient(180deg, #8fb7d6 0%, #d7e6f2 42%, #f4f7fb 58%, #c5d5c0 100%)",
+					}}
+				/>
+			) : (
+				<img
+					src={photo}
+					alt={alt}
+					className="h-full w-full object-cover"
+					loading="lazy"
+					decoding="async"
+					onError={() => setFailed(true)}
+				/>
+			)}
+			{topPick && (
+				<span className="absolute left-2 top-2 rounded-full bg-white/92 px-2 py-0.5 text-[10px] font-semibold text-[#142C52]">
+					{topPickLabel}
+				</span>
+			)}
+		</div>
+	);
+}
+
 export function ResortDetailPanel({
 	trip,
 	lang,
 	focus,
+	share,
 }: {
 	trip: TripOptionCard;
 	lang: "es" | "en";
 	focus?: "video" | "snow" | "events" | "full";
+	share?: ChatSharePayload | null;
 }) {
 	const isEn = lang === "en";
 	const showAll = !focus || focus === "full";
 	const videoId = trip.pistesVideoId || "";
+	const apresVideoId = trip.apresSkiVideoId || "";
 	const transferPp =
 		trip.transfer.totalPriceEur !== null
 			? perPerson(trip.transfer.totalPriceEur, trip.groupSize)
 			: null;
+	const events = (
+		trip.matchingEvents?.length
+			? trip.matchingEvents
+			: trip.matchingEvent
+				? [trip.matchingEvent]
+				: []
+	)
+		.map((event) => ({
+			...event,
+			name: cleanCopy(event.name),
+			summary: cleanCopy(event.summary),
+			datesLabel: cleanCopy(event.datesLabel),
+		}))
+		.filter((event) => event.name)
+		.slice(0, 3);
+	const bookingUrl = trip.transfer.live ? trip.transfer.bookingUrl : trip.transfer.quoteUrl;
+	const whatsappUrl =
+		share?.whatsappUrl ||
+		`https://wa.me/?text=${encodeURIComponent(
+			isEn
+				? `Vote for ${trip.resortName}: ${bookingUrl}`
+				: `Votad ${trip.resortName}: ${bookingUrl}`,
+		)}`;
 
 	return (
 		<div className="space-y-3 rounded-xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] p-3">
 			{(showAll || focus === "snow") && <SnowChart trip={trip} lang={lang} />}
 
-			{(showAll || focus === "events") &&
-				(trip.matchingEvents?.length || trip.matchingEvent) && (
-					<div className="space-y-1 text-[12px]">
-						{(trip.matchingEvents?.length
-							? trip.matchingEvents
-							: trip.matchingEvent
-								? [trip.matchingEvent]
-								: []
-						)
-							.slice(0, 2)
-							.map((event) => (
-								<p key={event.name}>
-									<span className="font-medium">{event.name}</span>
-									{event.datesLabel ? ` · ${event.datesLabel}` : ""}
-								</p>
-							))}
-					</div>
-				)}
+			{(showAll || focus === "events") && events.length > 0 && (
+				<div className="space-y-1.5 text-[12px]">
+					<p className="text-[11px] font-medium text-[var(--mfe-fg-muted,rgba(255,255,255,0.62))]">
+						{isEn ? "Après-ski & Events on your dates" : "Après-ski y eventos en vuestras fechas"}
+					</p>
+					{events.map((event) => (
+						<p key={event.name}>
+							<span className="font-medium">{event.name}</span>
+							{event.datesLabel ? ` · ${event.datesLabel}` : ""}
+							{event.sourceUrl && (
+								<>
+									{" · "}
+									<a
+										href={event.sourceUrl}
+										target="_blank"
+										rel="noreferrer"
+										className="text-[#3185FA] no-underline"
+									>
+										{isEn ? "Source" : "Fuente"}
+									</a>
+								</>
+							)}
+						</p>
+					))}
+				</div>
+			)}
 
 			{(showAll || focus === "video") && videoId && (
 				<div className="overflow-hidden rounded-xl bg-black">
 					<iframe
 						title={isEn ? `${trip.resortName} slopes` : `Pistas de ${trip.resortName}`}
 						src={youtubeEmbedUrl(videoId)}
+						className="aspect-video w-full"
+						allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+						allowFullScreen
+						loading="lazy"
+					/>
+				</div>
+			)}
+
+			{showAll && apresVideoId && apresVideoId !== videoId && (
+				<div className="overflow-hidden rounded-xl bg-black">
+					<iframe
+						title={isEn ? `${trip.resortName} après-ski` : `Après-ski en ${trip.resortName}`}
+						src={youtubeEmbedUrl(apresVideoId)}
 						className="aspect-video w-full"
 						allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
 						allowFullScreen
@@ -144,12 +282,20 @@ export function ResortDetailPanel({
 					</div>
 					<div className="flex flex-wrap gap-1.5">
 						<a
-							href={trip.transfer.live ? trip.transfer.bookingUrl : trip.transfer.quoteUrl}
+							href={whatsappUrl}
+							target="_blank"
+							rel="noreferrer"
+							className="inline-flex h-9 items-center rounded-full bg-[#25D366] px-3 text-[12px] font-semibold text-[#0b101b]"
+						>
+							{isEn ? "WhatsApp vote" : "Votar en WhatsApp"}
+						</a>
+						<a
+							href={bookingUrl}
 							target="_blank"
 							rel="noreferrer"
 							className="inline-flex h-9 items-center rounded-full bg-[#3185FA] px-3 text-[12px] font-semibold text-white"
 						>
-							{isEn ? "Book transfer" : "Reservar transfer"}
+							{isEn ? "Book on Alps2Alps" : "Reservar en Alps2Alps"}
 						</a>
 						<a
 							href={trip.rental.bookingUrl}
@@ -169,66 +315,75 @@ export function ResortDetailPanel({
 export function ResortOptionList({
 	trips,
 	lang,
+	share,
 }: {
 	trips: TripOptionCard[];
 	lang: "es" | "en";
+	share?: ChatSharePayload | null;
 }) {
 	const isEn = lang === "en";
 	const [openId, setOpenId] = useState<string | null>(null);
 	const rows = trips.slice(0, 3);
+	const openTrip = rows.find((trip) => trip.resortId === openId) ?? null;
 
 	return (
-		<div className="space-y-1.5">
-			{rows.map((trip, index) => {
-				const open = openId === trip.resortId;
-				const price = pricePerPerson(trip);
-				return (
-					<div key={trip.resortId}>
+		<div className="@container space-y-2">
+			<div
+				className="alps-gallery flex snap-x snap-mandatory gap-2 overflow-x-auto pb-1 @min-[520px]:grid @min-[520px]:grid-cols-3 @min-[520px]:overflow-visible @min-[520px]:pb-0"
+				role="region"
+				aria-roledescription="carousel"
+				aria-label={isEn ? "Resort photo cards" : "Tarjetas de estaciones"}
+			>
+				{rows.map((trip, index) => {
+					const open = openId === trip.resortId;
+					const price = pricePerPerson(trip);
+					const vibe = cardVibe(trip, lang);
+					const micro = microLine(trip, lang);
+					return (
 						<button
+							key={trip.resortId}
 							type="button"
+							aria-pressed={open}
+							aria-label={`${trip.resortName}, ${index + 1} of ${rows.length}`}
 							onClick={() => setOpenId(open ? null : trip.resortId)}
 							className={cn(
-								"flex w-full cursor-pointer items-start justify-between gap-3 rounded-xl border px-3 py-2 text-left",
-								trip.recommended
-									? "border-[#3185FA]/50 bg-[#3185FA]/8"
-									: "border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))]",
+								"w-[78%] shrink-0 snap-start overflow-hidden rounded-xl border text-left @min-[520px]:w-auto",
+								open || (index === 0 && trip.recommended)
+									? "border-[#3185FA]/50"
+									: "border-[var(--mfe-border,rgba(255,255,255,0.1))]",
+								"bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))]",
 							)}
 						>
-							<div className="min-w-0">
-								<div className="flex items-center gap-1.5">
-									<span className="truncate text-[13px] font-semibold">
-										{trip.resortName}
+							<ResortPhoto
+								src={trip.photoUrl}
+								alt=""
+								topPick={index === 0 && Boolean(trip.recommended)}
+								topPickLabel={isEn ? "Top pick" : "Favorita"}
+							/>
+							<div className="space-y-1 px-2.5 py-2">
+								<p className="truncate text-[12.5px] font-semibold leading-tight">
+									{trip.resortName}
+									<span className="font-medium text-[var(--mfe-fg-muted,rgba(255,255,255,0.62))]">
+										{" · "}
+										{price !== null ? `${formatEur(price, lang)}/p` : "—"}
+										{" · "}
+										{formatDuration(trip.transfer.durationMinutes)}
 									</span>
-									{index === 0 && trip.recommended && (
-										<span className="shrink-0 text-[10px] font-medium text-[#3185FA]">
-											{isEn ? "Top pick" : "Favorita"}
-										</span>
-									)}
-								</div>
-								<p className="mt-0.5 text-[11.5px] leading-snug text-[var(--mfe-fg-muted,rgba(255,255,255,0.62))]">
-									{trip.honestTradeoff || trip.highlight}
 								</p>
-							</div>
-							<div className="shrink-0 text-right">
-								<div className="text-[13px] font-semibold tabular-nums">
-									{price !== null ? `${formatEur(price, lang)}/p` : "—"}
-								</div>
-								<div className="text-[11px] text-[var(--mfe-fg-muted,rgba(255,255,255,0.58))]">
-									{formatDuration(trip.transfer.durationMinutes)}
-								</div>
-								<div className="text-[10.5px] text-[var(--mfe-fg-muted,rgba(255,255,255,0.5))]">
-									{isEn ? "Details ▾" : "Detalles ▾"}
-								</div>
+								<p className="text-[11.5px] leading-snug text-[var(--mfe-fg-muted,rgba(255,255,255,0.7))]">
+									{vibe}
+								</p>
+								{micro && (
+									<p className="text-[10.5px] leading-snug text-[var(--mfe-fg-muted,rgba(255,255,255,0.55))]">
+										{micro}
+									</p>
+								)}
 							</div>
 						</button>
-						{open && (
-							<div className="mt-1.5">
-								<ResortDetailPanel trip={trip} lang={lang} focus="full" />
-							</div>
-						)}
-					</div>
-				);
-			})}
+					);
+				})}
+			</div>
+			{openTrip && <ResortDetailPanel trip={openTrip} lang={lang} focus="full" share={share} />}
 		</div>
 	);
 }

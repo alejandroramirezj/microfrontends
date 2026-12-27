@@ -119,6 +119,7 @@ export function Alps2AlpsAskWidget({
 
 	const [input, setInput] = useState("");
 	const [messages, setMessages] = useState<ChatMessage[]>([]);
+	const idle = messages.length === 0;
 	const [tripState, setTripState] = useState<TripState>(() =>
 		origin ? { origin } : {},
 	);
@@ -287,8 +288,12 @@ export function Alps2AlpsAskWidget({
 				"relative flex w-full flex-col overflow-hidden",
 				"bg-[var(--mfe-surface,#141414)] text-[var(--mfe-fg,#ffffff)]",
 				embedded
-					? "h-full min-h-0"
-					: "h-[580px] max-w-[420px] rounded-[20px] border border-[var(--mfe-border,rgba(255,255,255,0.1))]",
+					? idle
+						? "h-auto min-h-[260px]"
+						: "h-[600px] min-h-[560px] max-h-[620px]"
+					: idle
+						? "h-auto min-h-[260px] max-w-[720px] rounded-[20px] border border-[var(--mfe-border,rgba(255,255,255,0.1))]"
+						: "h-[600px] max-h-[620px] max-w-[720px] rounded-[20px] border border-[var(--mfe-border,rgba(255,255,255,0.1))]",
 				className,
 			)}
 			style={
@@ -308,7 +313,7 @@ export function Alps2AlpsAskWidget({
 				className="alps-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4"
 			>
 				{messages.length === 0 ? (
-					<div className="flex h-full flex-col justify-end gap-4 pb-1">
+					<div className="flex flex-col gap-4 pb-1">
 						<p className="text-[15px] leading-relaxed">{t.greeting}</p>
 						<div className="flex flex-wrap gap-1.5">
 							{t.chips.map((chip) => (
@@ -346,9 +351,13 @@ export function Alps2AlpsAskWidget({
 							const previousUser = [...messages.slice(0, index)]
 								.reverse()
 								.find((item) => item.role === "user");
+							const userTurns = messages
+								.slice(0, index + 1)
+								.filter((item) => item.role === "user").length;
 							const focus = detectChatFocus(
 								previousUser?.content || "",
 								msg.intent,
+								{ isFollowUp: userTurns > 1 },
 							);
 							const featured = msg.trips?.find((trip) => trip.recommended) || msg.trips?.[0];
 
@@ -388,7 +397,11 @@ export function Alps2AlpsAskWidget({
 												/>
 											)}
 											{focus === "default" && msg.trips && msg.trips.length > 0 && (
-												<ResortOptionList trips={msg.trips} lang={locale} />
+												<ResortOptionList
+													trips={msg.trips}
+													lang={locale}
+													share={msg.share}
+												/>
 											)}
 											{focus === "video" && featured && (
 												<ResortDetailPanel trip={featured} lang={locale} focus="video" />

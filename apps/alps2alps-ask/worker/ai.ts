@@ -15,6 +15,10 @@ import {
 	eventsDigest,
 	wantsVibeOrEvents,
 } from "./tradeoffs";
+import {
+	extractExplicitTripDates,
+	queryHasExplicitDatesOrDuration,
+} from "./tripDates";
 
 export type PlannerIntent =
 	| "compare_resorts"
@@ -194,7 +198,15 @@ function deterministicFallbackParse(
 	}
 
 	const isoMatches = query.match(/\b202\d-\d{2}-\d{2}\b/g);
-	if (isoMatches && isoMatches.length >= 2) {
+	const explicitDates = extractExplicitTripDates(
+		query,
+		new Date().toISOString().slice(0, 10),
+	);
+	if (explicitDates) {
+		nextState.startDate = explicitDates.startDate;
+		nextState.endDate = explicitDates.endDate;
+		nextState.nights = explicitDates.nights;
+	} else if (isoMatches && isoMatches.length >= 2) {
 		nextState.startDate = isoMatches[0];
 		nextState.endDate = isoMatches[1];
 	} else if (isoMatches && isoMatches.length === 1) {
@@ -319,11 +331,58 @@ function deterministicFallbackParse(
 		resortIds: picked.map((r) => r.id),
 		namedResorts,
 		compareDates,
-		quickReplies:
-			lang === "en"
-				? ["Saturday vs Monday", "We are 6", "Share WhatsApp link"]
-				: ["Sábado vs lunes", "Somos 6", "Enlace para WhatsApp"],
+		quickReplies: followUpQuickReplies(lang, nextState),
 	};
+}
+
+function followUpQuickReplies(lang: "es" | "en", state: TripState): string[] {
+	const chips =
+		lang === "en"
+			? ["Saturday vs Monday", "Best après-ski & events"]
+			: ["Sábado vs lunes", "Mejor après-ski y eventos"];
+	if (!state.groupSize) {
+		chips.push(lang === "en" ? "We are 6" : "Somos 6");
+	}
+	return chips;
+}
+
+function followUpQuestion(
+	userQuery: string,
+	tripState: TripState,
+	lang: "es" | "en",
+): string {
+	const datesKnown =
+		Boolean(tripState.startDate && tripState.endDate) ||
+		queryHasExplicitDatesOrDuration(userQuery);
+	if (datesKnown) {
+		return lang === "en"
+			? "Want to compare Saturday vs Monday transfer savings, or open one of these for the slope video and après-ski?"
+			: "¿Comparamos el ahorro de sábado vs lunes, o abrimos una de estas para el vídeo de pistas y el après-ski?";
+	}
+	return lang === "en"
+		? "How many days are you going, and do you care more about a short transfer or après-ski?"
+		: "¿Cuántos días vais, y os importa más un transfer corto o el après-ski?";
+}
+
+function rewriteDaysFollowUp(
+	verdict: string,
+	userQuery: string,
+	tripState: TripState,
+	lang: "es" | "en",
+): string {
+	const datesKnown =
+		Boolean(tripState.startDate && tripState.endDate) ||
+		queryHasExplicitDatesOrDuration(userQuery);
+	if (!datesKnown) return verdict;
+	const next = followUpQuestion(userQuery, tripState, lang);
+	const stripped = verdict
+		.replace(/\s*How many days are you (?:planning to spend on the slopes|going)[^?]*\?/gi, "")
+		.replace(/\s*¿Cuántos días (?:vais|vais a pasar)[^?]*\?/gi, "")
+		.trim();
+	if (/saturday vs monday|sábado vs lunes|slope video|vídeo de pistas/i.test(stripped)) {
+		return stripped;
+	}
+	return `${stripped} ${next}`.trim();
 }
 
 export async function runPlannerExtraction(params: {
@@ -448,6 +507,7 @@ Rules:
 				: null;
 		const queryAirport = extractArrivalAirportFromQuery(query);
 
+		const explicitDates = extractExplicitTripDates(query, todayIso);
 		const mergedState: TripState = {
 			...fallback.tripState,
 			origin:
@@ -460,17 +520,20 @@ Rules:
 				fallback.tripState.arrivalAirport ||
 				tripState.arrivalAirport,
 			startDate:
-				typeof parsed.startDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.startDate)
+				explicitDates?.startDate ||
+				(typeof parsed.startDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.startDate)
 					? parsed.startDate
-					: fallback.tripState.startDate,
+					: fallback.tripState.startDate),
 			endDate:
-				typeof parsed.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.endDate)
+				explicitDates?.endDate ||
+				(typeof parsed.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.endDate)
 					? parsed.endDate
-					: fallback.tripState.endDate,
+					: fallback.tripState.endDate),
 			nights:
-				typeof parsed.nights === "number" && parsed.nights >= 2 && parsed.nights <= 10
+				explicitDates?.nights ||
+				(typeof parsed.nights === "number" && parsed.nights >= 2 && parsed.nights <= 10
 					? Math.round(parsed.nights)
-					: fallback.tripState.nights,
+					: fallback.tripState.nights),
 			groupSize:
 				typeof parsed.groupSize === "number" &&
 				parsed.groupSize >= 1 &&
@@ -557,7 +620,7 @@ Rules:
 				intent === "compare_days" && mergedState.startDate
 					? saturdayMondayAround(mergedState.startDate, mergedState.nights ?? 4)
 					: [],
-			quickReplies: fallback.quickReplies,
+			quickReplies: followUpQuickReplies(lang, mergedState),
 		};
 	} catch {
 		return fallback;
@@ -714,9 +777,7 @@ export async function rankTripsAndBuildVerdict(params: {
 		: "";
 
 	const runnerUp = annotated.find((t) => t.resortId !== winner.resortId && !t.unavailable);
-	const followUp = isEn
-		? "How many days are you going, and do you care more about a short transfer or après-ski?"
-		: "¿Cuántos días vais, y os importa más un transfer corto o el après-ski?";
+	const followUp = followUpQuestion(userQuery, tripState, lang);
 	const shortTradeoff = isEn
 		? winner.transfer.durationMinutes >= 180
 			? `${winner.resortName} is a long transfer for a short trip.`
@@ -732,7 +793,7 @@ export async function rankTripsAndBuildVerdict(params: {
 		return {
 			rankedTrips: annotated,
 			recommendedId: winner.resortId,
-			verdict: fallbackVerdict,
+			verdict: rewriteDaysFollowUp(fallbackVerdict, userQuery, tripState, lang),
 		};
 	}
 
@@ -762,8 +823,8 @@ export async function rankTripsAndBuildVerdict(params: {
 					{
 						role: "system",
 						content: isEn
-							? `You are a friend who skis, helping a group pick a resort. Reply ONLY in English. Write 2-3 short natural sentences based ONLY on the verified live quotes below. Pick 1-2 favourites and name the #1 in **bold**. Call out one honest trade-off, for example a long transfer on a short trip. End with one natural follow-up question such as "How many days are you going?" or "Do you care more about saving on transfer or après-ski?". Never recommend a resort marked unavailable. NEVER invent numbers.`
-							: `Eres un amigo que esquía y ayuda a un grupo a elegir estación. Responde SOLO en español. Escribe 2-3 frases cortas y naturales basadas ÚNICAMENTE en las cotizaciones reales. Elige 1-2 favoritas y nombra la #1 en **negrita**. Menciona un trade-off honesto, por ejemplo un transfer largo en un viaje corto. Termina con una pregunta natural como "¿Cuántos días vais?" o "¿Os importa más ahorrar en transfer o el après-ski?". Nunca recomiendes una estación unavailable. NUNCA inventes cifras.`,
+							? `You are a friend who skis, helping a group pick a resort. Reply ONLY in English. Write 2-3 short natural sentences based ONLY on the verified live quotes below. Pick 1-2 favourites and name the #1 in **bold**. Call out one honest trade-off, for example a long transfer on a short trip. If events or après-ski on their dates are listed, mention one naturally. If the user already gave dates or a duration, NEVER ask how many days they are going. End with one natural follow-up such as comparing Saturday vs Monday, or opening a resort for the slope video and après-ski. Never recommend a resort marked unavailable. NEVER invent numbers.`
+							: `Eres un amigo que esquía y ayuda a un grupo a elegir estación. Responde SOLO en español. Escribe 2-3 frases cortas y naturales basadas ÚNICAMENTE en las cotizaciones reales. Elige 1-2 favoritas y nombra la #1 en **negrita**. Menciona un trade-off honesto, por ejemplo un transfer largo en un viaje corto. Si hay eventos o après-ski en sus fechas, menciónalo con naturalidad. Si el usuario ya dio fechas o duración, NUNCA preguntes cuántos días van. Termina con una pregunta natural como comparar sábado vs lunes, o abrir una estación para el vídeo de pistas y el après-ski. Nunca recomiendes una estación unavailable. NUNCA inventes cifras.`,
 					},
 					{
 						role: "user",
@@ -810,6 +871,7 @@ export async function rankTripsAndBuildVerdict(params: {
 		if (wantsVibeOrEvents(userQuery) && !/event|festival|après|apres|fiesta|ambiente/i.test(verdict)) {
 			verdict = `${verdict} ${eventsDigest(annotated, lang)}`;
 		}
+		verdict = rewriteDaysFollowUp(verdict, userQuery, tripState, lang);
 		return {
 			rankedTrips: annotated,
 			recommendedId: winner.resortId,
@@ -819,7 +881,7 @@ export async function rankTripsAndBuildVerdict(params: {
 		return {
 			rankedTrips: annotated,
 			recommendedId: winner.resortId,
-			verdict: fallbackVerdict,
+			verdict: rewriteDaysFollowUp(fallbackVerdict, userQuery, tripState, lang),
 		};
 	}
 }

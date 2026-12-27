@@ -17,6 +17,8 @@ export interface SkiPassExtract {
 	name: string | null;
 }
 
+export type EventVibe = "party" | "music" | "festival" | "sport";
+
 export interface ResortEventExtract {
 	name: string;
 	summary: string;
@@ -24,6 +26,7 @@ export interface ResortEventExtract {
 	datesLabel?: string;
 	startDate?: string;
 	endDate?: string;
+	vibe?: EventVibe;
 }
 
 export interface SearchHit {
@@ -190,21 +193,148 @@ export function extractSkiPassPriceFromText(text: string): SkiPassExtract {
 	return { price: null, name: null };
 }
 
+const EVENT_VIBES = new Set<EventVibe>(["party", "music", "festival", "sport"]);
+const STALE_YEAR_RE = /\b(2023|2024|2025)\b/;
+const STALE_SHORT_DATE_RE = /\b\d{1,2}[./-]\d{1,2}[./-](?:23|24|25)\b/;
+
+export function stripMarkdownNoise(text: string): string {
+	return text
+		.replace(/!\[[^\]]*]\([^)]*\)/g, " ")
+		.replace(/!\[[^\]]*]/g, " ")
+		.replace(/\[([^\]]+)]\([^)]*\)/g, "$1")
+		.replace(/<[^>]+>/g, " ")
+		.replace(/https?:\/\/\S+/gi, " ")
+		.replace(/www\.\S+/gi, " ")
+		.replace(/[*_~`>#]+/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+export function sanitizeEventField(value: unknown, maxLen: number): string {
+	if (typeof value !== "string") return "";
+	return stripMarkdownNoise(value).slice(0, maxLen).trim();
+}
+
+export function currentSeasonStartIso(now = new Date()): string {
+	const year = now.getUTCFullYear();
+	const month = now.getUTCMonth() + 1;
+	if (month <= 4) return `${year - 1}-12-01`;
+	return `${year}-12-01`;
+}
+
+function parseIsoDate(raw?: string): string | null {
+	if (!raw) return null;
+	const iso = raw.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
+	return iso?.[1] ?? null;
+}
+
+export function isStaleEvent(
+	event: {
+		name?: string;
+		summary?: string;
+		datesLabel?: string;
+		startDate?: string;
+		endDate?: string;
+	},
+	now = new Date(),
+): boolean {
+	const haystack = `${event.name ?? ""} ${event.summary ?? ""} ${event.datesLabel ?? ""} ${event.startDate ?? ""} ${event.endDate ?? ""}`;
+	if (STALE_YEAR_RE.test(haystack) || STALE_SHORT_DATE_RE.test(haystack)) {
+		return true;
+	}
+	const seasonStart = currentSeasonStartIso(now);
+	const end = parseIsoDate(event.endDate) || parseIsoDate(event.datesLabel);
+	if (end && end < seasonStart) return true;
+	const start = parseIsoDate(event.startDate);
+	if (start && start < seasonStart && (!end || end < seasonStart)) return true;
+	return false;
+}
+
+function inferEventVibe(text: string): EventVibe {
+	const n = text.toLowerCase();
+	if (/\b(festival|snowboxx|snowbombing|rise festival|rock the pistes)\b/.test(n)) {
+		return "festival";
+	}
+	if (/\b(concert|live music|live band|dj|music)\b/.test(n)) return "music";
+	if (/\b(race|cup|slalom|world cup|competition|sport)\b/.test(n)) return "sport";
+	return "party";
+}
+
+export function sanitizeResortEvent(
+	raw: Partial<ResortEventExtract> | null | undefined,
+	sourceUrl?: string,
+	now = new Date(),
+): ResortEventExtract | null {
+	if (!raw) return null;
+	const name = sanitizeEventField(raw.name, 80);
+	const summary = sanitizeEventField(raw.summary, 140);
+	if (!name || name.length < 3) return null;
+	if (/cookie|privacy|newsletter|subscribe/i.test(name)) return null;
+	const datesLabel = sanitizeEventField(raw.datesLabel, 80) || undefined;
+	const startDate =
+		typeof raw.startDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.startDate)
+			? raw.startDate
+			: undefined;
+	const endDate =
+		typeof raw.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.endDate)
+			? raw.endDate
+			: undefined;
+	const vibe = EVENT_VIBES.has(raw.vibe as EventVibe)
+		? (raw.vibe as EventVibe)
+		: inferEventVibe(`${name} ${summary}`);
+	const event: ResortEventExtract = {
+		name,
+		summary: summary || name,
+		sourceUrl:
+			typeof raw.sourceUrl === "string" && raw.sourceUrl.startsWith("http")
+				? raw.sourceUrl
+				: sourceUrl,
+		datesLabel,
+		startDate,
+		endDate,
+		vibe,
+	};
+	if (isStaleEvent(event, now)) return null;
+	return event;
+}
+
+export function sanitizeResortEvents(
+	events: Array<Partial<ResortEventExtract>>,
+	sourceUrl?: string,
+	now = new Date(),
+): ResortEventExtract[] {
+	const out: ResortEventExtract[] = [];
+	for (const raw of events) {
+		const clean = sanitizeResortEvent(raw, sourceUrl, now);
+		if (!clean) continue;
+		if (out.some((item) => item.name.toLowerCase() === clean.name.toLowerCase())) {
+			continue;
+		}
+		out.push(clean);
+		if (out.length >= 6) break;
+	}
+	return out;
+}
+
 export function extractEventsFromText(
 	text: string,
 	sourceUrl?: string,
+	now = new Date(),
 ): ResortEventExtract[] {
 	if (!text.trim()) return [];
-	const lines = text
+	const cleaned = text
+		.replace(/!\[[^\]]*]\([^)]*\)/g, " ")
+		.replace(/<[^>]+>/g, " ");
+	const lines = cleaned
 		.split(/\n+/)
-		.map((line) => line.replace(/^#+\s*/, "").trim())
+		.map((line) => stripMarkdownNoise(line.replace(/^#+\s*/, "")))
 		.filter(Boolean);
-	const events: ResortEventExtract[] = [];
+	const events: Array<Partial<ResortEventExtract>> = [];
 	const eventHint =
 		/\b(festival|event|concert|après|apres|party|week|cup|open|live|session|snowboxx|rise|rock the pistes)\b/i;
 	const dateHint =
 		/\b(\d{1,2}[./-]\d{1,2}(?:[./-]\d{2,4})?|\d{4}-\d{2}-\d{2}|january|february|march|april|december|janvier|février|mars|avril|décembre)\b/i;
-	for (let i = 0; i < lines.length && events.length < 4; i++) {
+	for (let i = 0; i < lines.length && events.length < 6; i++) {
 		const line = lines[i];
 		if (line.length < 8 || line.length > 90) continue;
 		if (!eventHint.test(line) && !dateHint.test(line)) continue;
@@ -212,12 +342,116 @@ export function extractEventsFromText(
 		const next = lines[i + 1] && lines[i + 1].length < 180 ? lines[i + 1] : line;
 		events.push({
 			name: line.slice(0, 80),
-			summary: next.slice(0, 220),
+			summary: next.slice(0, 140),
 			sourceUrl,
 			datesLabel: dateHint.test(`${line} ${next}`) ? next.slice(0, 80) : undefined,
 		});
 	}
-	return events;
+	return sanitizeResortEvents(events, sourceUrl, now);
+}
+
+const EVENTS_JSON_SCHEMA = {
+	type: "object",
+	properties: {
+		events: {
+			type: "array",
+			items: {
+				type: "object",
+				properties: {
+					name: { type: "string" },
+					datesLabel: { type: "string" },
+					startDate: { type: "string" },
+					endDate: { type: "string" },
+					vibe: { type: "string", enum: ["party", "music", "festival", "sport"] },
+					summary: { type: "string" },
+					sourceUrl: { type: "string" },
+				},
+				required: ["name", "datesLabel", "vibe", "summary"],
+			},
+		},
+	},
+	required: ["events"],
+};
+
+function parseAiEventsPayload(payload: unknown): Array<Partial<ResortEventExtract>> {
+	if (!payload) return [];
+	if (typeof payload === "string") {
+		const jsonMatch = payload.match(/\{[\s\S]*\}|\[[\s\S]*]/);
+		if (!jsonMatch) return [];
+		try {
+			return parseAiEventsPayload(JSON.parse(jsonMatch[0]));
+		} catch {
+			return [];
+		}
+	}
+	if (Array.isArray(payload)) {
+		return payload.filter((item) => item && typeof item === "object") as Array<
+			Partial<ResortEventExtract>
+		>;
+	}
+	const obj = asRecord(payload);
+	if (!obj) return [];
+	if (Array.isArray(obj.events)) {
+		return obj.events.filter((item) => item && typeof item === "object") as Array<
+			Partial<ResortEventExtract>
+		>;
+	}
+	return [];
+}
+
+export async function extractEventsWithAi(
+	ai: Ai | undefined,
+	markdown: string,
+	resortName: string,
+	sourceUrl?: string,
+	now = new Date(),
+): Promise<ResortEventExtract[]> {
+	if (!ai || !markdown.trim()) return [];
+	const cleaned = stripMarkdownNoise(markdown).slice(0, 4500);
+	if (!cleaned) return [];
+	try {
+		const res = (await (ai.run as Function)("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+			messages: [
+				{
+					role: "system",
+					content:
+						'Extract ONLY upcoming winter resort events. Return JSON {"events":[{"name":string,"datesLabel":string,"startDate":"YYYY-MM-DD","endDate":"YYYY-MM-DD","vibe":"party"|"music"|"festival"|"sport","summary":string,"sourceUrl":string}]}. Rules: summary <= 140 chars; strip markdown, image syntax, URLs and HTML from name and summary; skip anything from 2023/2024/2025 or already ended; skip cookies/newsletters. If none, return {"events":[]}.',
+				},
+				{
+					role: "user",
+					content: `Resort: ${resortName}\nSource: ${sourceUrl || ""}\nToday: ${now.toISOString().slice(0, 10)}\n\n${cleaned}`,
+				},
+			],
+			temperature: 0,
+			max_tokens: 500,
+			response_format: {
+				type: "json_schema",
+				json_schema: EVENTS_JSON_SCHEMA,
+			},
+		})) as { response?: unknown };
+		return sanitizeResortEvents(parseAiEventsPayload(res?.response), sourceUrl, now);
+	} catch {
+		return [];
+	}
+}
+
+export async function extractResortEvents(params: {
+	ai?: Ai;
+	markdown: string;
+	resortName: string;
+	sourceUrl?: string;
+	now?: Date;
+}): Promise<ResortEventExtract[]> {
+	const now = params.now ?? new Date();
+	const fromAi = await extractEventsWithAi(
+		params.ai,
+		params.markdown,
+		params.resortName,
+		params.sourceUrl,
+		now,
+	);
+	if (fromAi.length > 0) return fromAi;
+	return extractEventsFromText(params.markdown, params.sourceUrl, now);
 }
 
 export async function extractSkiPassWithAi(

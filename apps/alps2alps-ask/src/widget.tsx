@@ -28,6 +28,13 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 	styleTag.textContent = styles;
 	ctx.shadowRoot.appendChild(styleTag);
 
+	const host = ctx.shadowRoot.host as HTMLElement | null;
+	if (host) {
+		host.style.aspectRatio = "auto";
+		host.style.height = "auto";
+		host.style.maxHeight = "620px";
+	}
+
 	const p = ctx.props ?? {};
 
 	const root = createRoot(container);

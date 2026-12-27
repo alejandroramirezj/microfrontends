@@ -847,6 +847,9 @@ export interface MatchedResortEvent {
 	summary: string;
 	sourceUrl?: string;
 	datesLabel?: string;
+	startDate?: string;
+	endDate?: string;
+	vibe?: "party" | "music" | "festival" | "sport";
 }
 
 function monthInRange(month: number, startMonth: number, endMonth: number): boolean {
@@ -874,6 +877,8 @@ export function pickMatchingEvents(
 			summary: ev.summary[lang],
 			sourceUrl: ev.sourceUrl || resort.eventsUrl,
 			datesLabel: ev.datesLabel?.[lang],
+			startDate: ev.startDate,
+			endDate: ev.endDate,
 		}));
 	}
 	if (resort.apresSkiSpots.length === 0) return [];

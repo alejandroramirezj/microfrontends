@@ -24,4 +24,20 @@ describe("chat progressive disclosure", () => {
 	it("keeps the default compact rows otherwise", () => {
 		assert.equal(detectChatFocus("Not sure where to ski from Geneva"), "default");
 	});
+
+	it("keeps the 3-card gallery on the first trip-planning turn even with snow and après-ski", () => {
+		assert.equal(
+			detectChatFocus(
+				"5 friends from Geneva, Jan 16-20, want good snow and fun après-ski",
+			),
+			"default",
+		);
+	});
+
+	it("switches to events only on a follow-up events question", () => {
+		assert.equal(
+			detectChatFocus("what events are on?", undefined, { isFollowUp: true }),
+			"events",
+		);
+	});
 });
