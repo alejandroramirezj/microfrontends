@@ -15,6 +15,8 @@ import {
 } from "./chat";
 import type { ApiProgressEvent } from "./progress";
 import { RESORTS_CATALOG, findCatalogResort } from "./resorts";
+import { apiError, langFromRequest, parseLang } from "./i18n";
+import { attachHonestTradeoffs } from "./tradeoffs";
 
 export interface Env {
 	ASSETS: Fetcher;
@@ -127,20 +129,6 @@ export default {
 		}
 
 		if (pathname === "/api/chat" && request.method === "POST") {
-			const clientIp =
-				request.headers.get("CF-Connecting-IP") ||
-				request.headers.get("X-Forwarded-For") ||
-				"anon";
-			if (!checkRateLimit(clientIp)) {
-				return Response.json(
-					{
-						error:
-							"Has alcanzado el límite temporal de consultas. Prueba en unos minutos.",
-					},
-					{ status: 429, headers: CORS_HEADERS },
-				);
-			}
-
 			let body: {
 				query?: string;
 				lang?: string;
@@ -154,9 +142,22 @@ export default {
 			try {
 				body = (await request.json()) as typeof body;
 			} catch {
+				const lang = langFromRequest(request, url);
 				return Response.json(
-					{ error: "JSON inválido" },
+					{ error: apiError(lang, "invalidJson") },
 					{ status: 400, headers: CORS_HEADERS },
+				);
+			}
+
+			const lang = parseLang(body.lang);
+			const clientIp =
+				request.headers.get("CF-Connecting-IP") ||
+				request.headers.get("X-Forwarded-For") ||
+				"anon";
+			if (!checkRateLimit(clientIp)) {
+				return Response.json(
+					{ error: apiError(lang, "rateLimit") },
+					{ status: 429, headers: CORS_HEADERS },
 				);
 			}
 
@@ -194,7 +195,7 @@ export default {
 								error:
 									err instanceof Error
 										? err.message
-										: "No pude completar la consulta en vivo.",
+										: apiError(parsed.lang, "streamFailed"),
 							});
 						} finally {
 							await writer.close();
@@ -234,12 +235,10 @@ export default {
 				1,
 				Math.min(16, Number.parseInt(url.searchParams.get("pax") || "5", 10) || 5),
 			);
-			const lang: "es" | "en" = url.searchParams.get("lang")?.startsWith("en")
-				? "en"
-				: "es";
+			const lang = langFromRequest(request, url);
 			if (!from || !to || !/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) {
 				return Response.json(
-					{ error: "Faltan from, to, start, end" },
+					{ error: apiError(lang, "missingQuoteParams") },
 					{ status: 400, headers: CORS_HEADERS },
 				);
 			}
@@ -249,7 +248,7 @@ export default {
 				findCatalogResort(to);
 			if (!resort) {
 				return Response.json(
-					{ error: "Estación no encontrada" },
+					{ error: apiError(lang, "resortNotFound") },
 					{ status: 404, headers: CORS_HEADERS },
 				);
 			}
@@ -271,15 +270,13 @@ export default {
 		if (pathname === "/api/skipass" && request.method === "GET") {
 			const resortName = url.searchParams.get("resort") || "";
 			const resort = findCatalogResort(resortName);
+			const lang = langFromRequest(request, url);
 			if (!resort) {
 				return Response.json(
-					{ error: "Estación no encontrada" },
+					{ error: apiError(lang, "resortNotFound") },
 					{ status: 404, headers: CORS_HEADERS },
 				);
 			}
-			const lang: "es" | "en" = url.searchParams.get("lang")?.startsWith("en")
-				? "en"
-				: "es";
 			const quote = await fetchSkiPassPrice({
 				resort,
 				lang,
@@ -302,9 +299,10 @@ export default {
 			const resortName =
 				body.resort || url.searchParams.get("resort") || "";
 			const resort = findCatalogResort(resortName);
+			const lang = langFromRequest(request, url);
 			if (!resort) {
 				return Response.json(
-					{ error: "Estación no encontrada" },
+					{ error: apiError(lang, "resortNotFound") },
 					{ status: 404, headers: CORS_HEADERS },
 				);
 			}
@@ -317,12 +315,6 @@ export default {
 		}
 
 		if (pathname === "/api/trips" && request.method === "POST") {
-			if (!env.ALPS2ALPS_TRIPS) {
-				return Response.json(
-					{ error: "Almacenamiento de dossiers no configurado" },
-					{ status: 503, headers: CORS_HEADERS },
-				);
-			}
 			let body: {
 				mode?: "single" | "compare";
 				lang?: string;
@@ -333,15 +325,23 @@ export default {
 			try {
 				body = (await request.json()) as typeof body;
 			} catch {
+				const lang = langFromRequest(request, url);
 				return Response.json(
-					{ error: "JSON inválido" },
+					{ error: apiError(lang, "invalidJson") },
 					{ status: 400, headers: CORS_HEADERS },
+				);
+			}
+			const lang = parseLang(body.lang);
+			if (!env.ALPS2ALPS_TRIPS) {
+				return Response.json(
+					{ error: apiError(lang, "storageMissing") },
+					{ status: 503, headers: CORS_HEADERS },
 				);
 			}
 			const trips = Array.isArray(body.trips) ? body.trips.slice(0, 3) : [];
 			if (trips.length === 0) {
 				return Response.json(
-					{ error: "Faltan opciones de viaje" },
+					{ error: apiError(lang, "missingTrips") },
 					{ status: 400, headers: CORS_HEADERS },
 				);
 			}
@@ -351,7 +351,7 @@ export default {
 					kv: env.ALPS2ALPS_TRIPS,
 					originBase: url.origin,
 					mode: body.mode === "compare" && trips.length > 1 ? "compare" : "single",
-					lang: body.lang?.toLowerCase().startsWith("en") ? "en" : "es",
+					lang,
 					verdict:
 						typeof body.verdict === "string" ? body.verdict.slice(0, 600) : "",
 					trips,
@@ -364,7 +364,7 @@ export default {
 				);
 			} catch {
 				return Response.json(
-					{ error: "No se pudo crear el dossier. Inténtalo de nuevo." },
+					{ error: apiError(lang, "dossierCreateFailed") },
 					{ status: 500, headers: CORS_HEADERS },
 				);
 			}
@@ -374,16 +374,17 @@ export default {
 		if (tripApiMatch) {
 			const id = tripApiMatch[1];
 			const subAction = tripApiMatch[3];
+			const reqLang = langFromRequest(request, url);
 			if (!env.ALPS2ALPS_TRIPS) {
 				return Response.json(
-					{ error: "KV no disponible" },
+					{ error: apiError(reqLang, "kvUnavailable") },
 					{ status: 503, headers: CORS_HEADERS },
 				);
 			}
 			const raw = await env.ALPS2ALPS_TRIPS.get(`trip:${id}`);
 			if (!raw) {
 				return Response.json(
-					{ error: "Dossier no encontrado o caducado" },
+					{ error: apiError(reqLang, "dossierMissing") },
 					{ status: 404, headers: CORS_HEADERS },
 				);
 			}
@@ -402,7 +403,7 @@ export default {
 				const choice = (voteBody.choice || "").trim().slice(0, 32);
 				if (!name || !choice) {
 					return Response.json(
-						{ error: "Indica tu nombre y tu voto" },
+						{ error: apiError(dossier.lang, "voteRequired") },
 						{ status: 400, headers: CORS_HEADERS },
 					);
 				}
@@ -452,7 +453,7 @@ export default {
 						};
 					}),
 				);
-				dossier.trips = refreshed;
+				dossier.trips = attachHonestTradeoffs(refreshed, dossier.lang);
 				dossier.lastQuotedAt = new Date().toISOString();
 				await env.ALPS2ALPS_TRIPS.put(`trip:${id}`, JSON.stringify(dossier), {
 					expirationTtl: 14 * 24 * 3600,
@@ -482,14 +483,23 @@ export default {
 						const verifiedPp =
 							transferPp + (first.rental.pricePerPersonEur ?? 0);
 
+						const isEn = dossier.lang === "en";
 						const ogTitle =
 							dossier.mode === "compare"
-								? `Votación Alpes (${first.startDate} → ${first.endDate}) · ${dossier.trips.map((t) => t.resortName).join(" vs ")}`
-								: `Escapada a ${first.resortName} · ${verifiedPp.toFixed(2)} €/persona Alps2Alps (${first.groupSize} amigos)`;
+								? isEn
+									? `Alps vote (${first.startDate} → ${first.endDate}) · ${dossier.trips.map((t) => t.resortName).join(" vs ")}`
+									: `Votación Alpes (${first.startDate} → ${first.endDate}) · ${dossier.trips.map((t) => t.resortName).join(" vs ")}`
+								: isEn
+									? `${first.resortName} ski trip · €${verifiedPp.toFixed(2)}/person Alps2Alps (${first.groupSize} friends)`
+									: `Escapada a ${first.resortName} · ${verifiedPp.toFixed(2)} €/persona Alps2Alps (${first.groupSize} amigos)`;
 						const ogDesc =
 							dossier.mode === "compare"
-								? `Compara precios reales de transfer Alps2Alps, alquiler y nieve en vivo, y vota tu estación favorita.`
-								: `Transfer Alps2Alps, alquiler de esquís, nieve en vivo (${first.snow.snow7dCm ?? 0} cm, previsión próximos 7 días) y confirmación del grupo.`;
+								? isEn
+									? `Compare live Alps2Alps transfer and rental prices plus the next 7 days snow forecast, then vote for your resort.`
+									: `Compara precios reales de transfer Alps2Alps, alquiler y nieve en vivo, y vota tu estación favorita.`
+								: isEn
+									? `Alps2Alps transfer, ski rental, next 7 days snow forecast (${first.snow.snow7dCm ?? 0} cm) and group confirmation.`
+									: `Transfer Alps2Alps, alquiler de esquís, nieve en vivo (${first.snow.snow7dCm ?? 0} cm, previsión próximos 7 días) y confirmación del grupo.`;
 						const ogTags = `
     <meta property="og:type" content="website" />
     <meta property="og:title" content="${escapeHtmlAttr(ogTitle)}" />

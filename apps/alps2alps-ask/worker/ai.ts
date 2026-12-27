@@ -9,6 +9,12 @@ import {
 	pickFallbackResorts,
 	resolveArrivalAirport,
 } from "./resorts";
+import { looksSpanish } from "./i18n";
+import {
+	attachHonestTradeoffs,
+	eventsDigest,
+	wantsVibeOrEvents,
+} from "./tradeoffs";
 
 export type PlannerIntent =
 	| "compare_resorts"
@@ -346,6 +352,7 @@ Rules:
 - If the user pastes a WhatsApp poll, count the winning date window and explain in pollNote (${lang === "en" ? "English" : "Spanish"}).
 - Choose action="quote" whenever airport, dates, group size, named resorts, or a starter mode is present.
 - ONLY choose action="clarify" on bare greetings or when the user is about to paste a poll without including it.
+- Reply fields clarifyReply and pollNote MUST be in ${lang === "en" ? "English" : "Spanish"} only.
 - Return ONLY valid JSON.`;
 
 	const userPayload = `Today: ${todayIso}\nPrevious state: ${JSON.stringify(tripState)}\nUser message: ${query}`;
@@ -534,7 +541,9 @@ Rules:
 			action,
 			intent,
 			clarifyReply:
-				typeof parsed.clarifyReply === "string" && parsed.clarifyReply.trim()
+				typeof parsed.clarifyReply === "string" &&
+				parsed.clarifyReply.trim() &&
+				!(lang === "en" && looksSpanish(parsed.clarifyReply))
 					? parsed.clarifyReply.trim()
 					: fallback.clarifyReply,
 			pollNote:
@@ -596,12 +605,15 @@ export async function rankTripsAndBuildVerdict(params: {
 
 	if (successful.length === 0) {
 		return {
-			rankedTrips: trips.map((t) => ({
-				...t,
-				recommended: false,
-				unavailable: true,
-				badgeLabel: isEn ? "Transfer unavailable" : "Transfer no disponible",
-			})),
+			rankedTrips: attachHonestTradeoffs(
+				trips.map((t) => ({
+					...t,
+					recommended: false,
+					unavailable: true,
+					badgeLabel: isEn ? "Transfer unavailable" : "Transfer no disponible",
+				})),
+				lang,
+			),
 			recommendedId: null,
 			verdict:
 				lang === "en"
@@ -677,7 +689,11 @@ export async function rankTripsAndBuildVerdict(params: {
 		badgeLabel: isEn ? "Transfer unavailable" : "Transfer no disponible",
 	}));
 
-	const annotated = [...annotatedSuccess, ...annotatedFailed];
+	const annotated = attachHonestTradeoffs(
+		[...annotatedSuccess, ...annotatedFailed],
+		lang,
+	);
+	const winnerCard = annotated.find((t) => t.resortId === winner.resortId) ?? annotated[0];
 	const wPrice =
 		winner.transfer.totalPriceEur !== null
 			? formatEur(winner.transfer.totalPriceEur, lang)
@@ -693,10 +709,13 @@ export async function rankTripsAndBuildVerdict(params: {
 			: ` desde ${winner.originLabel}`
 		: "";
 	const airportLabel = winner.airportCode || tripState.arrivalAirport || "";
+	const vibeNote = wantsVibeOrEvents(userQuery)
+		? ` ${eventsDigest(annotated, lang)}`
+		: "";
 
 	const fallbackVerdict = isEn
-		? `${pollNote ? `${pollNote} ` : ""}For ${winner.groupSize} arriving at ${airportLabel}${fromLabel} (${winner.startDate} to ${winner.endDate}), I recommend **${winner.resortName}**: live Alps2Alps transfer ${wPrice ?? "unavailable"} and ${wSnowText} in the next 7 days forecast.`
-		: `${pollNote ? `${pollNote} ` : ""}Para ${winner.groupSize} llegando a ${airportLabel}${fromLabel} (${winner.startDate} al ${winner.endDate}), os recomiendo **${winner.resortName}**: transfer Alps2Alps en vivo ${wPrice ?? "no disponible"} y ${wSnowText} en la previsión de los próximos 7 días.`;
+		? `${pollNote ? `${pollNote} ` : ""}For ${winner.groupSize} arriving at ${airportLabel}${fromLabel} (${winner.startDate} to ${winner.endDate}), I recommend **${winner.resortName}**: live Alps2Alps transfer ${wPrice ?? "unavailable"} and ${wSnowText} in the next 7 days forecast. ${winnerCard.honestTradeoff ?? ""}${vibeNote}`
+		: `${pollNote ? `${pollNote} ` : ""}Para ${winner.groupSize} llegando a ${airportLabel}${fromLabel} (${winner.startDate} al ${winner.endDate}), os recomiendo **${winner.resortName}**: transfer Alps2Alps en vivo ${wPrice ?? "no disponible"} y ${wSnowText} en la previsión de los próximos 7 días. ${winnerCard.honestTradeoff ?? ""}${vibeNote}`;
 
 	if (!ai) {
 		return {
@@ -717,7 +736,10 @@ export async function rankTripsAndBuildVerdict(params: {
 				t.rental.pricePerPersonEur !== null
 					? `${formatEur(t.rental.pricePerPersonEur, lang)}/p`
 					: "unavailable";
-			return `${i + 1}. ${t.resortName} [${t.badgeLabel}] | airport:${t.airportCode} (${t.transfer.durationMinutes}m) | transfer:${transfer} | rental:${rental} | verifiedPp:${verified ?? "n/a"} | snowNext7d:${t.snow.snow7dCm ?? 0}cm | unavailable:${Boolean(t.unavailable)} | earlyPickup:${t.earlyFlightWarning?.estimatedPickupTime ?? "none"}`;
+			const events = (t.matchingEvents ?? [])
+				.map((ev) => `${ev.name}${ev.datesLabel ? ` (${ev.datesLabel})` : ""}`)
+				.join("; ") || "none dated";
+			return `${i + 1}. ${t.resortName} [${t.badgeLabel}] | airport:${t.airportCode} (${t.transfer.durationMinutes}m) | transfer:${transfer} | rental:${rental} | verifiedPp:${verified ?? "n/a"} | snowNext7d:${t.snow.snow7dCm ?? 0}cm | unavailable:${Boolean(t.unavailable)} | earlyPickup:${t.earlyFlightWarning?.estimatedPickupTime ?? "none"} | tradeoff:${t.honestTradeoff ?? ""} | events:${events} | apres:${(t.apresSkiSpots ?? []).slice(0, 3).join(", ")}`;
 		})
 		.join("\n");
 
@@ -729,8 +751,8 @@ export async function rankTripsAndBuildVerdict(params: {
 					{
 						role: "system",
 						content: isEn
-							? `Write a crisp 2-sentence recommendation in English based ONLY on the verified live quotes below. Name the #1 recommended resort in **bold**. Never recommend a resort marked unavailable. Snow figures are the NEXT 7 DAYS FORECAST, never "last 7 days" and never the trip dates if those dates are weeks away. NEVER invent numbers.`
-							: `Escribe una recomendación corta de 2 frases en español basada ÚNICAMENTE en las cotizaciones reales. Destaca la #1 en **negrita**. Nunca recomiendes una estación marcada unavailable. Las cifras de nieve son la PREVISIÓN DE LOS PRÓXIMOS 7 DÍAS, nunca "los últimos 7 días" ni la previsión de un viaje dentro de semanas. NUNCA inventes cifras.`,
+							? `You are a sharp, honest friend helping a group pick where and when to ski. Reply ONLY in English. Write 2-3 sentences based ONLY on the verified live quotes below. Name the #1 recommended resort in **bold**. Never hide drawbacks: mention the #1 trade-off (especially transfer time vs trip length) with real minutes and euros. If the user asked about party, après-ski or events, name the dated events from the facts. Never recommend a resort marked unavailable. Snow figures are the NEXT 7 DAYS FORECAST, never "last 7 days" and never the trip dates if those dates are weeks away. NEVER invent numbers.`
+							: `Eres un amigo sincero que ayuda a un grupo a decidir dónde y cuándo esquiar. Responde SOLO en español. Escribe 2-3 frases basadas ÚNICAMENTE en las cotizaciones reales. Destaca la #1 en **negrita**. Nunca ocultes pegas: menciona el trade-off de la #1 (sobre todo transfer vs duración del viaje) con minutos y euros reales. Si preguntan por fiesta, après-ski o eventos, nombra los eventos fechados. Nunca recomiendes una estación unavailable. Las cifras de nieve son la PREVISIÓN DE LOS PRÓXIMOS 7 DÍAS, nunca "los últimos 7 días" ni la previsión de un viaje dentro de semanas. NUNCA inventes cifras.`,
 					},
 					{
 						role: "user",
@@ -764,10 +786,23 @@ export async function rankTripsAndBuildVerdict(params: {
 		if (/últimos 7 días|last 7 days/i.test(aiText)) {
 			aiText = fallbackVerdict;
 		}
+		if (isEn && looksSpanish(aiText)) {
+			aiText = fallbackVerdict;
+		}
+		if (!isEn && /\b(the|and|with|from|your)\b/i.test(aiText) && !/[áéíóúñ¿¡]/i.test(aiText) && aiText.length > 40) {
+			// keep Spanish fallback if the model answered in English
+			if (!/\b(para|desde|os recomiendo|transfer)\b/i.test(aiText)) {
+				aiText = fallbackVerdict;
+			}
+		}
+		let verdict = aiText.length > 25 ? aiText : fallbackVerdict;
+		if (wantsVibeOrEvents(userQuery) && !/event|festival|après|apres|fiesta|ambiente/i.test(verdict)) {
+			verdict = `${verdict} ${eventsDigest(annotated, lang)}`;
+		}
 		return {
 			rankedTrips: annotated,
 			recommendedId: winner.resortId,
-			verdict: aiText.length > 25 ? aiText : fallbackVerdict,
+			verdict,
 		};
 	} catch {
 		return {

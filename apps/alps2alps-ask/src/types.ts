@@ -98,10 +98,26 @@ export interface TripOptionCard {
 	elevationM?: number;
 	pisteKm?: number;
 	apresSkiSpots?: string[];
-	matchingEvent?: { name: string; summary: string } | null;
+	matchingEvent?: {
+		name: string;
+		summary: string;
+		sourceUrl?: string;
+		datesLabel?: string;
+	} | null;
+	matchingEvents?: Array<{
+		name: string;
+		summary: string;
+		sourceUrl?: string;
+		datesLabel?: string;
+	}>;
+	honestTradeoff?: string;
 	pisteMapUrl?: string;
 	pistesVideoUrl?: string;
 	apresSkiVideoUrl?: string;
+	pistesVideoId?: string;
+	apresSkiVideoId?: string;
+	webcamUrl?: string;
+	eventsUrl?: string;
 	apresSkiScore?: 1 | 2 | 3;
 	recommended?: boolean;
 	badgeLabel?: string;

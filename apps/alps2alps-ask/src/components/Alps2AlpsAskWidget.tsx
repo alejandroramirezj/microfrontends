@@ -291,15 +291,19 @@ export function Alps2AlpsAskWidget({
 
 				const contentType = res.headers.get("Content-Type") || "";
 				if (contentType.includes("text/event-stream") && res.body) {
-					const data = await readChatSse(res, (event: ApiProgressEvent) => {
-						setMessages((prev) =>
-							prev.map((m) =>
-								m.id === assistantId
-									? { ...m, progress: [...(m.progress ?? []), event] }
-									: m,
-							),
-						);
-					});
+					const data = await readChatSse(
+						res,
+						(event: ApiProgressEvent) => {
+							setMessages((prev) =>
+								prev.map((m) =>
+									m.id === assistantId
+										? { ...m, progress: [...(m.progress ?? []), event] }
+										: m,
+								),
+							);
+						},
+						locale,
+					);
 					applyResult(data);
 				} else {
 					const data = (await res.json()) as ChatApiResponse;
@@ -562,6 +566,8 @@ export function Alps2AlpsAskWidget({
 				aria-labelledby="alps-planner-title"
 				onCancel={(e) => {
 					e.preventDefault();
+					const nestedOpen = dialogRef.current?.querySelector("dialog[open]");
+					if (nestedOpen) return;
 					setExpanded(false);
 				}}
 				onClick={(e) => {
