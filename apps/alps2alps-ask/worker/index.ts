@@ -414,9 +414,9 @@ export default {
 		if (tripPageMatch && request.method === "GET") {
 			const id = tripPageMatch[1];
 			const assetUrl = new URL(request.url);
-			assetUrl.pathname = "/index.html";
-			const htmlRes = await env.ASSETS.fetch(new Request(assetUrl, request));
-			let html = await htmlRes.text();
+			assetUrl.pathname = "/";
+			const htmlRes = await env.ASSETS.fetch(new Request(assetUrl, { method: "GET" }));
+			let html = (await htmlRes.text()).replace(/(src|href)="\.\/assets\//g, '$1="/assets/');
 
 			if (env.ALPS2ALPS_TRIPS) {
 				const raw = await env.ALPS2ALPS_TRIPS.get(`trip:${id}`);
