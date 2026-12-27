@@ -2,3 +2,8 @@
 # el Worker consulta vuelos y hoteles reales en Google Flights / Google Hotels con caché de 24h.
 # Si se deja vacío, muestra una estimación orientativa etiquetada + enlaces directos pre-rellenados.
 SERPAPI_API_KEY=
+
+# Opcional: FIRECRAWL_API_KEY (wrangler secret put FIRECRAWL_API_KEY) activa el scrape
+# de precios de forfait por estación, cacheados 7 días en KV. Sin clave, el chat sigue
+# funcionando y omite el forfait. El scrape tiene timeout corto para no bloquear el chat.
+FIRECRAWL_API_KEY=

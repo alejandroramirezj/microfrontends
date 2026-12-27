@@ -1,22 +1,46 @@
+export type PlannerIntent = "compare_resorts" | "compare_days" | "group_share";
+
+export type ApiProvider =
+	| "alps2alps_booking"
+	| "alps2alps_rental"
+	| "snow"
+	| "firecrawl_skipass";
+
+export type ApiStatus = "running" | "done" | "cached" | "error";
+
+export interface ApiProgressEvent {
+	provider: ApiProvider;
+	status: ApiStatus;
+	latencyMs?: number;
+	message: string;
+	resortId?: string;
+}
+
 export interface TransferQuote {
 	live: boolean;
+	cached?: boolean;
 	totalPriceEur: number | null;
 	vehicleName: string | null;
+	vehicleTypeId?: number | null;
 	maxPassengers: number | null;
 	durationMinutes: number;
 	distanceKm: number | null;
 	returnPickupTime: string | null;
 	quoteUrl: string;
 	bookingUrl: string;
+	fromCode?: string | null;
+	toCode?: string | null;
 	note?: string;
 }
 
 export interface RentalQuote {
 	live: boolean;
+	cached?: boolean;
 	pricePerPersonEur: number | null;
 	inStorePriceEur: number | null;
 	packName: string | null;
 	composition: string | null;
+	shopCount?: number | null;
 	quoteUrl: string;
 	bookingUrl: string;
 	note?: string;
@@ -36,6 +60,7 @@ export interface SnowData {
 	tempMinC: number | null;
 	tempMaxC: number | null;
 	summary: string;
+	forecastLabel?: string;
 	daily?: DailySnowPoint[];
 }
 
@@ -52,6 +77,15 @@ export interface EarlyFlightWarning {
 	triggered: boolean;
 	estimatedPickupTime: string;
 	message: string;
+}
+
+export interface SkiPassQuote {
+	available: boolean;
+	cached: boolean;
+	pricePerDayEur: number | null;
+	passName: string | null;
+	sourceUrl: string | null;
+	label: string;
 }
 
 export interface TripOptionCard {
@@ -71,6 +105,7 @@ export interface TripOptionCard {
 	apresSkiScore?: 1 | 2 | 3;
 	recommended?: boolean;
 	badgeLabel?: string;
+	unavailable?: boolean;
 	airportName: string;
 	airportCode: string;
 	originLabel: string;
@@ -83,17 +118,56 @@ export interface TripOptionCard {
 	transfer: TransferQuote;
 	rental: RentalQuote;
 	snow: SnowData;
+	skiPass?: SkiPassQuote;
 	stayAndFlights: StayAndFlightsQuote;
 	earlyFlightWarning: EarlyFlightWarning | null;
 }
 
+export interface DayQuote {
+	startDate: string;
+	endDate: string;
+	weekdayLabel: string;
+	totalPriceEur: number | null;
+	perPersonEur: number | null;
+	vehicleName: string | null;
+	vehicleTypeId: number | null;
+	quoteUrl: string;
+	bookingUrl: string;
+	live: boolean;
+	error?: string;
+}
+
+export interface DayComparison {
+	resortId: string;
+	resortName: string;
+	airportCode: string;
+	groupSize: number;
+	vehicleClass: string | null;
+	days: DayQuote[];
+	cheapestStartDate: string | null;
+	savingsTotalEur: number | null;
+	savingsPerPersonEur: number | null;
+	cheapestBookingUrl: string | null;
+	cheapestQuoteUrl: string | null;
+}
+
+export interface ChatSharePayload {
+	dossierId: string;
+	dossierUrl: string;
+	quoteUrl: string | null;
+	whatsappUrl: string;
+}
+
 export interface TripState {
 	origin?: string;
+	arrivalAirport?: string;
 	startDate?: string;
 	endDate?: string;
 	nights?: number;
 	groupSize?: number;
 	priority?: "balanced" | "budget" | "short-transfer" | "apres-ski" | "powder";
+	intent?: PlannerIntent;
+	namedResorts?: string[];
 	lastResortIds?: string[];
 }
 
@@ -102,9 +176,13 @@ export interface ChatMessage {
 	role: "user" | "assistant";
 	content: string;
 	trips?: TripOptionCard[];
+	dayComparison?: DayComparison | null;
+	share?: ChatSharePayload | null;
 	quickReplies?: string[];
+	progress?: ApiProgressEvent[];
 	loading?: boolean;
 	error?: boolean;
+	retryQuery?: string;
 }
 
 export interface TripVote {
@@ -127,11 +205,21 @@ export interface StoredTripDossier {
 
 export interface ChatApiResponse {
 	action: "clarify" | "quote";
+	intent?: PlannerIntent;
 	message: string;
 	recommendedId?: string | null;
 	tripState: TripState;
 	trips: TripOptionCard[];
+	dayComparison?: DayComparison | null;
+	share?: ChatSharePayload | null;
 	quickReplies: string[];
 	sessionId: string;
+	error?: string;
+}
+
+export interface QuoteApiResponse {
+	transfer: TransferQuote;
+	rental: RentalQuote;
+	groupSize: number;
 	error?: string;
 }

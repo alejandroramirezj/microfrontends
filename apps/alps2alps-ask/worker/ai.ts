@@ -1,9 +1,19 @@
-import type { TripOptionCard } from "./apis";
+import type { DayComparison, TripOptionCard } from "./apis";
+import { formatEur } from "./progress";
 import {
 	RESORTS_CATALOG,
 	type TripPriority,
+	extractArrivalAirportFromQuery,
+	extractDepartureCityFromQuery,
+	extractNamedResortsFromQuery,
 	pickFallbackResorts,
+	resolveArrivalAirport,
 } from "./resorts";
+
+export type PlannerIntent =
+	| "compare_resorts"
+	| "compare_days"
+	| "group_share";
 
 export interface ChatTurn {
 	role: "user" | "assistant";
@@ -12,20 +22,26 @@ export interface ChatTurn {
 
 export interface TripState {
 	origin?: string;
+	arrivalAirport?: string;
 	startDate?: string; // YYYY-MM-DD
 	endDate?: string; // YYYY-MM-DD
 	nights?: number;
 	groupSize?: number;
 	priority?: TripPriority;
+	intent?: PlannerIntent;
+	namedResorts?: string[];
 	lastResortIds?: string[];
 }
 
 export interface PlannerExtraction {
 	action: "clarify" | "quote";
+	intent: PlannerIntent;
 	clarifyReply: string;
 	pollNote?: string;
 	tripState: TripState;
-	resortIds: string[]; // Always 3 when action === "quote"
+	resortIds: string[];
+	namedResorts: string[];
+	compareDates: string[];
 	quickReplies: string[];
 }
 
@@ -42,6 +58,16 @@ function addDays(isoDate: string, days: number): string {
 	return d.toISOString().slice(0, 10);
 }
 
+function weekdayUtc(isoDate: string): number {
+	return new Date(`${isoDate}T12:00:00Z`).getUTCDay();
+}
+
+function nextWeekdayOnOrAfter(isoDate: string, weekday: number): string {
+	const current = weekdayUtc(isoDate);
+	const diff = (weekday - current + 7) % 7;
+	return addDays(isoDate, diff);
+}
+
 function nextUpcomingSkiDates(monthHint?: number, nights = 4): {
 	startDate: string;
 	endDate: string;
@@ -52,17 +78,49 @@ function nextUpcomingSkiDates(monthHint?: number, nights = 4): {
 	if (month > 12) {
 		month -= 12;
 		year += 1;
-	}
-	if (month < now.getUTCMonth() + 1) {
+	} else if (month < now.getUTCMonth() + 1) {
 		year += 1;
 	}
 	const probe = new Date(Date.UTC(year, month - 1, 12, 12, 0, 0));
-	const dow = probe.getUTCDay();
-	const diffToThu = (4 - dow + 7) % 7;
-	probe.setUTCDate(probe.getUTCDate() + diffToThu);
-	const startDate = probe.toISOString().slice(0, 10);
+	const startDate = nextWeekdayOnOrAfter(probe.toISOString().slice(0, 10), 6);
 	const endDate = addDays(startDate, Math.max(2, Math.min(10, nights)));
 	return { startDate, endDate };
+}
+
+export function detectIntent(query: string, prev?: TripState): PlannerIntent {
+	const norm = query
+		.toLowerCase()
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "");
+	if (
+		/\b(whatsapp|enlace|link|votar|votacion|dossier|decidir en grupo|group decision|shareable|compart)\b/.test(
+			norm,
+		)
+	) {
+		return "group_share";
+	}
+	if (
+		/\b(que dia|which day|cheapest day|sabado|saturday|lunes|monday|entre semana|weekday|mas barato el|sale mejor)\b/.test(
+			norm,
+		)
+	) {
+		return "compare_days";
+	}
+	if (
+		/\b(donde esquiar|where to ski|no se donde|not sure where|comparar estaciones|compare resorts)\b/.test(
+			norm,
+		)
+	) {
+		return "compare_resorts";
+	}
+	return prev?.intent ?? "compare_resorts";
+}
+
+function saturdayMondayAround(startDate: string, nights: number): string[] {
+	const saturday = nextWeekdayOnOrAfter(startDate, 6);
+	const monday = addDays(saturday, 2);
+	const extra = [addDays(saturday, 1), addDays(saturday, 3)];
+	return Array.from(new Set([saturday, monday, ...extra])).slice(0, 4);
 }
 
 function deterministicFallbackParse(
@@ -76,25 +134,22 @@ function deterministicFallbackParse(
 		.replace(/[\u0300-\u036f]/g, "");
 
 	const nextState: TripState = { ...prev };
+	const intent = detectIntent(query, prev);
+	nextState.intent = intent;
 
-	for (const city of [
-		"madrid",
-		"barcelona",
-		"malaga",
-		"valencia",
-		"bilbao",
-		"sevilla",
-		"alicante",
-		"lisboa",
-		"londres",
-		"london",
-		"paris",
-	]) {
-		if (norm.includes(city)) {
-			nextState.origin = city.charAt(0).toUpperCase() + city.slice(1);
-			break;
-		}
+	const airportFromQuery = extractArrivalAirportFromQuery(query);
+	if (airportFromQuery?.iata) {
+		nextState.arrivalAirport = airportFromQuery.iata;
+	} else if (prev.arrivalAirport) {
+		nextState.arrivalAirport = prev.arrivalAirport;
 	}
+
+	const departure = extractDepartureCityFromQuery(query);
+	if (departure) nextState.origin = departure;
+	else if (prev.origin) nextState.origin = prev.origin;
+
+	const namedResorts = extractNamedResortsFromQuery(query);
+	if (namedResorts.length > 0) nextState.namedResorts = namedResorts;
 
 	const paxMatch =
 		norm.match(/\b(\d{1,2})\s*(?:amigos|personas|pax|esquiadores|friends|people)\b/) ||
@@ -136,7 +191,10 @@ function deterministicFallbackParse(
 	if (isoMatches && isoMatches.length >= 2) {
 		nextState.startDate = isoMatches[0];
 		nextState.endDate = isoMatches[1];
-	} else if (monthHint || (!nextState.startDate && (nextState.origin || nextState.groupSize))) {
+	} else if (isoMatches && isoMatches.length === 1) {
+		nextState.startDate = isoMatches[0];
+		nextState.endDate = addDays(isoMatches[0], nextState.nights ?? 4);
+	} else if (monthHint || (!nextState.startDate && (nextState.arrivalAirport || nextState.groupSize || nextState.origin))) {
 		const dates = nextUpcomingSkiDates(monthHint, nextState.nights ?? 4);
 		nextState.startDate = dates.startDate;
 		nextState.endDate = dates.endDate;
@@ -154,7 +212,6 @@ function deterministicFallbackParse(
 		nextState.priority = "balanced";
 	}
 
-	// Only clarify if user explicitly says they're about to paste WhatsApp dates without giving them yet
 	if (
 		/\b(te pego|pego las fechas|paste our whatsapp|paste.*poll)\b/.test(norm) &&
 		query.length < 75 &&
@@ -162,55 +219,67 @@ function deterministicFallbackParse(
 	) {
 		return {
 			action: "clarify",
+			intent,
 			clarifyReply:
 				lang === "en"
 					? "Paste your WhatsApp poll or messages right here. I'll count which weekend has the most votes and pull live Alps2Alps quotes for your group."
-					: "Pega aquí tal cual los mensajes o la encuesta de WhatsApp. Cuento qué finde tiene más votos y os cotizo 3 opciones reales en Alps2Alps al momento.",
+					: "Pega aquí tal cual los mensajes o la encuesta de WhatsApp. Cuento qué finde tiene más votos y os cotizo opciones reales en Alps2Alps al momento.",
 			tripState: nextState,
 			resortIds: [],
+			namedResorts,
+			compareDates: [],
 			quickReplies:
 				lang === "en"
 					? [
-							"5 friends from Madrid, 4 days in March, good après-ski",
-							"Short getaway from Málaga, minimal driving",
+							"Not sure where to ski from Geneva",
+							"Which day is cheapest: Saturday vs Monday?",
+							"Group decision: WhatsApp voting link",
 						]
 					: [
-							"5 amigos desde Madrid, 4 días en marzo, buen après-ski",
-							"Escapada corta desde Málaga con poco coche",
+							"No sé dónde esquiar desde Ginebra",
+							"¿Qué día me sale mejor: sábado o lunes?",
+							"Decidir en grupo: enlace para WhatsApp",
 						],
 		};
 	}
 
 	const hasEnough = Boolean(
-		nextState.origin ||
+		nextState.arrivalAirport ||
+			nextState.origin ||
 			nextState.groupSize ||
 			nextState.startDate ||
+			namedResorts.length > 0 ||
+			intent !== "compare_resorts" ||
 			nextState.priority !== "balanced",
 	);
 	if (!hasEnough) {
 		return {
 			action: "clarify",
+			intent,
 			clarifyReply:
 				lang === "en"
-					? "Tell me your departure city, rough dates, group size, and what matters most (budget, short transfer, or après-ski)."
-					: "Dime desde qué ciudad salís, fechas aproximadas, cuántos sois y qué priorizáis (precio, poco transfer o fiesta).",
+					? "Tell me the arrival airport, dates and group size. I will not assume a departure city."
+					: "Dime el aeropuerto de llegada, fechas y cuántos sois. No asumo ciudad de salida.",
 			tripState: nextState,
 			resortIds: [],
+			namedResorts,
+			compareDates: [],
 			quickReplies:
 				lang === "en"
 					? [
-							"5 friends from Madrid, 4 days in March, good après-ski",
-							"Short getaway from Málaga, minimal driving",
+							"Not sure where to ski from Geneva, 5 people, March",
+							"Which day is cheapest from GVA to Chamonix?",
+							"Group decision for 5 friends",
 						]
 					: [
-							"5 amigos desde Madrid, 4 días en marzo, buen après-ski",
-							"Escapada corta desde Málaga con poco coche",
+							"No sé dónde esquiar desde Ginebra, 5 personas, marzo",
+							"¿Qué día me sale mejor de GVA a Chamonix?",
+							"Decidir en grupo para 5 amigos",
 						],
 		};
 	}
 
 	if (!nextState.groupSize) nextState.groupSize = 5;
-	if (!nextState.origin) nextState.origin = "Madrid";
 	if (!nextState.nights) nextState.nights = 4;
 	if (!nextState.startDate || !nextState.endDate) {
 		const dates = nextUpcomingSkiDates(monthHint, nextState.nights);
@@ -218,32 +287,39 @@ function deterministicFallbackParse(
 		nextState.endDate = dates.endDate;
 	}
 
-	const wantsFreshSet = /\b(mas barato|menos transfer|mas fiesta|otras|otra|cheaper|shorter|more)\b/.test(
-		norm,
-	);
-	const picked = pickFallbackResorts(
-		nextState.priority ?? "balanced",
-		wantsFreshSet ? prev.lastResortIds ?? [] : [],
+	const airport = resolveArrivalAirport(nextState.arrivalAirport);
+	const catalogForAirport = airport?.iata
+		? RESORTS_CATALOG.filter((r) => r.airportCode === airport.iata)
+		: [];
+	const picked = (
+		catalogForAirport.length >= 2
+			? catalogForAirport
+			: pickFallbackResorts(nextState.priority ?? "balanced", prev.lastResortIds ?? [])
 	).slice(0, 3);
+
+	const compareDates =
+		intent === "compare_days"
+			? saturdayMondayAround(nextState.startDate, nextState.nights)
+			: [];
 
 	return {
 		action: "quote",
+		intent,
 		clarifyReply: "",
 		tripState: {
 			...nextState,
 			lastResortIds: picked.map((r) => r.id),
 		},
 		resortIds: picked.map((r) => r.id),
+		namedResorts,
+		compareDates,
 		quickReplies:
 			lang === "en"
-				? ["Cheaper", "Shorter transfer", "We are 6", "More après-ski"]
-				: ["Más barato", "Menos transfer", "Somos 6", "Más fiesta"],
+				? ["Saturday vs Monday", "We are 6", "Share WhatsApp link"]
+				: ["Sábado vs lunes", "Somos 6", "Enlace para WhatsApp"],
 	};
 }
 
-/**
- * PHASE 1: Extract intent, WhatsApp poll winner (if pasted), trip parameters, and 3 candidate resorts.
- */
 export async function runPlannerExtraction(params: {
 	query: string;
 	history: ChatTurn[];
@@ -258,14 +334,18 @@ export async function runPlannerExtraction(params: {
 
 	const todayIso = new Date().toISOString().slice(0, 10);
 
-	const systemPrompt = `You are Phase 1 of an Alpine group ski trip planner. Extract structured trip intent and pick EXACTLY 3 distinct resort IDs from this catalog:
+	const systemPrompt = `You are Phase 1 of an Alpine group ski trip planner. Extract structured trip intent.
+Catalog:
 ${RESORT_SUMMARY_LINE}
 
 Rules:
-- If the user pastes a WhatsApp poll or group chat with multiple dates/votes, count which date window has the most attendees, set startDate/endDate/groupSize to that winning option, and explain briefly in "pollNote" (in ${lang === "en" ? "English" : "Spanish"}).
-- Choose action="quote" IMMEDIATELY whenever origin, month/dates, group size, OR priority is present (pick a concrete future Thursday–Monday window if only a month is given).
-- ONLY choose action="clarify" on bare greetings or when the user says they are about to paste a WhatsApp poll without including it yet.
-- Always return 3 distinct resortIds for action="quote" so the user gets a balanced 3-card comparison (1 best fit + 2 strong trade-offs).
+- Detect intent: compare_resorts (where to ski), compare_days (which day is cheapest), group_share (WhatsApp voting link).
+- arrivalAirport is the ARRIVAL airport in the Alps (GVA, GNB, LYS, INN, SZG, BGY, MXP...). If the user says "from Geneva/Ginebra/saliendo desde Ginebra", that is the arrival airport, NEVER a Spanish departure city.
+- origin is OPTIONAL departure city for flights (Madrid, Barcelona...). NEVER invent Madrid if the user did not say it.
+- If the user names resorts outside the catalog (Verbier, Zermatt, Val Thorens), put those names in namedResorts.
+- If the user pastes a WhatsApp poll, count the winning date window and explain in pollNote (${lang === "en" ? "English" : "Spanish"}).
+- Choose action="quote" whenever airport, dates, group size, named resorts, or a starter mode is present.
+- ONLY choose action="clarify" on bare greetings or when the user is about to paste a poll without including it.
 - Return ONLY valid JSON.`;
 
 	const userPayload = `Today: ${todayIso}\nPrevious state: ${JSON.stringify(tripState)}\nUser message: ${query}`;
@@ -282,7 +362,7 @@ Rules:
 			{
 				messages,
 				temperature: 0.1,
-				max_tokens: 240,
+				max_tokens: 320,
 				response_format: {
 					type: "json_schema",
 					json_schema: {
@@ -291,9 +371,14 @@ Rules:
 							type: "object",
 							properties: {
 								action: { type: "string", enum: ["clarify", "quote"] },
+								intent: {
+									type: "string",
+									enum: ["compare_resorts", "compare_days", "group_share"],
+								},
 								clarifyReply: { type: "string" },
 								pollNote: { type: "string" },
 								origin: { type: "string" },
+								arrivalAirport: { type: "string" },
 								startDate: { type: "string" },
 								endDate: { type: "string" },
 								nights: { type: "integer" },
@@ -312,15 +397,19 @@ Rules:
 									type: "array",
 									items: { type: "string" },
 								},
+								namedResorts: {
+									type: "array",
+									items: { type: "string" },
+								},
 							},
-							required: ["action", "resortIds"],
+							required: ["action", "intent"],
 						},
 					},
 				},
 			},
 			{
 				extraHeaders: {
-					"x-session-affinity": `alps2alps-extract-${lang}-v2`,
+					"x-session-affinity": `alps2alps-extract-${lang}-v4`,
 				},
 			},
 		)) as { response?: string | Record<string, unknown> };
@@ -339,6 +428,18 @@ Rules:
 			parsed.action === "clarify" && fallback.action === "clarify"
 				? "clarify"
 				: "quote";
+		const intent: PlannerIntent =
+			parsed.intent === "compare_days" ||
+			parsed.intent === "group_share" ||
+			parsed.intent === "compare_resorts"
+				? parsed.intent
+				: fallback.intent;
+
+		const parsedAirport =
+			typeof parsed.arrivalAirport === "string"
+				? resolveArrivalAirport(parsed.arrivalAirport)
+				: null;
+		const queryAirport = extractArrivalAirportFromQuery(query);
 
 		const mergedState: TripState = {
 			...fallback.tripState,
@@ -346,6 +447,11 @@ Rules:
 				typeof parsed.origin === "string" && parsed.origin.trim()
 					? parsed.origin.trim()
 					: fallback.tripState.origin,
+			arrivalAirport:
+				queryAirport?.iata ||
+				parsedAirport?.iata ||
+				fallback.tripState.arrivalAirport ||
+				tripState.arrivalAirport,
 			startDate:
 				typeof parsed.startDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.startDate)
 					? parsed.startDate
@@ -371,11 +477,24 @@ Rules:
 				)
 					? (parsed.priority as TripPriority)
 					: fallback.tripState.priority,
+			intent,
 		};
+
+		if (queryAirport?.iata) mergedState.arrivalAirport = queryAirport.iata;
+		if (extractDepartureCityFromQuery(query)) {
+			mergedState.origin = extractDepartureCityFromQuery(query) ?? mergedState.origin;
+		}
+
+		const namedFromAi = Array.isArray(parsed.namedResorts)
+			? parsed.namedResorts.map((n) => String(n).trim()).filter(Boolean)
+			: [];
+		const namedResorts = Array.from(
+			new Set([...fallback.namedResorts, ...namedFromAi, ...(mergedState.namedResorts ?? [])]),
+		);
+		mergedState.namedResorts = namedResorts;
 
 		if (action === "quote") {
 			if (!mergedState.groupSize) mergedState.groupSize = 5;
-			if (!mergedState.origin) mergedState.origin = "Madrid";
 			if (!mergedState.nights) mergedState.nights = 4;
 			if (!mergedState.startDate || mergedState.startDate < todayIso) {
 				const d = nextUpcomingSkiDates(undefined, mergedState.nights);
@@ -387,19 +506,18 @@ Rules:
 			}
 		}
 
-		// Guarantee EXACTLY 3 distinct resorts when quoting
 		const uniqueAiIds = Array.from(
 			new Set(
 				(Array.isArray(parsed.resortIds) ? parsed.resortIds : [])
 					.map((id) => String(id).trim())
 					.filter((id) => validIds.has(id)),
 			),
-		).slice(0, 3);
+		).slice(0, 4);
 
 		let resortIds: string[] = [];
 		if (action === "quote") {
-			resortIds = [...uniqueAiIds];
-			if (resortIds.length < 3) {
+			resortIds = uniqueAiIds.length > 0 ? [...uniqueAiIds] : [...fallback.resortIds];
+			if (resortIds.length < 3 && namedResorts.length === 0) {
 				const extras = pickFallbackResorts(
 					mergedState.priority ?? "balanced",
 					resortIds,
@@ -414,6 +532,7 @@ Rules:
 
 		return {
 			action,
+			intent,
 			clarifyReply:
 				typeof parsed.clarifyReply === "string" && parsed.clarifyReply.trim()
 					? parsed.clarifyReply.trim()
@@ -424,6 +543,11 @@ Rules:
 					: undefined,
 			tripState: mergedState,
 			resortIds,
+			namedResorts,
+			compareDates:
+				intent === "compare_days" && mergedState.startDate
+					? saturdayMondayAround(mergedState.startDate, mergedState.nights ?? 4)
+					: [],
 			quickReplies: fallback.quickReplies,
 		};
 	} catch {
@@ -431,22 +555,13 @@ Rules:
 	}
 }
 
-function approxTotalPerPerson(t: TripOptionCard): number {
-	const transferPp =
-		t.transfer.totalPriceEur !== null
-			? Math.round(t.transfer.totalPriceEur / Math.max(1, t.groupSize))
-			: 95;
-	const rentalPp = t.rental.pricePerPersonEur ?? 80;
-	const stayFlights =
-		t.stayAndFlights.flightPerPersonEur +
-		t.stayAndFlights.hotelTotalPerPersonEur;
-	return transferPp + rentalPp + stayFlights;
+function verifiedPerPerson(t: TripOptionCard): number | null {
+	if (t.transfer.totalPriceEur === null) return null;
+	const transferPp = t.transfer.totalPriceEur / Math.max(1, t.groupSize);
+	const rentalPp = t.rental.pricePerPersonEur ?? 0;
+	return Math.round((transferPp + rentalPp) * 100) / 100;
 }
 
-/**
- * PHASE 3: Deterministic ranking on REAL API numbers + grounded AI verdict.
- * Picks 1 clear winner ("Recomendada") and assigns comparative roles to the other 2.
- */
 export async function rankTripsAndBuildVerdict(params: {
 	trips: TripOptionCard[];
 	tripState: TripState;
@@ -466,122 +581,143 @@ export async function rankTripsAndBuildVerdict(params: {
 			recommendedId: null,
 			verdict:
 				lang === "en"
-					? "I couldn't fetch live options right now. Try adjusting dates or origin."
-					: "No pude obtener cotizaciones en vivo ahora mismo. Prueba ajustando fechas u origen.",
+					? "I couldn't fetch live options right now. Try adjusting dates or arrival airport."
+					: "No pude obtener cotizaciones en vivo ahora mismo. Prueba ajustando fechas o aeropuerto de llegada.",
 		};
 	}
 
 	const isEn = lang === "en";
-	const priority = tripState.priority ?? "balanced";
+	const successful = trips.filter(
+		(t) => t.transfer.live && t.transfer.totalPriceEur !== null,
+	);
+	const failed = trips.filter(
+		(t) => !t.transfer.live || t.transfer.totalPriceEur === null,
+	);
 
-	// Score each trip using REAL live API numbers
-	const metrics = trips.map((t) => {
-		const totalPp = approxTotalPerPerson(t);
-		const dur = t.transfer.durationMinutes;
-		const snow = t.snow.snow7dCm ?? 0;
-		const apres = t.apresSkiScore;
-		return { t, totalPp, dur, snow, apres };
-	});
+	if (successful.length === 0) {
+		return {
+			rankedTrips: trips.map((t) => ({
+				...t,
+				recommended: false,
+				unavailable: true,
+				badgeLabel: isEn ? "Transfer unavailable" : "Transfer no disponible",
+			})),
+			recommendedId: null,
+			verdict:
+				lang === "en"
+					? "Alps2Alps did not return a live transfer price for these resorts. I will not recommend a failed quote as #1."
+					: "Alps2Alps no devolvió precio de transfer en vivo para estas estaciones. No recomiendo como #1 una cotización fallida.",
+		};
+	}
 
-	const minPrice = Math.min(...metrics.map((m) => m.totalPp));
-	const minDur = Math.min(...metrics.map((m) => m.dur));
-	const maxSnow = Math.max(...metrics.map((m) => m.snow));
-
-	const scored = metrics.map((m) => {
-		const priceScore = Math.max(0, 100 - (m.totalPp - minPrice) * 0.6);
-		const durScore = Math.max(0, 100 - (m.dur - minDur) * 0.7);
-		const snowScore = Math.min(100, m.snow * 1.4);
-		const apresScore = m.apres * 33;
-
-		let total = 0;
-		if (priority === "budget") {
-			total = priceScore * 0.5 + durScore * 0.2 + snowScore * 0.15 + apresScore * 0.15;
-		} else if (priority === "short-transfer") {
-			total = durScore * 0.55 + priceScore * 0.2 + snowScore * 0.15 + apresScore * 0.1;
-		} else if (priority === "apres-ski") {
-			total = apresScore * 0.45 + snowScore * 0.25 + durScore * 0.15 + priceScore * 0.15;
-		} else if (priority === "powder") {
-			total = snowScore * 0.55 + apresScore * 0.15 + durScore * 0.15 + priceScore * 0.15;
-		} else {
-			total = priceScore * 0.28 + durScore * 0.27 + snowScore * 0.25 + apresScore * 0.2;
+	const named = (tripState.namedResorts ?? []).map((n) =>
+		n.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""),
+	);
+	const rankedSuccess = successful.slice().sort((a, b) => {
+		const aNamed = named.some(
+			(n) =>
+				a.resortName.toLowerCase().includes(n) ||
+				a.resortId.includes(n.replace(/\s+/g, "-")),
+		);
+		const bNamed = named.some(
+			(n) =>
+				b.resortName.toLowerCase().includes(n) ||
+				b.resortId.includes(n.replace(/\s+/g, "-")),
+		);
+		if (aNamed !== bNamed) return aNamed ? -1 : 1;
+		const priceA = a.transfer.totalPriceEur ?? 99999;
+		const priceB = b.transfer.totalPriceEur ?? 99999;
+		if (tripState.priority === "short-transfer") {
+			return a.transfer.durationMinutes - b.transfer.durationMinutes || priceA - priceB;
 		}
-		return { ...m, score: total };
+		return priceA - priceB;
 	});
 
-	scored.sort((a, b) => b.score - a.score);
-	const winner = scored[0];
-
-	// Assign winner + distinct comparative roles to the remaining cards
-	const usedRoles = new Set<string>();
-	const annotated: TripOptionCard[] = scored.map((m, idx) => {
+	const winner = rankedSuccess[0];
+	const annotatedSuccess: TripOptionCard[] = rankedSuccess.map((t, idx) => {
 		if (idx === 0) {
+			const namedWinner = named.some(
+				(n) =>
+					t.resortName.toLowerCase().includes(n) ||
+					t.resortId.includes(n.replace(/\s+/g, "-")),
+			);
 			return {
-				...m.t,
+				...t,
 				recommended: true,
-				badgeLabel: isEn ? "Recommended · Best fit" : "Recomendada · Mejor encaje",
+				unavailable: false,
+				badgeLabel: namedWinner
+					? isEn
+						? "Recommended · Requested resort"
+						: "Recomendada · Estación pedida"
+					: isEn
+						? "Recommended · Best transfer price"
+						: "Recomendada · Mejor precio de transfer",
 			};
 		}
-
-		let role = isEn ? "Alternative" : "Alternativa";
-		if (m.dur === minDur && !usedRoles.has("transfer")) {
-			role = isEn ? "Shortest transfer" : "Transfer más corto";
-			usedRoles.add("transfer");
-		} else if (m.totalPp === minPrice && !usedRoles.has("price")) {
-			role = isEn ? "Best value" : "Más económica";
-			usedRoles.add("price");
-		} else if (m.snow === maxSnow && m.snow > 0 && !usedRoles.has("snow")) {
-			role = isEn ? "Most snow" : "Más nieve";
-			usedRoles.add("snow");
-		} else if (m.apres === 3 && !usedRoles.has("apres")) {
-			role = isEn ? "Top après-ski" : "Más après-ski";
-			usedRoles.add("apres");
-		} else if (!usedRoles.has("price")) {
-			role = isEn ? "Balanced option" : "Opción equilibrada";
-			usedRoles.add("price");
-		}
-
 		return {
-			...m.t,
+			...t,
 			recommended: false,
-			badgeLabel: role,
+			unavailable: false,
+			badgeLabel:
+				t.transfer.durationMinutes ===
+				Math.min(...rankedSuccess.map((x) => x.transfer.durationMinutes))
+					? isEn
+						? "Shortest transfer"
+						: "Transfer más corto"
+					: isEn
+						? "Alternative"
+						: "Alternativa",
 		};
 	});
 
-	// Deterministic grounded fallback verdict (uses ONLY real live numbers)
-	const wTransferPp =
-		winner.t.transfer.totalPriceEur !== null
-			? `${Math.round(winner.t.transfer.totalPriceEur / Math.max(1, winner.t.groupSize))} €/p`
+	const annotatedFailed: TripOptionCard[] = failed.map((t) => ({
+		...t,
+		recommended: false,
+		unavailable: true,
+		badgeLabel: isEn ? "Transfer unavailable" : "Transfer no disponible",
+	}));
+
+	const annotated = [...annotatedSuccess, ...annotatedFailed];
+	const wPrice =
+		winner.transfer.totalPriceEur !== null
+			? formatEur(winner.transfer.totalPriceEur, lang)
 			: null;
 	const wSnowText =
-		winner.t.snow.snow7dCm !== null && winner.t.snow.snow7dCm > 0
-			? `+${winner.t.snow.snow7dCm} cm`
-			: winner.t.snow.summary;
+		winner.snow.snow7dCm !== null && winner.snow.snow7dCm > 0
+			? `+${winner.snow.snow7dCm} cm`
+			: winner.snow.summary;
+
+	const fromLabel = winner.originLabel
+		? isEn
+			? ` from ${winner.originLabel}`
+			: ` desde ${winner.originLabel}`
+		: "";
+	const airportLabel = winner.airportCode || tripState.arrivalAirport || "";
 
 	const fallbackVerdict = isEn
-		? `${pollNote ? `${pollNote} ` : ""}For ${winner.t.groupSize} from ${winner.t.originLabel} (${winner.t.startDate} to ${winner.t.endDate}), I recommend **${winner.t.resortName}** (~${winner.totalPp} €/p): ${wSnowText} forecast${wTransferPp ? ` and ${wTransferPp} Alps2Alps transfer` : ""}. You can also compare the other two options side-by-side below.`
-		: `${pollNote ? `${pollNote} ` : ""}Para ${winner.t.groupSize} desde ${winner.t.originLabel} (${winner.t.startDate} al ${winner.t.endDate}), os recomiendo **${winner.t.resortName}** (~${winner.totalPp} €/p): ${wSnowText} previstos${wTransferPp ? ` y transfer Alps2Alps a ${wTransferPp}` : ""}. Abajo tienes las 3 opciones en fila para comparar y votar.`;
+		? `${pollNote ? `${pollNote} ` : ""}For ${winner.groupSize} arriving at ${airportLabel}${fromLabel} (${winner.startDate} to ${winner.endDate}), I recommend **${winner.resortName}**: live Alps2Alps transfer ${wPrice ?? "unavailable"} and ${wSnowText} in the next 7 days forecast.`
+		: `${pollNote ? `${pollNote} ` : ""}Para ${winner.groupSize} llegando a ${airportLabel}${fromLabel} (${winner.startDate} al ${winner.endDate}), os recomiendo **${winner.resortName}**: transfer Alps2Alps en vivo ${wPrice ?? "no disponible"} y ${wSnowText} en la previsión de los próximos 7 días.`;
 
 	if (!ai) {
 		return {
 			rankedTrips: annotated,
-			recommendedId: winner.t.resortId,
+			recommendedId: winner.resortId,
 			verdict: fallbackVerdict,
 		};
 	}
 
-	// Grounded Phase 2 AI verdict: sees the EXACT live numbers and explains the recommendation naturally
 	const factsSummary = annotated
 		.map((t, i) => {
-			const totalPp = approxTotalPerPerson(t);
-			const transferPp =
+			const verified = verifiedPerPerson(t);
+			const transfer =
 				t.transfer.totalPriceEur !== null
-					? `${Math.round(t.transfer.totalPriceEur / Math.max(1, t.groupSize))}€/p (${t.transfer.totalPriceEur}€ total)`
-					: "ver web";
-			const rentalPp =
+					? `${formatEur(t.transfer.totalPriceEur, lang)} total`
+					: "UNAVAILABLE";
+			const rental =
 				t.rental.pricePerPersonEur !== null
-					? `${t.rental.pricePerPersonEur}€/p`
-					: "ver web";
-			return `${i + 1}. ${t.resortName} [${t.badgeLabel}] | airport:${t.airportCode} (${t.transfer.durationMinutes}m) | transfer:${transferPp} | rental:${rentalPp} | snow7d:${t.snow.snow7dCm ?? 0}cm | approxTotal:${totalPp}€/p | earlyFlightAlert:${Boolean(t.earlyFlightWarning?.triggered)}`;
+					? `${formatEur(t.rental.pricePerPersonEur, lang)}/p`
+					: "unavailable";
+			return `${i + 1}. ${t.resortName} [${t.badgeLabel}] | airport:${t.airportCode} (${t.transfer.durationMinutes}m) | transfer:${transfer} | rental:${rental} | verifiedPp:${verified ?? "n/a"} | snowNext7d:${t.snow.snow7dCm ?? 0}cm | unavailable:${Boolean(t.unavailable)} | earlyPickup:${t.earlyFlightWarning?.estimatedPickupTime ?? "none"}`;
 		})
 		.join("\n");
 
@@ -593,12 +729,12 @@ export async function rankTripsAndBuildVerdict(params: {
 					{
 						role: "system",
 						content: isEn
-							? `Write a crisp, smart 2-sentence recommendation in English based ONLY on the verified live quotes below. Name the #1 recommended resort in **bold**, cite 1-2 concrete real numbers (transfer price/time or snow), and briefly contrast the trade-off of the other two. NEVER invent numbers or mention missing info.`
-							: `Escribe una recomendación corta e inteligente de 2 frases en español basada ÚNICAMENTE en las cotizaciones reales verificadas abajo. Destaca la opción #1 recomendada en **negrita**, cita 1-2 datos reales concretos (transfer, duración o nieve) y contrasta brevemente las otras dos. NUNCA inventes cifras ni digas que faltan datos.`,
+							? `Write a crisp 2-sentence recommendation in English based ONLY on the verified live quotes below. Name the #1 recommended resort in **bold**. Never recommend a resort marked unavailable. Snow figures are the NEXT 7 DAYS FORECAST, never "last 7 days" and never the trip dates if those dates are weeks away. NEVER invent numbers.`
+							: `Escribe una recomendación corta de 2 frases en español basada ÚNICAMENTE en las cotizaciones reales. Destaca la #1 en **negrita**. Nunca recomiendes una estación marcada unavailable. Las cifras de nieve son la PREVISIÓN DE LOS PRÓXIMOS 7 DÍAS, nunca "los últimos 7 días" ni la previsión de un viaje dentro de semanas. NUNCA inventes cifras.`,
 					},
 					{
 						role: "user",
-						content: `User asked: "${userQuery}"${pollNote ? `\nWhatsApp poll note: ${pollNote}` : ""}\nDates: ${winner.t.startDate} to ${winner.t.endDate} (${winner.t.groupSize} pax from ${winner.t.originLabel})\nVerified live quotes:\n${factsSummary}`,
+						content: `User asked: "${userQuery}"${pollNote ? `\nWhatsApp poll note: ${pollNote}` : ""}\nArrival airport: ${airportLabel}\nDates: ${winner.startDate} to ${winner.endDate} (${winner.groupSize} pax)\nVerified live quotes:\n${factsSummary}`,
 					},
 				],
 				temperature: 0.2,
@@ -606,14 +742,13 @@ export async function rankTripsAndBuildVerdict(params: {
 			},
 			{
 				extraHeaders: {
-					"x-session-affinity": `alps2alps-verdict-${lang}-v3`,
+					"x-session-affinity": `alps2alps-verdict-${lang}-v4`,
 				},
 			},
 		)) as { response?: string };
 
 		let aiText =
 			typeof res?.response === "string" ? res.response.trim() : "";
-		// Guard against any truncated sentence
 		if (aiText && !/[.!?]$/.test(aiText)) {
 			const lastPunct = Math.max(
 				aiText.lastIndexOf("."),
@@ -626,16 +761,46 @@ export async function rankTripsAndBuildVerdict(params: {
 				aiText = "";
 			}
 		}
+		if (/últimos 7 días|last 7 days/i.test(aiText)) {
+			aiText = fallbackVerdict;
+		}
 		return {
 			rankedTrips: annotated,
-			recommendedId: winner.t.resortId,
+			recommendedId: winner.resortId,
 			verdict: aiText.length > 25 ? aiText : fallbackVerdict,
 		};
 	} catch {
 		return {
 			rankedTrips: annotated,
-			recommendedId: winner.t.resortId,
+			recommendedId: winner.resortId,
 			verdict: fallbackVerdict,
 		};
 	}
+}
+
+export function buildDayComparisonVerdict(
+	comparison: DayComparison,
+	lang: "es" | "en",
+): string {
+	const cheapest = comparison.days.find(
+		(d) => d.startDate === comparison.cheapestStartDate,
+	);
+	if (!cheapest || cheapest.totalPriceEur === null) {
+		return lang === "en"
+			? "I could not get live transfer prices for those days."
+			: "No pude obtener precios de transfer en vivo para esos días.";
+	}
+	const others = comparison.days
+		.filter((d) => d.startDate !== cheapest.startDate && d.totalPriceEur !== null)
+		.map((d) => `${d.weekdayLabel}: ${formatEur(d.totalPriceEur!, lang)}`)
+		.join(" · ");
+	const savings =
+		comparison.savingsTotalEur !== null
+			? lang === "en"
+				? ` You save ${formatEur(comparison.savingsTotalEur, lang)} total (${formatEur(comparison.savingsPerPersonEur ?? 0, lang)} per person).`
+				: ` Ahorráis ${formatEur(comparison.savingsTotalEur, lang)} en total (${formatEur(comparison.savingsPerPersonEur ?? 0, lang)} por persona).`
+			: "";
+	return lang === "en"
+		? `Same route ${comparison.airportCode} → ${comparison.resortName}, ${comparison.groupSize} people, same vehicle class (${comparison.vehicleClass ?? "minivan"}). Cheapest day: **${cheapest.weekdayLabel}** at ${formatEur(cheapest.totalPriceEur, lang)}.${others ? ` Other days: ${others}.` : ""}${savings}`
+		: `Misma ruta ${comparison.airportCode} → ${comparison.resortName}, ${comparison.groupSize} personas y misma clase de vehículo (${comparison.vehicleClass ?? "minivan"}). El día más barato es **${cheapest.weekdayLabel}** a ${formatEur(cheapest.totalPriceEur, lang)}.${others ? ` Otros días: ${others}.` : ""}${savings}`;
 }

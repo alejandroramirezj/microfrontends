@@ -12,8 +12,9 @@ import {
 	Users,
 } from "lucide-react";
 import { useState } from "react";
+import { formatEur, perPerson } from "../lib/money";
 import { cn } from "../lib/utils";
-import type { TripOptionCard } from "../types";
+import type { QuoteApiResponse, TripOptionCard } from "../types";
 
 const DEFAULT_ALPINE_PHOTO =
 	"https://images.unsplash.com/photo-1551524559-8af4e6624178?auto=format&fit=crop&w=900&q=80";
@@ -54,45 +55,84 @@ export function TripCard({
 	apiBaseUrl?: string;
 }) {
 	const isEn = lang === "en";
+	const [card, setCard] = useState<TripOptionCard>(trip);
 	const [pax, setPax] = useState<number>(trip.groupSize);
+	const [requoting, setRequoting] = useState(false);
+	const [requoteError, setRequoteError] = useState<string | null>(null);
 	const [creatingDossier, setCreatingDossier] = useState(false);
 	const [dossierUrl, setDossierUrl] = useState<string | null>(null);
 	const [copiedLink, setCopiedLink] = useState(false);
 	const [imgErr, setImgErr] = useState(false);
 
 	const paxOptions =
-		trip.groupSize >= 4 && trip.groupSize <= 6
+		card.groupSize >= 4 && card.groupSize <= 6
 			? [4, 5, 6]
-			: Array.from(new Set([4, 5, 6, trip.groupSize])).sort((a, b) => a - b);
+			: Array.from(new Set([4, 5, 6, card.groupSize])).sort((a, b) => a - b);
 
 	const transferPerPerson =
-		trip.transfer.totalPriceEur !== null
-			? Math.round(trip.transfer.totalPriceEur / Math.max(1, pax))
+		card.transfer.totalPriceEur !== null
+			? perPerson(card.transfer.totalPriceEur, pax)
 			: null;
-
-	const rentalPerPerson = trip.rental.pricePerPersonEur;
+	const rentalPerPerson = card.rental.pricePerPersonEur;
+	const verifiedPerPerson =
+		transferPerPerson !== null
+			? Math.round((transferPerPerson + (rentalPerPerson ?? 0)) * 100) / 100
+			: rentalPerPerson;
 	const stayFlightsTotal =
-		trip.stayAndFlights.flightPerPersonEur +
-		trip.stayAndFlights.hotelTotalPerPersonEur;
+		card.stayAndFlights.flightPerPersonEur +
+		card.stayAndFlights.hotelTotalPerPersonEur;
 
-	const totalPerPerson =
-		(transferPerPerson ?? 0) + (rentalPerPerson ?? 0) + stayFlightsTotal;
-
-	const durLabel = formatDuration(trip.transfer.durationMinutes);
-	const dateLabel = formatDateRange(trip.startDate, trip.endDate, lang);
-	const coverPhoto = trip.photoUrl || DEFAULT_ALPINE_PHOTO;
-	const isRecommended = Boolean(trip.recommended);
+	const durLabel = formatDuration(card.transfer.durationMinutes);
+	const dateLabel = formatDateRange(card.startDate, card.endDate, lang);
+	const coverPhoto = card.photoUrl || DEFAULT_ALPINE_PHOTO;
+	const isRecommended = Boolean(card.recommended) && !card.unavailable;
+	const forecastLabel =
+		card.snow.forecastLabel ||
+		(isEn ? "Next 7 days forecast" : "Previsión próximos 7 días");
 
 	const snowPill =
-		trip.snow.snow7dCm !== null
-			? trip.snow.snow7dCm > 0
-				? isEn
-					? `+${trip.snow.snow7dCm} cm snow`
-					: `+${trip.snow.snow7dCm} cm nieve`
-				: trip.snow.tempMaxC !== null
-					? `${trip.snow.tempMaxC}°C · ${trip.snow.summary}`
-					: trip.snow.summary
-			: trip.snow.summary;
+		card.snow.snow7dCm !== null
+			? card.snow.snow7dCm > 0
+				? `+${card.snow.snow7dCm} cm · ${forecastLabel}`
+				: `${forecastLabel} · ${card.snow.summary}`
+			: forecastLabel;
+
+	async function handlePaxChange(nextPax: number) {
+		if (nextPax === pax || requoting) return;
+		setPax(nextPax);
+		setRequoting(true);
+		setRequoteError(null);
+		try {
+			const base = apiBaseUrl.replace(/\/+$/, "");
+			const params = new URLSearchParams({
+				from: card.airportCode,
+				to: card.resortName,
+				start: card.startDate,
+				end: card.endDate,
+				pax: String(nextPax),
+				lang,
+			});
+			const res = await fetch(`${base}/api/quote?${params.toString()}`);
+			const data = (await res.json()) as QuoteApiResponse;
+			if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+			setCard((prev) => ({
+				...prev,
+				groupSize: nextPax,
+				transfer: data.transfer,
+				rental: data.rental,
+			}));
+		} catch (err) {
+			setRequoteError(
+				err instanceof Error
+					? err.message
+					: isEn
+						? "Could not re-quote this group size"
+						: "No pude recotizar este tamaño de grupo",
+			);
+		} finally {
+			setRequoting(false);
+		}
+	}
 
 	async function handleCreateDossier() {
 		if (creatingDossier) return;
@@ -105,18 +145,22 @@ export function TripCard({
 				body: JSON.stringify({
 					mode: "single",
 					lang,
-					trips: [{ ...trip, groupSize: pax }],
+					trips: [{ ...card, groupSize: pax }],
 					deadlineHours: 48,
 				}),
 			});
-			if (!res.ok) throw new Error("Failed");
-			const data = (await res.json()) as { url: string };
+			const data = (await res.json()) as { url?: string; error?: string };
+			if (!res.ok || !data.url) throw new Error(data.error || "Failed");
 			setDossierUrl(data.url);
 			navigator.clipboard?.writeText(data.url).catch(() => {});
 			setCopiedLink(true);
 			setTimeout(() => setCopiedLink(false), 2600);
 		} catch {
-			// ignore
+			setRequoteError(
+				isEn
+					? "Could not create the shareable dossier. Retry."
+					: "No pude crear el dossier. Reinténtalo.",
+			);
 		} finally {
 			setCreatingDossier(false);
 		}
@@ -132,22 +176,22 @@ export function TripCard({
 			)}
 		>
 			<div>
-				{/* Role Strip: Winner vs Comparative Role */}
-				{trip.badgeLabel && (
+				{card.badgeLabel && (
 					<div
 						className={cn(
 							"flex items-center justify-between px-3 py-1.5 text-[11px] font-semibold tracking-tight",
 							isRecommended
 								? "bg-[#3185FA] text-white"
-								: "border-b border-[var(--mfe-border,rgba(255,255,255,0.08))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] text-[var(--mfe-fg-muted,rgba(255,255,255,0.72))]",
+								: card.unavailable
+									? "border-b border-[#FF6B4A]/35 bg-[#FF6B4A]/12 text-[#FF6B4A]"
+									: "border-b border-[var(--mfe-border,rgba(255,255,255,0.08))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] text-[var(--mfe-fg-muted,rgba(255,255,255,0.72))]",
 						)}
 					>
-						<span className="truncate">{trip.badgeLabel}</span>
-						<span className="shrink-0 opacity-85">{trip.country}</span>
+						<span className="truncate">{card.badgeLabel}</span>
+						<span className="shrink-0 opacity-85">{card.country}</span>
 					</div>
 				)}
 
-				{/* Compact Alpine Resort Cover Photo (h-28 so all 3 fit in 1 desktop view) */}
 				<div
 					className="relative h-28 w-full overflow-hidden"
 					style={{
@@ -157,7 +201,7 @@ export function TripCard({
 					{!imgErr && (
 						<img
 							src={coverPhoto}
-							alt={trip.resortName}
+							alt={card.resortName}
 							loading="lazy"
 							onError={() => setImgErr(true)}
 							className="h-full w-full object-cover"
@@ -172,40 +216,42 @@ export function TripCard({
 					/>
 
 					<div className="absolute inset-x-2 top-2 flex items-center justify-between gap-1">
-						<span className="inline-flex max-w-[56%] items-center gap-1 truncate rounded-full bg-white/92 px-2 py-0.5 text-[10.5px] font-semibold text-[#142C52] shadow-xs">
+						<span className="inline-flex max-w-[62%] items-center gap-1 truncate rounded-full bg-white/92 px-2 py-0.5 text-[10.5px] font-semibold text-[#142C52] shadow-xs">
 							<Snowflake className="h-2.5 w-2.5 shrink-0 text-[#3185FA]" />
 							<span className="truncate">{snowPill}</span>
 						</span>
 						<span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/92 px-2 py-0.5 text-[10.5px] font-semibold text-[#142C52] shadow-xs">
 							<Car className="h-2.5 w-2.5 shrink-0 text-[#2756A0]" />
 							<span>
-								{trip.airportCode} · {durLabel}
+								{card.airportCode} · {durLabel}
 							</span>
 						</span>
 					</div>
 				</div>
 
-				{/* Compact Card Content */}
 				<div className="space-y-2.5 p-3">
-					{/* Title + Per-person Total */}
 					<div className="flex items-start justify-between gap-2">
 						<div className="min-w-0">
 							<h3 className="truncate text-[14px] font-semibold leading-tight text-[var(--mfe-fg,#ffffff)]">
-								{trip.resortName}
+								{card.resortName}
 							</h3>
 							<p className="mt-0.5 truncate text-[11px] text-[var(--mfe-fg-muted,rgba(255,255,255,0.58))]">
-								{trip.region} · {dateLabel}
+								{card.region} · {dateLabel}
 							</p>
 						</div>
 						<div className="shrink-0 text-right">
 							<div className="text-[15px] font-bold tabular-nums leading-tight text-[#3185FA]">
-								~{totalPerPerson} €
+								{verifiedPerPerson !== null
+									? formatEur(verifiedPerPerson, lang)
+									: "—"}
 								<span className="text-[10.5px] font-medium opacity-85">/p</span>
+							</div>
+							<div className="text-[10px] text-[var(--mfe-fg-muted,rgba(255,255,255,0.55))]">
+								{isEn ? "Alps2Alps verified" : "Alps2Alps verificado"}
 							</div>
 						</div>
 					</div>
 
-					{/* Compact 4 / 5 / 6 Group Toggle */}
 					<div className="flex items-center justify-between gap-1.5">
 						<span className="inline-flex items-center gap-1 text-[11px] text-[var(--mfe-fg-muted,rgba(255,255,255,0.6))]">
 							<Users className="h-3 w-3" />
@@ -218,9 +264,10 @@ export function TripCard({
 									<button
 										key={n}
 										type="button"
-										onClick={() => setPax(n)}
+										disabled={requoting}
+										onClick={() => void handlePaxChange(n)}
 										className={cn(
-											"cursor-pointer rounded-full px-2 py-0.5 text-[10.5px] font-medium transition-colors",
+											"cursor-pointer rounded-full px-2 py-0.5 text-[10.5px] font-medium transition-colors disabled:opacity-50",
 											active
 												? "bg-[#3185FA] font-semibold text-white"
 												: "text-[var(--mfe-fg-muted,rgba(255,255,255,0.65))] hover:text-[var(--mfe-fg,#ffffff)]",
@@ -232,42 +279,71 @@ export function TripCard({
 							})}
 						</div>
 					</div>
+					{requoting && (
+						<p className="text-[10.5px] text-[#3185FA]">
+							{isEn ? "Re-quoting live Alps2Alps prices…" : "Recotizando precios Alps2Alps en vivo…"}
+						</p>
+					)}
+					{requoteError && (
+						<p className="text-[10.5px] text-[#FF6B4A]">{requoteError}</p>
+					)}
 
-					{/* 3-Row Breakdown */}
-					<div className="divide-y divide-[var(--mfe-border,rgba(255,255,255,0.08))] rounded-xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] px-2.5 text-[11.5px]">
+					<div className="rounded-xl border border-[#3185FA]/25 bg-[#3185FA]/8 px-2.5 text-[11.5px]">
+						<p className="pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-[#3185FA]">
+							{isEn ? "Verified Alps2Alps" : "Alps2Alps verificado"}
+						</p>
 						<div className="flex items-center justify-between gap-1.5 py-1.5">
 							<span className="truncate font-medium text-[var(--mfe-fg,#ffffff)]">
 								Transfer Alps2Alps
-								{trip.transfer.live && trip.transfer.totalPriceEur !== null && (
+								{card.transfer.live && card.transfer.totalPriceEur !== null && (
 									<span className="ml-1 text-[10.5px] font-normal text-[var(--mfe-fg-muted,rgba(255,255,255,0.52))]">
-										({trip.transfer.totalPriceEur}€)
+										({formatEur(card.transfer.totalPriceEur, lang)})
 									</span>
 								)}
 							</span>
 							<span className="shrink-0 font-semibold tabular-nums text-[var(--mfe-fg,#ffffff)]">
-								{transferPerPerson !== null ? `${transferPerPerson} €/p` : "—"}
+								{transferPerPerson !== null
+									? `${formatEur(transferPerPerson, lang)}/p`
+									: "—"}
 							</span>
 						</div>
-
-						<div className="flex items-center justify-between gap-1.5 py-1.5">
+						<div className="flex items-center justify-between gap-1.5 border-t border-[var(--mfe-border,rgba(255,255,255,0.08))] py-1.5">
 							<span className="truncate font-medium text-[var(--mfe-fg,#ffffff)]">
 								{isEn ? "Ski rental" : "Alquiler esquís"}
 								<span className="ml-1 text-[10.5px] font-normal text-[var(--mfe-fg-muted,rgba(255,255,255,0.52))]">
-									({trip.skiDays}d)
+									({card.skiDays}d)
 								</span>
 							</span>
 							<span className="shrink-0 font-semibold tabular-nums text-[var(--mfe-fg,#ffffff)]">
-								{rentalPerPerson !== null ? `${rentalPerPerson} €/p` : "—"}
+								{rentalPerPerson !== null
+									? `${formatEur(rentalPerPerson, lang)}/p`
+									: "—"}
 							</span>
 						</div>
+						{card.skiPass?.available && card.skiPass.pricePerDayEur !== null && (
+							<div className="flex items-center justify-between gap-1.5 border-t border-[var(--mfe-border,rgba(255,255,255,0.08))] py-1.5">
+								<span className="truncate font-medium text-[var(--mfe-fg,#ffffff)]">
+									{card.skiPass.label}
+								</span>
+								<span className="shrink-0 font-semibold tabular-nums text-[var(--mfe-fg,#ffffff)]">
+									{formatEur(card.skiPass.pricePerDayEur, lang)}/
+									{isEn ? "day" : "día"}
+								</span>
+							</div>
+						)}
+					</div>
 
+					<div className="rounded-xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] px-2.5 text-[11.5px]">
+						<p className="pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--mfe-fg-muted,rgba(255,255,255,0.55))]">
+							{isEn ? "Optional estimate" : "Estimación opcional"}
+						</p>
 						<div className="flex items-center justify-between gap-1.5 py-1.5">
 							<div className="flex min-w-0 items-center gap-1">
 								<span className="truncate font-medium text-[var(--mfe-fg,#ffffff)]">
 									{isEn ? "Flights + Hotel" : "Vuelos + Hotel"}
 								</span>
 								<span className="shrink-0 rounded border border-[var(--mfe-border,rgba(255,255,255,0.14))] px-1 py-0.2 text-[9.5px] text-[var(--mfe-fg-muted,rgba(255,255,255,0.6))]">
-									{trip.stayAndFlights.source === "serpapi-live"
+									{card.stayAndFlights.source === "serpapi-live"
 										? isEn
 											? "Live"
 											: "En vivo"
@@ -277,29 +353,41 @@ export function TripCard({
 								</span>
 							</div>
 							<span className="shrink-0 font-semibold tabular-nums text-[var(--mfe-fg,#ffffff)]">
-								{trip.stayAndFlights.source === "serpapi-live" ? "" : "~"}
-								{stayFlightsTotal} €/p
+								{card.stayAndFlights.source === "serpapi-live" ? "" : "~"}
+								{formatEur(stayFlightsTotal, lang)}/p
 							</span>
 						</div>
 					</div>
 
-					{/* Deep Links */}
+					{card.unavailable && (
+						<div className="rounded-xl border border-[#FF6B4A]/40 bg-[#FF6B4A]/10 px-2.5 py-1.5 text-[10.5px] text-[#FF6B4A]">
+							{card.transfer.note ||
+								(isEn
+									? "Live Alps2Alps transfer unavailable for this resort."
+									: "Transfer Alps2Alps en vivo no disponible para esta estación.")}
+						</div>
+					)}
+
 					<div className="flex items-center justify-between gap-2 text-[11px]">
 						<a
-							href={trip.stayAndFlights.flightsUrl}
+							href={card.stayAndFlights.flightsUrl}
 							target="_blank"
 							rel="noreferrer"
 							className="inline-flex items-center gap-0.5 font-medium text-[#3185FA] hover:underline"
 						>
 							<span>
-								{isEn
-									? `Flights ${trip.originIata}→${trip.airportCode}`
-									: `Vuelos ${trip.originIata}→${trip.airportCode}`}
+								{card.originIata
+									? isEn
+										? `Flights ${card.originIata}→${card.airportCode}`
+										: `Vuelos ${card.originIata}→${card.airportCode}`
+									: isEn
+										? `Flights → ${card.airportCode}`
+										: `Vuelos → ${card.airportCode}`}
 							</span>
 							<ArrowUpRight className="h-3 w-3" />
 						</a>
 						<a
-							href={trip.stayAndFlights.hotelsUrl}
+							href={card.stayAndFlights.hotelsUrl}
 							target="_blank"
 							rel="noreferrer"
 							className="inline-flex items-center gap-0.5 font-medium text-[#3185FA] hover:underline"
@@ -309,16 +397,15 @@ export function TripCard({
 						</a>
 					</div>
 
-					{/* Seasonal Event / Party Highlight + Videos */}
-					{trip.matchingEvent && (
+					{card.matchingEvent && (
 						<div className="flex items-center justify-between gap-1.5 rounded-xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] px-2.5 py-1.5 text-[10.5px]">
 							<span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-[var(--mfe-fg,#ffffff)]">
 								<Music className="h-3 w-3 shrink-0 text-[#3185FA]" />
-								<span className="truncate">{trip.matchingEvent.name}</span>
+								<span className="truncate">{card.matchingEvent.name}</span>
 							</span>
-							{trip.pistesVideoUrl && (
+							{card.pistesVideoUrl && (
 								<a
-									href={trip.pistesVideoUrl}
+									href={card.pistesVideoUrl}
 									target="_blank"
 									rel="noreferrer"
 									className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-[#3185FA] hover:underline"
@@ -330,14 +417,13 @@ export function TripCard({
 						</div>
 					)}
 
-					{/* Early Flight Warning OR Short-Transfer Note */}
-					{trip.earlyFlightWarning?.triggered ? (
+					{card.earlyFlightWarning?.triggered ? (
 						<div className="flex items-start gap-1.5 rounded-xl border border-[#FF6B4A]/40 bg-[#FF6B4A]/10 px-2.5 py-1.5 text-[10.5px] leading-snug text-[#FF6B4A]">
 							<AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
 							<span>
 								{isEn
-									? `Early flight: pickup ~${trip.earlyFlightWarning.estimatedPickupTime} for 10:00 flights.`
-									: `Vuelo madrugador: recogida ~${trip.earlyFlightWarning.estimatedPickupTime} si sales a las 10:00.`}
+									? `Early pickup: ~${card.earlyFlightWarning.estimatedPickupTime} for a 10:00 return flight.`
+									: `Recogida temprana: ~${card.earlyFlightWarning.estimatedPickupTime} si el vuelo de vuelta es a las 10:00.`}
 							</span>
 						</div>
 					) : (
@@ -345,28 +431,35 @@ export function TripCard({
 							<Info className="mt-0.5 h-3 w-3 shrink-0 text-[#3185FA]" />
 							<span>
 								{isEn
-									? `Short transfer (${durLabel}): easy morning return.`
-									: `Transfer corto (${durLabel}): vuelta cómoda sin madrugón.`}
+									? `Transfer ${durLabel}: return pickup after 06:30.`
+									: `Transfer ${durLabel}: recogida de vuelta después de las 06:30.`}
 							</span>
 						</div>
 					)}
 				</div>
 			</div>
 
-			{/* CTAs + Copy WhatsApp */}
 			<div className="space-y-1.5 px-3 pb-3 pt-0.5">
 				<div className="grid grid-cols-2 gap-1.5">
 					<a
-						href={trip.transfer.bookingUrl}
+						href={card.transfer.live ? card.transfer.bookingUrl : card.transfer.quoteUrl}
 						target="_blank"
 						rel="noreferrer"
 						className="inline-flex items-center justify-center gap-0.5 rounded-xl bg-[#3185FA] px-2.5 py-1.5 text-[11.5px] font-semibold text-white transition-colors hover:bg-[#2756A0]"
 					>
-						<span>{isEn ? "Transfer" : "Transfer"}</span>
+						<span>
+							{card.transfer.live
+								? isEn
+									? "Book transfer"
+									: "Reservar transfer"
+								: isEn
+									? "Open quote"
+									: "Abrir cotización"}
+						</span>
 						<ArrowUpRight className="h-3 w-3" />
 					</a>
 					<a
-						href={trip.rental.bookingUrl}
+						href={card.rental.bookingUrl}
 						target="_blank"
 						rel="noreferrer"
 						className="inline-flex items-center justify-center gap-0.5 rounded-xl border border-[#2756A0] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#3185FA] transition-colors hover:bg-[#3185FA]/10"
@@ -393,8 +486,8 @@ export function TripCard({
 						<a
 							href={`https://wa.me/?text=${encodeURIComponent(
 								isEn
-									? `Check out our ${trip.resortName} ski trip (${dateLabel}, ~${totalPerPerson} €/p): ${dossierUrl}`
-									: `Mirad esta escapada a ${trip.resortName} (${dateLabel}, ~${totalPerPerson} €/p): ${dossierUrl}`,
+									? `Check out our ${card.resortName} ski trip (${dateLabel}, ${verifiedPerPerson !== null ? formatEur(verifiedPerPerson, lang) : "—"} /p Alps2Alps): ${dossierUrl}`
+									: `Mirad esta escapada a ${card.resortName} (${dateLabel}, ${verifiedPerPerson !== null ? formatEur(verifiedPerPerson, lang) : "—"}/p Alps2Alps): ${dossierUrl}`,
 							)}`}
 							target="_blank"
 							rel="noreferrer"

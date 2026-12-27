@@ -19,7 +19,8 @@ import {
 } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { cn } from "../lib/utils";
-import type { StoredTripDossier, TripOptionCard } from "../types";
+import { formatEur, perPerson } from "../lib/money";
+import type { QuoteApiResponse, StoredTripDossier, TripOptionCard } from "../types";
 import { SnowCanvas } from "./SnowCanvas";
 import { formatDateRange, formatDuration } from "./TripCard";
 
@@ -127,18 +128,24 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 	const durLabel = formatDuration(trip.transfer.durationMinutes);
 	const transferPp =
 		trip.transfer.totalPriceEur !== null
-			? Math.round(trip.transfer.totalPriceEur / Math.max(1, pax))
+			? perPerson(trip.transfer.totalPriceEur, pax)
 			: null;
 	const rentalPp = trip.rental.pricePerPersonEur;
 	const stayFlights =
 		trip.stayAndFlights.flightPerPersonEur +
 		trip.stayAndFlights.hotelTotalPerPersonEur;
-	const totalPp = (transferPp ?? 0) + (rentalPp ?? 0) + stayFlights;
+	const verifiedPp =
+		transferPp !== null
+			? Math.round((transferPp + (rentalPp ?? 0)) * 100) / 100
+			: rentalPp;
+	const forecastLabel =
+		trip.snow.forecastLabel ||
+		(isEn ? "Next 7 days forecast" : "Previsión próximos 7 días");
 
 	const shareUrl = window.location.href;
 	const waText = isEn
-		? `Check out our Alps ski trip proposal (${trip.resortName}, ${dateLabel}, ~${totalPp} €/person) and vote here: ${shareUrl}`
-		: `Mirad el dossier de nuestra escapada a ${trip.resortName} (${dateLabel}, ~${totalPp} €/persona) y votad aquí: ${shareUrl}`;
+		? `Check out our Alps ski trip proposal (${trip.resortName}, ${dateLabel}, ${verifiedPp !== null ? formatEur(verifiedPp, "en") : "—"} /person Alps2Alps) and vote here: ${shareUrl}`
+		: `Mirad el dossier de nuestra escapada a ${trip.resortName} (${dateLabel}, ${verifiedPp !== null ? formatEur(verifiedPp, "es") : "—"}/persona Alps2Alps) y votad aquí: ${shareUrl}`;
 	const waHref = `https://wa.me/?text=${encodeURIComponent(waText)}`;
 
 	async function handleRefreshPrices() {
@@ -332,8 +339,8 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 								<Snowflake className="h-3.5 w-3.5 text-[#3185FA]" />
 								<span>
 									{trip.snow.snow7dCm && trip.snow.snow7dCm > 0
-										? `+${trip.snow.snow7dCm} cm ${isEn ? "snow (7d)" : "nieve (7d)"}`
-										: trip.snow.summary}
+										? `+${trip.snow.snow7dCm} cm · ${forecastLabel}`
+										: forecastLabel}
 								</span>
 							</span>
 						</div>
@@ -366,13 +373,20 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 
 							<div className="rounded-2xl border border-white/15 bg-[#0b101b]/80 px-4 py-3 text-right backdrop-blur-md">
 								<div className="text-2xl font-bold tabular-nums text-[#3185FA]">
-									~{totalPp} €
+									{verifiedPp !== null ? formatEur(verifiedPp, dossier.lang) : "—"}
 									<span className="text-sm font-medium text-white/75">/p</span>
 								</div>
 								<div className="text-[11px] text-white/60">
-									{isEn
-										? `For ${pax} friends from ${trip.originLabel}`
-										: `Para ${pax} amigos desde ${trip.originLabel}`}
+									{isEn ? "Verified Alps2Alps" : "Alps2Alps verificado"}
+								</div>
+								<div className="text-[11px] text-white/60">
+									{trip.originLabel
+										? isEn
+											? `For ${pax} friends from ${trip.originLabel}`
+											: `Para ${pax} amigos desde ${trip.originLabel}`
+										: isEn
+											? `For ${pax} friends · arrive ${trip.airportCode}`
+											: `Para ${pax} amigos · llegada ${trip.airportCode}`}
 								</div>
 							</div>
 						</div>
@@ -450,7 +464,7 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 							<section className="rounded-2xl border border-white/10 bg-[#121929]/90 p-5 space-y-3">
 								<div className="flex items-center justify-between gap-2">
 									<h2 className="text-sm font-semibold">
-										{isEn ? "Live 7-day snow forecast" : "Previsión de nieve 7 días"}
+										{forecastLabel}
 									</h2>
 									<span className="text-[11px] text-white/50">
 										{trip.snow.source === "global-ski-forecast"
@@ -581,7 +595,31 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 										<button
 											key={n}
 											type="button"
-											onClick={() => setPax(n)}
+											onClick={() => {
+												setPax(n);
+												void fetch(
+													`/api/quote?from=${encodeURIComponent(trip.airportCode)}&to=${encodeURIComponent(trip.resortName)}&start=${trip.startDate}&end=${trip.endDate}&pax=${n}&lang=${dossier.lang}`,
+												)
+													.then(async (res) => {
+														const data = (await res.json()) as QuoteApiResponse;
+														if (!res.ok) return;
+														setDossier((prev) => {
+															if (!prev) return prev;
+															const nextTrips = prev.trips.map((item, idx) =>
+																idx === activeIdx
+																	? {
+																			...item,
+																			groupSize: n,
+																			transfer: data.transfer,
+																			rental: data.rental,
+																		}
+																	: item,
+															);
+															return { ...prev, trips: nextTrips };
+														});
+													})
+													.catch(() => {});
+											}}
 											className={cn(
 												"cursor-pointer rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors",
 												pax === n
@@ -599,14 +637,16 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 								<div className="flex items-center justify-between py-2.5">
 									<span>
 										Transfer Alps2Alps{" "}
-										{trip.transfer.totalPriceEur && (
+										{trip.transfer.totalPriceEur !== null && (
 											<span className="text-white/50">
-												({trip.transfer.totalPriceEur} €)
+												({formatEur(trip.transfer.totalPriceEur, dossier.lang)})
 											</span>
 										)}
 									</span>
 									<span className="font-semibold tabular-nums">
-										{transferPp !== null ? `${transferPp} €/p` : "—"}
+										{transferPp !== null
+											? `${formatEur(transferPp, dossier.lang)}/p`
+											: "—"}
 									</span>
 								</div>
 								<div className="flex items-center justify-between py-2.5">
@@ -615,7 +655,9 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 										<span className="text-white/50">({trip.skiDays}d)</span>
 									</span>
 									<span className="font-semibold tabular-nums">
-										{rentalPp !== null ? `${rentalPp} €/p` : "—"}
+										{rentalPp !== null
+											? `${formatEur(rentalPp, dossier.lang)}/p`
+											: "—"}
 									</span>
 								</div>
 								<div className="flex items-center justify-between py-2.5">
@@ -626,7 +668,7 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 										</span>
 									</span>
 									<span className="font-semibold tabular-nums">
-										~{stayFlights} €/p
+										~{formatEur(stayFlights, dossier.lang)}/p
 									</span>
 								</div>
 							</div>

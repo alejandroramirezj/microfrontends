@@ -41,6 +41,7 @@ export interface AlpineResort {
 		es: string;
 		en: string;
 	};
+	skiPassUrl?: string;
 }
 
 export const RESORTS_CATALOG: AlpineResort[] = [
@@ -94,6 +95,7 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 			es: "Estación más alta de Europa, nieve asegurada y La Folie Douce.",
 			en: "Europe's highest resort, reliable snow and iconic La Folie Douce.",
 		},
+		skiPassUrl: "https://www.valthorens.com/en/ski-pass/",
 	},
 	{
 		id: "chamonix",
@@ -145,6 +147,7 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 			es: "Transfer muy corto desde Ginebra y muchísimo ambiente en el pueblo.",
 			en: "Short transfer from Geneva and vibrant alpine town nightlife.",
 		},
+		skiPassUrl: "https://www.chamonix.com/activites/hiver/ski/forfaits-de-ski",
 	},
 	{
 		id: "morzine",
@@ -188,6 +191,7 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 			es: "A poco más de 1h de Ginebra, muy cómoda para escapadas de 3–4 días.",
 			en: "Just over 1h from Geneva, ideal for quick 3–4 day group trips.",
 		},
+		skiPassUrl: "https://www.morzine-avoriaz.com/en/ski-pass",
 	},
 	{
 		id: "avoriaz",
@@ -239,6 +243,7 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 			es: "100% peatonal a pie de pista con Folie Douce y buen acceso desde GVA.",
 			en: "Car-free ski-in/ski-out village with lively après-ski near Geneva.",
 		},
+		skiPassUrl: "https://www.avoriaz.com/en/ski-pass/",
 	},
 	{
 		id: "tignes",
@@ -282,6 +287,7 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 			es: "Glaciar, mucha nieve tardía en marzo/abril y ambientazo joven.",
 			en: "Glacier snow reliability in March/April and energetic group vibe.",
 		},
+		skiPassUrl: "https://www.tignes.net/en/ski-pass",
 	},
 	{
 		id: "les-deux-alpes",
@@ -333,6 +339,7 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 			es: "De las mejores en calidad-precio, glaciar alto y mucha fiesta.",
 			en: "Top value-for-money glacier resort with famous group nightlife.",
 		},
+		skiPassUrl: "https://www.les2alpes.com/en/ski-pass/",
 	},
 	{
 		id: "st-anton",
@@ -376,6 +383,7 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 			es: "Capital del après-ski alpino (MooserWirt) y transfer rápido desde Innsbruck.",
 			en: "Alpine après-ski capital (MooserWirt) with a quick Innsbruck transfer.",
 		},
+		skiPassUrl: "https://www.stantonamarlberg.com/en/winter/ski-pass",
 	},
 	{
 		id: "mayrhofen",
@@ -419,6 +427,7 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 			es: "Solo ~1h desde Innsbruck, precios contenidos y gran après-ski.",
 			en: "Around 1h from Innsbruck, fair prices and lively Austrian après-ski.",
 		},
+		skiPassUrl: "https://www.mayrhofen.at/en/winter/ski-pass",
 	},
 	{
 		id: "livigno",
@@ -462,6 +471,7 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 			es: "Zona duty-free muy económica, vuelos baratos a Milán/Bérgamo y mucha fiesta.",
 			en: "Duty-free Italian resort with cheap flights to Milan/Bergamo and lively bars.",
 		},
+		skiPassUrl: "https://www.livigno.eu/en/ski-pass",
 	},
 ];
 
@@ -485,7 +495,7 @@ export function resolveOriginIata(origin?: string): {
 	iata: string;
 	label: string;
 } {
-	if (!origin) return { iata: "MAD", label: "Madrid" };
+	if (!origin?.trim()) return { iata: "", label: "" };
 	const norm = origin
 		.toLowerCase()
 		.normalize("NFD")
@@ -497,7 +507,320 @@ export function resolveOriginIata(origin?: string): {
 	if (/^[a-z]{3}$/.test(norm)) {
 		return { iata: norm.toUpperCase(), label: norm.toUpperCase() };
 	}
-	return { iata: "MAD", label: origin.trim() };
+	return { iata: "", label: origin.trim() };
+}
+
+export interface ArrivalAirport {
+	iata: string;
+	name: string;
+	bookingQuery: string;
+	aliases: string[];
+}
+
+export const ARRIVAL_AIRPORTS: ArrivalAirport[] = [
+	{
+		iata: "GVA",
+		name: "Geneva Airport",
+		bookingQuery: "Geneva Airport",
+		aliases: ["gva", "geneva", "ginebra", "geneve", "genève"],
+	},
+	{
+		iata: "GNB",
+		name: "Grenoble Airport",
+		bookingQuery: "Grenoble Airport",
+		aliases: ["gnb", "grenoble"],
+	},
+	{
+		iata: "LYS",
+		name: "Lyon St Exupery Airport",
+		bookingQuery: "Lyon",
+		aliases: ["lys", "lyon", "saint exupery", "st exupery"],
+	},
+	{
+		iata: "INN",
+		name: "Innsbruck Airport",
+		bookingQuery: "Innsbruck Airport",
+		aliases: ["inn", "innsbruck"],
+	},
+	{
+		iata: "SZG",
+		name: "Salzburg Airport",
+		bookingQuery: "Salzburg Airport",
+		aliases: ["szg", "salzburg", "salzburgo"],
+	},
+	{
+		iata: "BGY",
+		name: "Bergamo airport (Milan Orio)",
+		bookingQuery: "Bergamo",
+		aliases: ["bgy", "bergamo", "orio", "orio al serio"],
+	},
+	{
+		iata: "MXP",
+		name: "Milano Malpensa Airport",
+		bookingQuery: "Malpensa",
+		aliases: ["mxp", "malpensa", "milan malpensa", "milano malpensa"],
+	},
+	{
+		iata: "ZRH",
+		name: "Zurich Airport",
+		bookingQuery: "Zurich Airport",
+		aliases: ["zrh", "zurich", "zurich airport"],
+	},
+	{
+		iata: "TRN",
+		name: "Turin Airport",
+		bookingQuery: "Turin Airport",
+		aliases: ["trn", "turin", "torino"],
+	},
+	{
+		iata: "CMF",
+		name: "Chambery Airport",
+		bookingQuery: "Chambery Airport",
+		aliases: ["cmf", "chambery", "chambery airport"],
+	},
+];
+
+export const AIRPORT_RESORT_HINTS: Record<string, string[]> = {
+	GVA: [
+		"Chamonix",
+		"Morzine",
+		"Avoriaz",
+		"Verbier",
+		"Megeve",
+		"Flaine",
+		"Val Thorens",
+		"Tignes",
+	],
+	GNB: ["Alpe d'Huez", "Les Deux Alpes", "Chamrousse", "Les 2 Alpes"],
+	LYS: ["Les Deux Alpes", "Alpe d'Huez", "Tignes", "Val Thorens", "Courchevel"],
+	INN: ["St Anton", "Mayrhofen", "Ischgl", "Solden", "Sölden"],
+	SZG: ["Zell am See", "Saalbach", "Schladming", "Kaprun"],
+	BGY: ["Livigno", "Bormio", "Cervinia", "Courmayeur"],
+	MXP: ["Cervinia", "Courmayeur", "Livigno", "Champoluc"],
+	ZRH: ["Davos", "St Moritz", "Laax", "Arosa"],
+	TRN: ["Sestriere", "Sauze d'Oulx", "Bardonecchia", "Via Lattea"],
+	CMF: ["Val Thorens", "Meribel", "Courchevel", "Les Menuires"],
+};
+
+function normalizeText(input: string): string {
+	return input
+		.toLowerCase()
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.trim();
+}
+
+export function resolveArrivalAirport(
+	input?: string,
+): ArrivalAirport | null {
+	if (!input?.trim()) return null;
+	const norm = normalizeText(input);
+	for (const airport of ARRIVAL_AIRPORTS) {
+		if (airport.iata.toLowerCase() === norm) return airport;
+		if (airport.aliases.some((alias) => norm === alias || norm.includes(alias))) {
+			return airport;
+		}
+	}
+	if (/^[a-z]{3}$/.test(norm)) {
+		return {
+			iata: norm.toUpperCase(),
+			name: `${norm.toUpperCase()} Airport`,
+			bookingQuery: `${norm.toUpperCase()} Airport`,
+			aliases: [norm],
+		};
+	}
+	return {
+		iata: "",
+		name: input.trim(),
+		bookingQuery: input.trim(),
+		aliases: [norm],
+	};
+}
+
+export function extractArrivalAirportFromQuery(
+	query: string,
+): ArrivalAirport | null {
+	const norm = normalizeText(query);
+	const ranked = ARRIVAL_AIRPORTS.flatMap((airport) =>
+		airport.aliases.map((alias) => ({ airport, alias })),
+	).slice().sort((a, b) => b.alias.length - a.alias.length);
+	for (const { airport, alias } of ranked) {
+		const re = new RegExp(`(?:^|[^a-z0-9])${alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[^a-z0-9])`);
+		if (re.test(norm)) return airport;
+	}
+	return null;
+}
+
+export function extractDepartureCityFromQuery(query: string): string | null {
+	const norm = normalizeText(query);
+	for (const [key, val] of Object.entries(ORIGIN_IATA_MAP)) {
+		const re = new RegExp(`(?:^|[^a-z0-9])${key}(?:$|[^a-z0-9])`);
+		if (re.test(norm)) return val.label;
+	}
+	return null;
+}
+
+export function findCatalogResort(query: string): AlpineResort | null {
+	const norm = normalizeText(query);
+	return (
+		RESORTS_CATALOG.find((r) => {
+			const names = [r.id, r.name, r.bookingQuery, r.rentalQuery].map(normalizeText);
+			return names.some((n) => n === norm || norm.includes(n) || n.includes(norm));
+		}) ?? null
+	);
+}
+
+export function extractNamedResortsFromQuery(query: string): string[] {
+	const norm = normalizeText(query);
+	const found: string[] = [];
+	const extras = [
+		"verbier",
+		"zermatt",
+		"val thorens",
+		"megeve",
+		"megève",
+		"flaine",
+		"courchevel",
+		"meribel",
+		"alpe d'huez",
+		"alpe dhuez",
+		"ischgl",
+		"solden",
+		"soelden",
+		"davos",
+		"st moritz",
+		"cervinia",
+		"courmayeur",
+		"bormio",
+		"sestriere",
+	];
+	for (const resort of RESORTS_CATALOG) {
+		const names = [resort.name, resort.bookingQuery, resort.id.replace(/-/g, " ")];
+		if (names.some((n) => norm.includes(normalizeText(n)))) {
+			found.push(resort.name);
+		}
+	}
+	for (const extra of extras) {
+		if (norm.includes(normalizeText(extra)) && !found.some((f) => normalizeText(f).includes(normalizeText(extra)))) {
+			found.push(extra.replace(/\b\w/g, (c) => c.toUpperCase()));
+		}
+	}
+	return found;
+}
+
+export function slugifyResortId(name: string): string {
+	return normalizeText(name)
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-|-$/g, "")
+		.slice(0, 40);
+}
+
+export function makeLiveResort(params: {
+	name: string;
+	country?: string;
+	lat?: number;
+	lon?: number;
+	airport: ArrivalAirport;
+}): AlpineResort {
+	const catalog = findCatalogResort(params.name);
+	if (catalog) {
+		return {
+			...catalog,
+			airportName: params.airport.name,
+			airportCode: params.airport.iata || catalog.airportCode,
+			airportBookingQuery: params.airport.bookingQuery,
+		};
+	}
+	const country = params.country || "";
+	return {
+		id: slugifyResortId(params.name) || "resort",
+		name: params.name,
+		country: {
+			es: country || "Alpes",
+			en: country || "Alps",
+		},
+		region: country || "Alps",
+		bookingQuery: params.name,
+		rentalQuery: params.name,
+		airportName: params.airport.name,
+		airportCode: params.airport.iata || "GVA",
+		airportBookingQuery: params.airport.bookingQuery,
+		gsfSlug: slugifyResortId(params.name),
+		lat: params.lat ?? 45.9,
+		lon: params.lon ?? 6.87,
+		elevationM: 2000,
+		pisteKm: 0,
+		approxTransferMin: 120,
+		apresSki: 2,
+		budgetTier: 2,
+		estHotelPerNightPerPersonEur: 75,
+		estFlightFromSpainEur: 140,
+		photoUrl:
+			"https://images.unsplash.com/photo-1551524559-8af4e6624178?auto=format&fit=crop&w=1000&q=80",
+		apresSkiSpots: [],
+		seasonalEvents: [],
+		pisteMapUrl: `https://www.google.com/search?q=${encodeURIComponent(`${params.name} piste map`)}`,
+		pistesVideoUrl: `https://www.youtube.com/results?search_query=${encodeURIComponent(`${params.name} ski pistes`)}`,
+		apresSkiVideoUrl: `https://www.youtube.com/results?search_query=${encodeURIComponent(`${params.name} apres ski`)}`,
+		highlights: {
+			es: `Estación consultada en vivo en Alps2Alps desde ${params.airport.iata || params.airport.name}.`,
+			en: `Resort looked up live on Alps2Alps from ${params.airport.iata || params.airport.name}.`,
+		},
+	};
+}
+
+export function resortsForArrivalAirport(
+	airport: ArrivalAirport,
+	priority: TripPriority,
+): AlpineResort[] {
+	const catalogMatches = RESORTS_CATALOG.filter(
+		(r) => r.airportCode === airport.iata,
+	).map((r) => ({
+		...r,
+		airportName: airport.name,
+		airportCode: airport.iata,
+		airportBookingQuery: airport.bookingQuery,
+	}));
+	const hints = AIRPORT_RESORT_HINTS[airport.iata] ?? [];
+	const extras = hints
+		.map((name) => findCatalogResort(name))
+		.filter((r): r is AlpineResort => Boolean(r))
+		.map((r) => ({
+			...r,
+			airportName: airport.name,
+			airportCode: airport.iata || r.airportCode,
+			airportBookingQuery: airport.bookingQuery,
+		}));
+	const merged: AlpineResort[] = [];
+	for (const resort of [...catalogMatches, ...extras]) {
+		if (!merged.some((r) => r.id === resort.id)) merged.push(resort);
+	}
+	if (merged.length >= 3) {
+		return pickFallbackResortsFrom(merged, priority).slice(0, 4);
+	}
+	return merged;
+}
+
+function pickFallbackResortsFrom(
+	pool: AlpineResort[],
+	priority: TripPriority,
+): AlpineResort[] {
+	const scored = pool.map((r) => {
+		let score = 0;
+		if (priority === "short-transfer") score += (240 - r.approxTransferMin) * 2;
+		else if (priority === "budget") {
+			score += (4 - r.budgetTier) * 40 - r.estHotelPerNightPerPersonEur;
+		} else if (priority === "apres-ski") score += r.apresSki * 50;
+		else if (priority === "powder") score += r.elevationM / 20;
+		else {
+			score +=
+				r.apresSki * 18 +
+				(220 - r.approxTransferMin) * 0.4 +
+				(4 - r.budgetTier) * 15;
+		}
+		return { r, score };
+	});
+	return scored.slice().sort((a, b) => b.score - a.score).map((x) => x.r);
 }
 
 export function buildGoogleFlightsUrl(
