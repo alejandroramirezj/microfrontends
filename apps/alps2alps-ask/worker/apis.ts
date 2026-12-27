@@ -21,12 +21,14 @@ import {
 	FIRECRAWL_TIMEOUT_MS,
 	SKIPASS_TTL_SECONDS,
 	batchScrapeMarkdown,
-	extractEventsFromText,
+	extractResortEvents,
 	extractSkiPassPriceFromText,
 	extractSkiPassWithAi,
+	sanitizeResortEvents,
 	scrapeUrlMarkdown,
 	searchSkiPassHits,
 } from "./firecrawl";
+import type { ResortEventExtract } from "./firecrawl";
 
 export interface TransferQuote {
 	live: boolean;
@@ -1114,6 +1116,13 @@ export interface FirecrawlRefreshResult {
 	status: number;
 	error: string | null;
 	quote: SkiPassQuote;
+	events?: {
+		ok: boolean;
+		status: number;
+		error: string | null;
+		count: number;
+		events: ResortEventExtract[];
+	};
 }
 
 async function readSkipassRecord(
@@ -1274,19 +1283,12 @@ async function scrapeSkiPassLive(
 }
 
 interface ResortEventsCacheRecord {
-	events: Array<{
-		name: string;
-		summary: string;
-		sourceUrl?: string;
-		datesLabel?: string;
-		startDate?: string;
-		endDate?: string;
-	}>;
+	events: ResortEventExtract[];
 	fetchedAt: string;
 }
 
 function eventsKvKey(resortId: string): string {
-	return `events:v1:${resortId}`;
+	return `events:v2:${resortId}`;
 }
 
 function mergeEvents(
@@ -1315,6 +1317,7 @@ async function scrapeResortEventsLive(
 	resort: AlpineResort,
 	apiKey: string,
 	timeoutMs: number,
+	ai?: Ai,
 ): Promise<{ record: ResortEventsCacheRecord | null; status: number; error: string | null }> {
 	if (!resort.eventsUrl.startsWith("http") || resort.eventsUrl.includes("google.com/search")) {
 		return { record: null, status: 0, error: "No official events URL" };
@@ -1323,7 +1326,12 @@ async function scrapeResortEventsLive(
 	if (!scraped.ok) {
 		return { record: null, status: scraped.status, error: scraped.error };
 	}
-	const events = extractEventsFromText(scraped.markdown, resort.eventsUrl);
+	const events = await extractResortEvents({
+		ai,
+		markdown: scraped.markdown,
+		resortName: resort.name,
+		sourceUrl: resort.eventsUrl,
+	});
 	if (events.length === 0) {
 		return {
 			record: null,
@@ -1346,8 +1354,9 @@ export async function fetchResortEvents(params: {
 	apiKey?: string;
 	kv?: KVNamespace;
 	ctx?: ExecutionContext;
+	ai?: Ai;
 }): Promise<MatchedResortEvent[]> {
-	const { resort, startDate, endDate, lang, apiKey, kv, ctx } = params;
+	const { resort, startDate, endDate, lang, apiKey, kv, ctx, ai } = params;
 	let record: ResortEventsCacheRecord | null = null;
 	if (kv) {
 		try {
@@ -1363,11 +1372,12 @@ export async function fetchResortEvents(params: {
 				resort,
 				apiKey: apiKey.trim(),
 				kv,
+				ai,
 			}).then(() => undefined),
 		);
 	}
 	if (!record) return [];
-	return record.events
+	return sanitizeResortEvents(record.events, resort.eventsUrl)
 		.filter((ev) => eventOverlapsTrip(ev, startDate, endDate))
 		.map((ev) => ({
 			name: ev.name,
@@ -1376,6 +1386,9 @@ export async function fetchResortEvents(params: {
 			datesLabel:
 				ev.datesLabel ||
 				(lang === "en" ? "See official dates" : "Ver fechas oficiales"),
+			startDate: ev.startDate,
+			endDate: ev.endDate,
+			vibe: ev.vibe,
 		}));
 }
 
@@ -1383,23 +1396,88 @@ export async function refreshResortEventsCache(params: {
 	resort: AlpineResort;
 	apiKey?: string;
 	kv?: KVNamespace;
-}): Promise<{ ok: boolean; status: number; error: string | null }> {
-	const { resort, apiKey, kv } = params;
+	ai?: Ai;
+}): Promise<{
+	ok: boolean;
+	status: number;
+	error: string | null;
+	count: number;
+	events: ResortEventExtract[];
+}> {
+	const { resort, apiKey, kv, ai } = params;
 	if (!apiKey?.trim() || !kv) {
 		return {
 			ok: false,
 			status: 0,
 			error: !apiKey?.trim() ? "FIRECRAWL_API_KEY missing" : "KV missing",
+			count: 0,
+			events: [],
 		};
 	}
-	const live = await scrapeResortEventsLive(resort, apiKey.trim(), FIRECRAWL_TIMEOUT_MS);
+	const live = await scrapeResortEventsLive(
+		resort,
+		apiKey.trim(),
+		FIRECRAWL_TIMEOUT_MS,
+		ai,
+	);
 	if (!live.record) {
-		return { ok: false, status: live.status, error: live.error };
+		return {
+			ok: false,
+			status: live.status,
+			error: live.error,
+			count: 0,
+			events: [],
+		};
 	}
 	await kv.put(eventsKvKey(resort.id), JSON.stringify(live.record), {
 		expirationTtl: SKIPASS_TTL_SECONDS,
 	});
-	return { ok: true, status: live.status, error: null };
+	return {
+		ok: true,
+		status: live.status,
+		error: null,
+		count: live.record.events.length,
+		events: live.record.events,
+	};
+}
+
+export async function refreshCatalogEventsCache(params: {
+	resorts: AlpineResort[];
+	apiKey?: string;
+	kv?: KVNamespace;
+	ai?: Ai;
+}): Promise<{
+	ok: boolean;
+	warmed: number;
+	failed: Array<{ resortId: string; error: string | null }>;
+	results: Array<{
+		resortId: string;
+		ok: boolean;
+		count: number;
+		error: string | null;
+	}>;
+}> {
+	const { resorts, apiKey, kv, ai } = params;
+	const results: Array<{
+		resortId: string;
+		ok: boolean;
+		count: number;
+		error: string | null;
+	}> = [];
+	const failed: Array<{ resortId: string; error: string | null }> = [];
+	let warmed = 0;
+	for (const resort of resorts) {
+		const refreshed = await refreshResortEventsCache({ resort, apiKey, kv, ai });
+		results.push({
+			resortId: resort.id,
+			ok: refreshed.ok,
+			count: refreshed.count,
+			error: refreshed.error,
+		});
+		if (refreshed.ok) warmed += 1;
+		else failed.push({ resortId: resort.id, error: refreshed.error });
+	}
+	return { ok: failed.length === 0, warmed, failed, results };
 }
 
 export async function refreshSkiPassCache(params: {
@@ -1429,12 +1507,13 @@ export async function refreshSkiPassCache(params: {
 	await kv.put(skipassKvKey(resort.id), JSON.stringify(live.record), {
 		expirationTtl: SKIPASS_TTL_SECONDS,
 	});
-	await refreshResortEventsCache({ resort, apiKey, kv });
+	const events = await refreshResortEventsCache({ resort, apiKey, kv, ai });
 	return {
 		ok: true,
 		status: live.status,
 		error: null,
 		quote: skiPassFromRecord(live.record, false, "en"),
+		events,
 	};
 }
 
@@ -1506,7 +1585,14 @@ export async function refreshCatalogFirecrawlCache(params: {
 		}
 
 		const eventsMarkdown = markdownByUrl.get(resort.eventsUrl) || "";
-		const events = extractEventsFromText(eventsMarkdown, resort.eventsUrl);
+		const events = eventsMarkdown
+			? await extractResortEvents({
+					ai,
+					markdown: eventsMarkdown,
+					resortName: resort.name,
+					sourceUrl: resort.eventsUrl,
+				})
+			: [];
 		if (events.length > 0) {
 			await kv.put(
 				eventsKvKey(resort.id),
@@ -1514,7 +1600,7 @@ export async function refreshCatalogFirecrawlCache(params: {
 				{ expirationTtl: SKIPASS_TTL_SECONDS },
 			);
 		} else {
-			await refreshResortEventsCache({ resort, apiKey, kv });
+			await refreshResortEventsCache({ resort, apiKey, kv, ai });
 		}
 	}
 
@@ -1615,6 +1701,7 @@ export async function buildTripOptionCard(params: {
 			apiKey: firecrawlApiKey,
 			kv,
 			ctx,
+			ai,
 		}),
 	]);
 

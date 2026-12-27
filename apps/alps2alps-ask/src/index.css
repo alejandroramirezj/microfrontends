@@ -3,7 +3,7 @@
 :host {
 	display: block;
 	width: 100%;
-	height: 100%;
+	height: auto;
 	font-family:
 		"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 	color: var(--mfe-fg, #ffffff);
@@ -46,4 +46,16 @@ dialog::backdrop {
 .alps-scroll::-webkit-scrollbar-thumb {
 	background: rgba(148, 163, 184, 0.35);
 	border-radius: 9999px;
+}
+
+.alps-gallery {
+	overscroll-behavior-x: contain;
+	scrollbar-width: thin;
+	touch-action: manipulation;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.alps-gallery {
+		scroll-behavior: smooth;
+	}
 }
