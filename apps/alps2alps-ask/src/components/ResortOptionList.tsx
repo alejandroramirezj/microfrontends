@@ -50,26 +50,73 @@ function isGenericApresFallback(name: string): boolean {
 	return /apres-ski on these dates|apres-ski en estas fechas/.test(norm);
 }
 
-function microLine(trip: TripOptionCard, lang: "es" | "en"): string | null {
-	const events = (trip.matchingEvents?.length
-		? trip.matchingEvents
-		: trip.matchingEvent
-			? [trip.matchingEvent]
-			: []
+function isIsoDate(value?: string): value is string {
+	return Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value));
+}
+
+function eventOnTripDates(
+	event: { startDate?: string; endDate?: string; matchesTripDates?: boolean },
+	trip: TripOptionCard,
+): boolean {
+	if (!isIsoDate(event.startDate) || !isIsoDate(event.endDate)) return false;
+	if (!isIsoDate(trip.startDate) || !isIsoDate(trip.endDate)) return false;
+	return event.startDate <= trip.endDate && event.endDate >= trip.startDate;
+}
+
+function listedEvents(trip: TripOptionCard) {
+	return (
+		trip.matchingEvents?.length
+			? trip.matchingEvents
+			: trip.matchingEvent
+				? [trip.matchingEvent]
+				: []
 	)
-		.map((event) => ({ ...event, name: cleanCopy(event.name) }))
+		.map((event) => ({
+			...event,
+			name: cleanCopy(event.name),
+			summary: cleanCopy(event.summary),
+			datesLabel: cleanCopy(event.datesLabel),
+		}))
 		.filter((event) => event.name && !isGenericApresFallback(event.name));
-	if (events[0]?.name) {
-		return lang === "en"
-			? `Après-ski · ${events[0].name} on your dates`
-			: `Après-ski · ${events[0].name} en vuestras fechas`;
-	}
+}
+
+function iconicApresLine(trip: TripOptionCard, lang: "es" | "en"): string | null {
+	const iconic: Record<string, { en: string; es: string }> = {
+		"val-thorens": {
+			en: "La Folie Douce · high-energy après-ski",
+			es: "La Folie Douce · après-ski de alta energía",
+		},
+		chamonix: {
+			en: "Chambre Neuf · live music après-ski",
+			es: "Chambre Neuf · après-ski con música en directo",
+		},
+		avoriaz: {
+			en: "La Folie Douce · daily slope party",
+			es: "La Folie Douce · fiesta diaria en pista",
+		},
+		"st-anton": {
+			en: "MooserWirt · legendary après-ski",
+			es: "MooserWirt · après-ski legendario",
+		},
+	};
+	const named = iconic[trip.resortId];
+	if (named) return named[lang];
 	if ((trip.apresSkiScore ?? 0) >= 3 && trip.apresSkiSpots?.[0]) {
 		return lang === "en"
-			? `Après-ski · ${trip.apresSkiSpots[0]}`
-			: `Après-ski · ${trip.apresSkiSpots[0]}`;
+			? `${trip.apresSkiSpots[0]} · après-ski`
+			: `${trip.apresSkiSpots[0]} · après-ski`;
 	}
 	return null;
+}
+
+function microLine(trip: TripOptionCard, lang: "es" | "en"): string | null {
+	const dated = listedEvents(trip).find((event) => eventOnTripDates(event, trip));
+	if (dated?.name) {
+		return lang === "en"
+			? `Après-ski · ${dated.name} on your dates`
+			: `Après-ski · ${dated.name} en vuestras fechas`;
+	}
+	return iconicApresLine(trip, lang);
 }
 
 function SnowChart({
@@ -172,21 +219,9 @@ export function ResortDetailPanel({
 		trip.transfer.totalPriceEur !== null
 			? perPerson(trip.transfer.totalPriceEur, trip.groupSize)
 			: null;
-	const events = (
-		trip.matchingEvents?.length
-			? trip.matchingEvents
-			: trip.matchingEvent
-				? [trip.matchingEvent]
-				: []
-	)
-		.map((event) => ({
-			...event,
-			name: cleanCopy(event.name),
-			summary: cleanCopy(event.summary),
-			datesLabel: cleanCopy(event.datesLabel),
-		}))
-		.filter((event) => event.name)
-		.slice(0, 3);
+	const events = listedEvents(trip).slice(0, 4);
+	const eventsOnDates = events.filter((event) => eventOnTripDates(event, trip));
+	const upcomingEvents = events.filter((event) => !eventOnTripDates(event, trip));
 	const bookingUrl = trip.transfer.live ? trip.transfer.bookingUrl : trip.transfer.quoteUrl;
 	const whatsappUrl =
 		share?.whatsappUrl ||
@@ -200,12 +235,40 @@ export function ResortDetailPanel({
 		<div className="space-y-3 rounded-xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] p-3">
 			{(showAll || focus === "snow") && <SnowChart trip={trip} lang={lang} />}
 
-			{(showAll || focus === "events") && events.length > 0 && (
+			{(showAll || focus === "events") && eventsOnDates.length > 0 && (
 				<div className="space-y-1.5 text-[12px]">
 					<p className="text-[11px] font-medium text-[var(--mfe-fg-muted,rgba(255,255,255,0.62))]">
 						{isEn ? "Après-ski & Events on your dates" : "Après-ski y eventos en vuestras fechas"}
 					</p>
-					{events.map((event) => (
+					{eventsOnDates.map((event) => (
+						<p key={event.name}>
+							<span className="font-medium">{event.name}</span>
+							{event.datesLabel ? ` · ${event.datesLabel}` : ""}
+							{event.sourceUrl && (
+								<>
+									{" · "}
+									<a
+										href={event.sourceUrl}
+										target="_blank"
+										rel="noreferrer"
+										className="text-[#3185FA] no-underline"
+										style={{ textDecoration: "none" }}
+									>
+										{isEn ? "Source" : "Fuente"}
+									</a>
+								</>
+							)}
+						</p>
+					))}
+				</div>
+			)}
+
+			{(showAll || focus === "events") && upcomingEvents.length > 0 && (
+				<div className="space-y-1.5 text-[12px]">
+					<p className="text-[11px] font-medium text-[var(--mfe-fg-muted,rgba(255,255,255,0.62))]">
+						{isEn ? "Upcoming this season" : "Próximos esta temporada"}
+					</p>
+					{upcomingEvents.map((event) => (
 						<p key={event.name}>
 							<span className="font-medium">{event.name}</span>
 							{event.datesLabel ? ` · ${event.datesLabel}` : ""}

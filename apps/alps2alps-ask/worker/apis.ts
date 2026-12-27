@@ -21,6 +21,8 @@ import {
 	FIRECRAWL_TIMEOUT_MS,
 	SKIPASS_TTL_SECONDS,
 	batchScrapeMarkdown,
+	eventIsUpcomingAfterTrip,
+	eventOverlapsTripDates,
 	extractResortEvents,
 	extractSkiPassPriceFromText,
 	extractSkiPassWithAi,
@@ -1288,7 +1290,37 @@ interface ResortEventsCacheRecord {
 }
 
 function eventsKvKey(resortId: string): string {
-	return `events:v2:${resortId}`;
+	return `events:v3:${resortId}`;
+}
+
+function eventEndedBeforeTrip(
+	event: { startDate?: string; endDate?: string },
+	tripStart: string,
+): boolean {
+	return Boolean(event.endDate && event.endDate < tripStart);
+}
+
+function withTripDateMatch(
+	event: MatchedResortEvent,
+	startDate: string,
+	endDate: string,
+): MatchedResortEvent {
+	return {
+		...event,
+		matchesTripDates: eventOverlapsTripDates(event, startDate, endDate),
+	};
+}
+
+function eventVisibleForTrip(
+	event: { startDate?: string; endDate?: string },
+	startDate: string,
+	endDate: string,
+): boolean {
+	if (eventEndedBeforeTrip(event, startDate)) return false;
+	if (eventOverlapsTripDates(event, startDate, endDate)) return true;
+	if (eventIsUpcomingAfterTrip(event, endDate)) return true;
+	if (!event.startDate || !event.endDate) return true;
+	return false;
 }
 
 function mergeEvents(
@@ -1301,16 +1333,10 @@ function mergeEvents(
 			merged.push(ev);
 		}
 	}
-	return merged.slice(0, 4);
-}
-
-function eventOverlapsTrip(
-	event: { startDate?: string; endDate?: string },
-	startDate: string,
-	endDate: string,
-): boolean {
-	if (!event.startDate || !event.endDate) return true;
-	return event.startDate <= endDate && event.endDate >= startDate;
+	return merged
+		.slice()
+		.sort((a, b) => Number(Boolean(b.matchesTripDates)) - Number(Boolean(a.matchesTripDates)))
+		.slice(0, 4);
 }
 
 async function scrapeResortEventsLive(
@@ -1378,18 +1404,24 @@ export async function fetchResortEvents(params: {
 	}
 	if (!record) return [];
 	return sanitizeResortEvents(record.events, resort.eventsUrl)
-		.filter((ev) => eventOverlapsTrip(ev, startDate, endDate))
-		.map((ev) => ({
-			name: ev.name,
-			summary: ev.summary,
-			sourceUrl: ev.sourceUrl || resort.eventsUrl,
-			datesLabel:
-				ev.datesLabel ||
-				(lang === "en" ? "See official dates" : "Ver fechas oficiales"),
-			startDate: ev.startDate,
-			endDate: ev.endDate,
-			vibe: ev.vibe,
-		}));
+		.filter((ev) => eventVisibleForTrip(ev, startDate, endDate))
+		.map((ev) =>
+			withTripDateMatch(
+				{
+					name: ev.name,
+					summary: ev.summary,
+					sourceUrl: ev.sourceUrl || resort.eventsUrl,
+					datesLabel:
+						ev.datesLabel ||
+						(lang === "en" ? "See official dates" : "Ver fechas oficiales"),
+					startDate: ev.startDate,
+					endDate: ev.endDate,
+					vibe: ev.vibe,
+				},
+				startDate,
+				endDate,
+			),
+		);
 }
 
 export async function refreshResortEventsCache(params: {
@@ -1705,7 +1737,9 @@ export async function buildTripOptionCard(params: {
 		}),
 	]);
 
-	const matchingEvents = pickMatchingEvents(resort, startDate, endDate, lang);
+	const matchingEvents = pickMatchingEvents(resort, startDate, endDate, lang).map((ev) =>
+		withTripDateMatch(ev, startDate, endDate),
+	);
 	const mergedEvents = mergeEvents(matchingEvents, liveEvents);
 	const pistesVideoId =
 		resort.pistesVideoId || extractYoutubeId(resort.pistesVideoUrl) || "";
