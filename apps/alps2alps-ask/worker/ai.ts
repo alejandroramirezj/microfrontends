@@ -240,8 +240,8 @@ function deterministicFallbackParse(
 			intent,
 			clarifyReply:
 				lang === "en"
-					? "Paste your WhatsApp poll or messages right here. I'll count which weekend has the most votes and pull live Alps2Alps quotes for your group."
-					: "Pega aquí tal cual los mensajes o la encuesta de WhatsApp. Cuento qué finde tiene más votos y os cotizo opciones reales en Alps2Alps al momento.",
+					? "Paste the dates your group is considering. I'll pull live Alps2Alps quotes for those days."
+					: "Pega aquí las fechas que estáis mirando. Os cotizo opciones reales en Alps2Alps al momento.",
 			tripState: nextState,
 			resortIds: [],
 			namedResorts,
@@ -251,12 +251,12 @@ function deterministicFallbackParse(
 					? [
 							"Not sure where to ski from Geneva",
 							"Which day is cheapest: Saturday vs Monday?",
-							"Group decision: WhatsApp voting link",
+							"Plan a ski trip for 5 friends from Geneva",
 						]
 					: [
 							"No sé dónde esquiar desde Ginebra",
 							"¿Qué día me sale mejor: sábado o lunes?",
-							"Decidir en grupo: enlace para WhatsApp",
+							"Planifica una escapada para 5 amigos desde Ginebra",
 						],
 		};
 	}
@@ -404,11 +404,11 @@ Catalog:
 ${RESORT_SUMMARY_LINE}
 
 Rules:
-- Detect intent: compare_resorts (where to ski), compare_days (which day is cheapest), group_share (WhatsApp voting link).
+- Detect intent: compare_resorts (where to ski), compare_days (which day is cheapest), group_share (group trip planning).
 - arrivalAirport is the ARRIVAL airport in the Alps (GVA, GNB, LYS, INN, SZG, BGY, MXP...). If the user says "from Geneva/Ginebra/saliendo desde Ginebra", that is the arrival airport, NEVER a Spanish departure city.
 - origin is OPTIONAL departure city for flights (Madrid, Barcelona...). NEVER invent Madrid if the user did not say it.
 - If the user names resorts outside the catalog (Verbier, Zermatt, Val Thorens), put those names in namedResorts.
-- If the user pastes a WhatsApp poll, count the winning date window and explain in pollNote (${lang === "en" ? "English" : "Spanish"}).
+- If the user pastes several date options, pick the most mentioned window and explain in pollNote (${lang === "en" ? "English" : "Spanish"}).
 - Choose action="quote" whenever airport, dates, group size, named resorts, or a starter mode is present.
 - ONLY choose action="clarify" on bare greetings or when the user is about to paste a poll without including it.
 - Reply fields clarifyReply and pollNote MUST be in ${lang === "en" ? "English" : "Spanish"} only.

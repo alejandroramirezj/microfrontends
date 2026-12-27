@@ -97,8 +97,8 @@ export function SlopeMediaDialog({
 						) : null}
 						<p className="text-[12.5px] leading-relaxed text-[var(--mfe-fg-muted,rgba(255,255,255,0.72))]">
 							{isEn
-								? "Official resort webcams often block embedding. Open the live page to see current slope conditions before the group votes."
-								: "Las webcams oficiales suelen bloquear el embed. Abre la página en vivo para ver el estado actual de pistas antes de votar."}
+								? "Official resort webcams often block embedding. Open the live page to see current slope conditions before you book."
+								: "Las webcams oficiales suelen bloquear el embed. Abre la página en vivo para ver el estado actual de pistas antes de reservar."}
 						</p>
 						<iframe
 							title={heading}

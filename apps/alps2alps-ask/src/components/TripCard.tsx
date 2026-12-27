@@ -545,34 +545,19 @@ export function TripCard({
 					</a>
 				</div>
 				{dossierUrl ? (
-					<div className="grid grid-cols-2 gap-1.5">
-						<a
-							href={dossierUrl}
-							target="_blank"
-							rel="noreferrer"
-							className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#3185FA] bg-[#3185FA]/12 px-2.5 py-1.5 text-[11px] font-semibold text-[#3185FA] hover:bg-[#3185FA] hover:text-white transition-colors"
-						>
-							{copiedLink ? (
-								<Check className="h-3 w-3" />
-							) : (
-								<ArrowUpRight className="h-3 w-3" />
-							)}
-							<span>{isEn ? "Open dossier" : "Abrir dossier"}</span>
-						</a>
-						<a
-							href={`https://wa.me/?text=${encodeURIComponent(
-								isEn
-									? `Check out our ${card.resortName} ski trip (${dateLabel}, ${verifiedPerPerson !== null ? formatEur(verifiedPerPerson, lang) : "—"} /p Alps2Alps): ${dossierUrl}`
-									: `Mirad esta escapada a ${card.resortName} (${dateLabel}, ${verifiedPerPerson !== null ? formatEur(verifiedPerPerson, lang) : "—"}/p Alps2Alps): ${dossierUrl}`,
-							)}`}
-							target="_blank"
-							rel="noreferrer"
-							className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#25D366] px-2.5 py-1.5 text-[11px] font-semibold text-[#0b101b] hover:opacity-90"
-						>
-							<Share2 className="h-3 w-3" />
-							<span>WhatsApp</span>
-						</a>
-					</div>
+					<a
+						href={dossierUrl}
+						target="_blank"
+						rel="noreferrer"
+						className="inline-flex w-full items-center justify-center gap-1 rounded-xl border border-[#3185FA] bg-[#3185FA]/12 px-2.5 py-1.5 text-[11px] font-semibold text-[#3185FA] hover:bg-[#3185FA] hover:text-white transition-colors"
+					>
+						{copiedLink ? (
+							<Check className="h-3 w-3" />
+						) : (
+							<ArrowUpRight className="h-3 w-3" />
+						)}
+						<span>{isEn ? "Open dossier" : "Abrir dossier"}</span>
+					</a>
 				) : (
 					<button
 						type="button"

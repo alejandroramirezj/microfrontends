@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { formatEur, perPerson } from "../lib/money";
+import { freshSnowForecastStat } from "../lib/snowStat";
 import { cn } from "../lib/utils";
 import { youtubeEmbedUrl } from "../lib/youtube";
-import type { ChatSharePayload, TripOptionCard } from "../types";
+import type { TripOptionCard } from "../types";
 import { formatDuration } from "./TripCard";
 
 const FALLBACK_PHOTO =
@@ -119,43 +120,19 @@ function microLine(trip: TripOptionCard, lang: "es" | "en"): string | null {
 	return iconicApresLine(trip, lang);
 }
 
-function SnowChart({
+function SnowStat({
 	trip,
 	lang,
 }: {
 	trip: TripOptionCard;
 	lang: "es" | "en";
 }) {
-	const days = trip.snow.daily ?? [];
-	const max = Math.max(1, ...days.map((day) => day.snowCm));
-	if (days.length === 0) {
-		return (
-			<p className="text-[12px] text-[var(--mfe-fg-muted,rgba(255,255,255,0.62))]">
-				{trip.snow.summary}
-			</p>
-		);
-	}
+	const stat = freshSnowForecastStat(trip.snow.snow7dCm, lang);
+	if (!stat) return null;
 	return (
-		<div>
-			<p className="mb-1.5 text-[11px] text-[var(--mfe-fg-muted,rgba(255,255,255,0.62))]">
-				{trip.snow.forecastLabel ||
-					(lang === "en" ? "Next 7 days forecast" : "Previsión próximos 7 días")}
-			</p>
-			<div className="flex h-16 items-end gap-1">
-				{days.map((day) => (
-					<div key={day.date} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1">
-						<div
-							className="w-full rounded-sm bg-[#3185FA]"
-							style={{ height: `${Math.max(6, Math.round((day.snowCm / max) * 40))}px` }}
-							title={`${day.date}: ${day.snowCm} cm`}
-						/>
-						<span className="text-[9px] text-[var(--mfe-fg-muted,rgba(255,255,255,0.5))]">
-							{day.snowCm}
-						</span>
-					</div>
-				))}
-			</div>
-		</div>
+		<p className="text-[12px] text-[var(--mfe-fg-muted,rgba(255,255,255,0.72))]">
+			{stat}
+		</p>
 	);
 }
 
@@ -205,12 +182,10 @@ export function ResortDetailPanel({
 	trip,
 	lang,
 	focus,
-	share,
 }: {
 	trip: TripOptionCard;
 	lang: "es" | "en";
 	focus?: "video" | "snow" | "events" | "full";
-	share?: ChatSharePayload | null;
 }) {
 	const isEn = lang === "en";
 	const showAll = !focus || focus === "full";
@@ -223,17 +198,10 @@ export function ResortDetailPanel({
 	const eventsOnDates = events.filter((event) => eventOnTripDates(event, trip));
 	const upcomingEvents = events.filter((event) => !eventOnTripDates(event, trip));
 	const bookingUrl = trip.transfer.live ? trip.transfer.bookingUrl : trip.transfer.quoteUrl;
-	const whatsappUrl =
-		share?.whatsappUrl ||
-		`https://wa.me/?text=${encodeURIComponent(
-			isEn
-				? `Vote for ${trip.resortName}: ${bookingUrl}`
-				: `Votad ${trip.resortName}: ${bookingUrl}`,
-		)}`;
 
 	return (
 		<div className="space-y-3 rounded-xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] p-3">
-			{(showAll || focus === "snow") && <SnowChart trip={trip} lang={lang} />}
+			{(showAll || focus === "snow") && <SnowStat trip={trip} lang={lang} />}
 
 			{(showAll || focus === "events") && eventsOnDates.length > 0 && (
 				<div className="space-y-1.5 text-[12px]">
@@ -341,14 +309,6 @@ export function ResortDetailPanel({
 					</div>
 					<div className="flex flex-wrap gap-1.5">
 						<a
-							href={whatsappUrl}
-							target="_blank"
-							rel="noreferrer"
-							className="inline-flex h-9 items-center rounded-full bg-[#25D366] px-3 text-[12px] font-semibold text-[#0b101b]"
-						>
-							{isEn ? "WhatsApp vote" : "Votar en WhatsApp"}
-						</a>
-						<a
 							href={bookingUrl}
 							target="_blank"
 							rel="noreferrer"
@@ -374,11 +334,9 @@ export function ResortDetailPanel({
 export function ResortOptionList({
 	trips,
 	lang,
-	share,
 }: {
 	trips: TripOptionCard[];
 	lang: "es" | "en";
-	share?: ChatSharePayload | null;
 }) {
 	const isEn = lang === "en";
 	const [openId, setOpenId] = useState<string | null>(null);
@@ -450,7 +408,7 @@ export function ResortOptionList({
 			</div>
 			{openTrip && (
 				<div ref={detailRef}>
-					<ResortDetailPanel trip={openTrip} lang={lang} focus="full" share={share} />
+					<ResortDetailPanel trip={openTrip} lang={lang} focus="full" />
 				</div>
 			)}
 		</div>

@@ -14,11 +14,19 @@ describe("chat progressive disclosure", () => {
 		assert.equal(detectChatFocus("Show me the slopes in Chamonix"), "video");
 	});
 
-	it("surfaces sharing when the user asks for WhatsApp", () => {
+	it("keeps resort cards when the user asks to decide as a group", () => {
+		assert.equal(
+			detectChatFocus("Plan a ski trip for 5 friends from Geneva"),
+			"default",
+		);
+	});
+
+	it("does not switch to a share panel for group or WhatsApp wording", () => {
 		assert.equal(
 			detectChatFocus("Group decision: I want a WhatsApp voting link"),
-			"share",
+			"default",
 		);
+		assert.equal(detectChatFocus("Decidir en grupo", "group_share"), "default");
 	});
 
 	it("keeps the default compact rows otherwise", () => {
