@@ -137,11 +137,13 @@ export function eventsDigest(
 ): string {
 	const bits = trips
 		.map((t) => {
-			const events = t.matchingEvents?.length
-				? t.matchingEvents
-				: t.matchingEvent
-					? [t.matchingEvent]
-					: [];
+			const events = (
+				t.matchingEvents?.length
+					? t.matchingEvents
+					: t.matchingEvent
+						? [t.matchingEvent]
+						: []
+			).filter((ev) => ev.matchesTripDates === true);
 			if (events.length === 0) {
 				return lang === "en"
 					? `${t.resortName}: no dated festival on these nights; après-ski is ${t.apresSkiSpots?.slice(0, 2).join(" / ") || "local bars"}.`

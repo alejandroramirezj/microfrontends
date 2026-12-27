@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	eventOverlapsTripDates,
 	extractEventsFromText,
 	extractMarkdownFromScrape,
 	extractSkiPassPriceFromText,
 	parseSearchHits,
+	sanitizeResortEvent,
 	sanitizeResortEvents,
 	stripMarkdownNoise,
 } from "./firecrawl.ts";
+import { pickMatchingEvents, findCatalogResort } from "./resorts.ts";
 import { extractExplicitTripDates } from "./tripDates.ts";
 
 describe("Firecrawl v2 parsers", () => {
@@ -132,6 +135,147 @@ describe("Firecrawl v2 parsers", () => {
 		);
 		assert.equal(parsed?.startDate, "2027-01-16");
 		assert.equal(parsed?.endDate, "2027-01-20");
+	});
+});
+
+describe("strict junk-event filter", () => {
+	const now = new Date("2026-12-27T12:00:00Z");
+	const sourceUrl = "https://en.chamonix.com/events";
+
+	it("rejects weather widgets, download banners, and bare date strings", () => {
+		const junk = [
+			{
+				name: "Après-demain",
+				summary: "-3.15°C",
+			},
+			{
+				name: "Download the events and activities program from 19th to 31st December 2026",
+				summary: "PDF brochure",
+			},
+			{
+				name: "17/12-04/01/27",
+				summary: "17/12-04/01/27",
+			},
+			{
+				name: "29/12/2026",
+				summary: "29/12/2026",
+			},
+			{
+				name: "Demain",
+				summary: "Météo  -2°C",
+			},
+		];
+		for (const candidate of junk) {
+			assert.equal(
+				sanitizeResortEvent(candidate, sourceUrl, now),
+				null,
+				`expected junk to be rejected: ${candidate.name}`,
+			);
+		}
+		assert.equal(sanitizeResortEvents(junk, sourceUrl, now).length, 0);
+	});
+
+	it("does not extract junk lines from scraped markdown", () => {
+		const events = extractEventsFromText(
+			[
+				"# Events",
+				"Après-demain",
+				"-3.15°C",
+				"Download the events and activities program from 19th to 31st December 2026",
+				"17/12-04/01/27",
+				"29/12/2026",
+				"Snowbombing festival 7-12 April 2027",
+			].join("\n"),
+			sourceUrl,
+			now,
+		);
+		assert.equal(
+			events.some((event) =>
+				/après-demain|download the events|17\/12-04\/01\/27|29\/12\/2026|-3\.15/i.test(
+					`${event.name} ${event.summary}`,
+				),
+			),
+			false,
+		);
+		assert.ok(events.some((event) => /Snowbombing/i.test(event.name)));
+	});
+
+	it("keeps a real named après-ski event with ISO dates", () => {
+		const clean = sanitizeResortEvent(
+			{
+				name: "Chambre Neuf Live Après-Ski",
+				summary: "Live band in the town centre",
+				startDate: "2027-01-16",
+				endDate: "2027-01-20",
+				datesLabel: "16-20 January 2027",
+			},
+			sourceUrl,
+			now,
+		);
+		assert.ok(clean);
+		assert.equal(clean?.name, "Chambre Neuf Live Après-Ski");
+	});
+});
+
+describe("strict trip date overlap", () => {
+	it("marks an event on your dates only when ISO start and end overlap the trip", () => {
+		assert.equal(
+			eventOverlapsTripDates(
+				{ startDate: "2027-01-18", endDate: "2027-01-19" },
+				"2027-01-16",
+				"2027-01-20",
+			),
+			true,
+		);
+		assert.equal(
+			eventOverlapsTripDates(
+				{ startDate: "2026-12-19", endDate: "2026-12-31" },
+				"2027-01-16",
+				"2027-01-20",
+			),
+			false,
+		);
+		assert.equal(
+			eventOverlapsTripDates(
+				{ startDate: "2027-03-15", endDate: "2027-03-21" },
+				"2027-01-16",
+				"2027-01-20",
+			),
+			false,
+		);
+		assert.equal(
+			eventOverlapsTripDates({}, "2027-01-16", "2027-01-20"),
+			false,
+		);
+		assert.equal(
+			eventOverlapsTripDates(
+				{ startDate: "2027-01-16" },
+				"2027-01-16",
+				"2027-01-20",
+			),
+			false,
+		);
+	});
+
+	it("does not treat December or March catalog events as overlapping a 16-20 Jan trip", () => {
+		const morzine = findCatalogResort("Morzine");
+		const deuxAlpes = findCatalogResort("Les Deux Alpes");
+		assert.ok(morzine);
+		assert.ok(deuxAlpes);
+		const january = pickMatchingEvents(morzine!, "2027-01-16", "2027-01-20", "en");
+		const rock = january.find((event) => /Rock The Pistes/i.test(event.name));
+		assert.ok(rock, "March Rock The Pistes should still appear as upcoming this season");
+		assert.equal(rock?.matchesTripDates, false);
+
+		const riseTrip = pickMatchingEvents(deuxAlpes!, "2027-01-16", "2027-01-20", "en");
+		assert.equal(
+			riseTrip.some((event) => /Rise Festival/i.test(event.name) && event.matchesTripDates),
+			false,
+		);
+		assert.equal(
+			january.some((event) => event.matchesTripDates && (!event.startDate || !event.endDate)),
+			false,
+		);
 	});
 });
 

@@ -106,6 +106,7 @@ export interface TripOptionCard {
 		startDate?: string;
 		endDate?: string;
 		vibe?: "party" | "music" | "festival" | "sport";
+		matchesTripDates?: boolean;
 	} | null;
 	matchingEvents?: Array<{
 		name: string;
@@ -115,6 +116,7 @@ export interface TripOptionCard {
 		startDate?: string;
 		endDate?: string;
 		vibe?: "party" | "music" | "festival" | "sport";
+		matchesTripDates?: boolean;
 	}>;
 	honestTradeoff?: string;
 	pisteMapUrl?: string;

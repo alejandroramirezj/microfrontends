@@ -850,11 +850,40 @@ export interface MatchedResortEvent {
 	startDate?: string;
 	endDate?: string;
 	vibe?: "party" | "music" | "festival" | "sport";
+	matchesTripDates?: boolean;
 }
 
 function monthInRange(month: number, startMonth: number, endMonth: number): boolean {
 	if (startMonth <= endMonth) return month >= startMonth && month <= endMonth;
 	return month >= startMonth || month <= endMonth;
+}
+
+function seasonMonthOrder(month: number): number {
+	return month === 12 ? 0 : month;
+}
+
+function monthsLaterInSeason(
+	months: number[],
+	tripStartMonth: number,
+	tripEndMonth: number,
+): boolean {
+	if (months.some((month) => monthInRange(month, tripStartMonth, tripEndMonth))) {
+		return false;
+	}
+	const endOrder = seasonMonthOrder(tripEndMonth);
+	return months.some((month) => {
+		const order = seasonMonthOrder(month);
+		return order > endOrder && order <= 4;
+	});
+}
+
+function catalogEventOverlapsTrip(
+	event: SeasonalEvent,
+	startDate: string,
+	endDate: string,
+): boolean {
+	if (!event.startDate || !event.endDate) return false;
+	return event.startDate <= endDate && event.endDate >= startDate;
 }
 
 export function pickMatchingEvents(
@@ -865,21 +894,28 @@ export function pickMatchingEvents(
 ): MatchedResortEvent[] {
 	const startMonth = Number.parseInt(startDate.slice(5, 7), 10);
 	const endMonth = Number.parseInt(endDate.slice(5, 7), 10);
-	const matched = resort.seasonalEvents.filter((ev) => {
-		if (ev.startDate && ev.endDate) {
-			return ev.startDate <= endDate && ev.endDate >= startDate;
-		}
-		return ev.months.some((m) => monthInRange(m, startMonth, endMonth));
-	});
-	if (matched.length > 0) {
-		return matched.map((ev) => ({
+	const picked: MatchedResortEvent[] = [];
+	for (const ev of resort.seasonalEvents) {
+		const matchesTripDates = catalogEventOverlapsTrip(ev, startDate, endDate);
+		const laterInSeason =
+			Boolean(ev.startDate && ev.startDate > endDate) ||
+			(!ev.startDate &&
+				!ev.endDate &&
+				monthsLaterInSeason(ev.months, startMonth, endMonth));
+		if (!matchesTripDates && !laterInSeason) continue;
+		if (ev.endDate && ev.endDate < startDate) continue;
+		picked.push({
 			name: ev.name,
 			summary: ev.summary[lang],
 			sourceUrl: ev.sourceUrl || resort.eventsUrl,
 			datesLabel: ev.datesLabel?.[lang],
 			startDate: ev.startDate,
 			endDate: ev.endDate,
-		}));
+			matchesTripDates,
+		});
+	}
+	if (picked.length > 0) {
+		return picked.sort((a, b) => Number(b.matchesTripDates) - Number(a.matchesTripDates));
 	}
 	if (resort.apresSkiSpots.length === 0) return [];
 	const spots = resort.apresSkiSpots.slice(0, 2).join(" · ");
@@ -895,6 +931,7 @@ export function pickMatchingEvents(
 				lang === "en"
 					? "Daily bars · no festival on these nights"
 					: "Bares diarios · sin festival esas noches",
+			matchesTripDates: false,
 		},
 	];
 }

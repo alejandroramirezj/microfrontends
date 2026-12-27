@@ -196,6 +196,9 @@ export function extractSkiPassPriceFromText(text: string): SkiPassExtract {
 const EVENT_VIBES = new Set<EventVibe>(["party", "music", "festival", "sport"]);
 const STALE_YEAR_RE = /\b(2023|2024|2025)\b/;
 const STALE_SHORT_DATE_RE = /\b\d{1,2}[./-]\d{1,2}[./-](?:23|24|25)\b/;
+const JUNK_EVENT_RE =
+	/(?:°\s*[cf]\b|-?\d+(?:[.,]\d+)?\s*°|après[-\s]?demain|apres[-\s]?demain|\bdemain\b|aujourd['’]?hui|\btoday\b|\btomorrow\b|\bforecast\b|météo|\bmeteo\b|\bdownload\b|télécharger|\btelecharger\b|\bprogram(?:me)?s?\b|\bbrochure\b|\bpdf\b)/i;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function stripMarkdownNoise(text: string): string {
 	return text
@@ -226,6 +229,53 @@ function parseIsoDate(raw?: string): string | null {
 	if (!raw) return null;
 	const iso = raw.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
 	return iso?.[1] ?? null;
+}
+
+export function isIsoDate(value?: string): value is string {
+	return Boolean(value && ISO_DATE_RE.test(value));
+}
+
+export function eventOverlapsTripDates(
+	event: { startDate?: string; endDate?: string },
+	tripStart: string,
+	tripEnd: string,
+): boolean {
+	if (!isIsoDate(event.startDate) || !isIsoDate(event.endDate)) return false;
+	if (!isIsoDate(tripStart) || !isIsoDate(tripEnd)) return false;
+	return event.startDate <= tripEnd && event.endDate >= tripStart;
+}
+
+export function eventIsUpcomingAfterTrip(
+	event: { startDate?: string; endDate?: string },
+	tripEnd: string,
+): boolean {
+	if (!isIsoDate(tripEnd)) return false;
+	if (isIsoDate(event.startDate)) return event.startDate > tripEnd;
+	return false;
+}
+
+function letterCount(value: string): number {
+	return (value.match(/\p{L}/gu) ?? []).length;
+}
+
+export function isBareDateString(value: string): boolean {
+	const trimmed = value.trim();
+	return Boolean(trimmed) && /\d/.test(trimmed) && /^[\d\s./\-–—]+$/.test(trimmed);
+}
+
+export function hasHumanEventTitle(name: string): boolean {
+	const letters = letterCount(name);
+	if (letters < 4) return false;
+	const compact = name.replace(/\s+/g, "");
+	const nonLetters = compact.replace(/\p{L}/gu, "").length;
+	return nonLetters <= letters;
+}
+
+export function isJunkEventText(name: string, summary = ""): boolean {
+	if (JUNK_EVENT_RE.test(`${name} ${summary}`)) return true;
+	if (isBareDateString(name) || isBareDateString(summary)) return true;
+	if (!hasHumanEventTitle(name)) return true;
+	return false;
 }
 
 export function isStaleEvent(
@@ -270,15 +320,10 @@ export function sanitizeResortEvent(
 	const summary = sanitizeEventField(raw.summary, 140);
 	if (!name || name.length < 3) return null;
 	if (/cookie|privacy|newsletter|subscribe/i.test(name)) return null;
+	if (isJunkEventText(name, summary)) return null;
 	const datesLabel = sanitizeEventField(raw.datesLabel, 80) || undefined;
-	const startDate =
-		typeof raw.startDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.startDate)
-			? raw.startDate
-			: undefined;
-	const endDate =
-		typeof raw.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.endDate)
-			? raw.endDate
-			: undefined;
+	const startDate = isIsoDate(raw.startDate) ? raw.startDate : undefined;
+	const endDate = isIsoDate(raw.endDate) ? raw.endDate : undefined;
 	const vibe = EVENT_VIBES.has(raw.vibe as EventVibe)
 		? (raw.vibe as EventVibe)
 		: inferEventVibe(`${name} ${summary}`);
@@ -339,6 +384,7 @@ export function extractEventsFromText(
 		if (line.length < 8 || line.length > 90) continue;
 		if (!eventHint.test(line) && !dateHint.test(line)) continue;
 		if (/cookie|privacy|newsletter|subscribe/i.test(line)) continue;
+		if (isJunkEventText(line, lines[i + 1] || "")) continue;
 		const next = lines[i + 1] && lines[i + 1].length < 180 ? lines[i + 1] : line;
 		events.push({
 			name: line.slice(0, 80),
@@ -415,7 +461,7 @@ export async function extractEventsWithAi(
 				{
 					role: "system",
 					content:
-						'Extract ONLY upcoming winter resort events. Return JSON {"events":[{"name":string,"datesLabel":string,"startDate":"YYYY-MM-DD","endDate":"YYYY-MM-DD","vibe":"party"|"music"|"festival"|"sport","summary":string,"sourceUrl":string}]}. Rules: summary <= 140 chars; strip markdown, image syntax, URLs and HTML from name and summary; skip anything from 2023/2024/2025 or already ended; skip cookies/newsletters. If none, return {"events":[]}.',
+						'Extract ONLY real named winter resort events: concerts, festivals, races, markets, or named après-ski nights. Return JSON {"events":[{"name":string,"datesLabel":string,"startDate":"YYYY-MM-DD","endDate":"YYYY-MM-DD","vibe":"party"|"music"|"festival"|"sport","summary":string,"sourceUrl":string}]}. Rules: name must be a human event title with at least 4 letters; summary <= 140 chars; include valid ISO startDate and endDate when the page states them; strip markdown, image syntax, URLs and HTML from name and summary; skip weather widgets, temperatures, forecasts, après-demain/demain/today/tomorrow labels; skip navigation, cookies, newsletters; skip downloadable PDFs, brochures, and program banners such as "Download the events and activities program"; skip bare date or date-range strings with no event title. If none, return {"events":[]}.',
 				},
 				{
 					role: "user",
