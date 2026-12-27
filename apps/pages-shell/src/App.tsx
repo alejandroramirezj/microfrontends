@@ -28,7 +28,7 @@ const DEFAULT_COLUMNS: ColumnsState = [
 	["profile", "wally", "analytics"],
 	["ask", "perretex", "alejandro-3d", "shrek"],
 	["recetaspati-ask", "recetaspati", "clevergy-cards", "github-activity"],
-	["clevergy-game", "strava", "clevergy-carnets"],
+	["alps2alps-ask", "clevergy-game", "strava", "clevergy-carnets"],
 ];
 
 function buildDefaultColumns(): ColumnsState {

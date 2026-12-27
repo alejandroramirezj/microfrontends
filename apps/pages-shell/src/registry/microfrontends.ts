@@ -50,6 +50,15 @@ export const MICROFRONTENDS: MicrofrontendItem[] = [
 		aspectClass: "aspect-[4/5]",
 	},
 	{
+		id: "alps2alps-ask",
+		name: "mfe-alps2alps-ask",
+		title: "Alps2Alps Ask",
+		route: "/alps2alps-ask",
+		mfeName: "alps2alps-ask",
+		standaloneUrl: `${ROUTER_BASE_URL}/alps2alps-ask`,
+		aspectClass: "aspect-[4/5]",
+	},
+	{
 		id: "perretex",
 		name: "mfe-perretex",
 		title: "Perretex",

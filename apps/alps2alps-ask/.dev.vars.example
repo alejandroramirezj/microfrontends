@@ -1,0 +1,4 @@
+# Opcional: si configuras SERPAPI_API_KEY (o via `wrangler secret put SERPAPI_API_KEY`),
+# el Worker consulta vuelos y hoteles reales en Google Flights / Google Hotels con caché de 24h.
+# Si se deja vacío, muestra una estimación orientativa etiquetada + enlaces directos pre-rellenados.
+SERPAPI_API_KEY=

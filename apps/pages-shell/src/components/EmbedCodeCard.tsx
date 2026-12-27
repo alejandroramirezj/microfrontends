@@ -36,6 +36,13 @@ export const PATI_ASK_PRESETS: PresetOption[] = [
 	{ id: "dulce", label: "Dulce 15m", params: { question: "algo dulce en 15 min" } },
 ];
 
+export const ALPS2ALPS_PRESETS: PresetOption[] = [
+	{ id: "default", label: "Por defecto", params: {} },
+	{ id: "madrid", label: "Desde Madrid", params: { origin: "Madrid" } },
+	{ id: "malaga", label: "Desde Málaga", params: { origin: "Málaga" } },
+	{ id: "en", label: "English", params: { lang: "en" } },
+];
+
 export const PERRETEX_PRESETS: PresetOption[] = [
 	{ id: "random", label: "Aleatorio", params: {} },
 	{ id: "bulldog", label: "Bulldog", params: { breed: "bulldog" } },
@@ -256,7 +263,14 @@ Responde en streaming (SSE) con Workers AI + datos en vivo de tus otros microfro
 - Color de acento: accent="#E85D2F"
 - Pregunta inicial: question="Oye, no sé qué cenar hoy"
 Conectado en vivo a la BD D1 de recetaspati.com: devuelve 3 cards reales clicables que abren cada receta.\n`
-														: "";
+														: mfeName === "alps2alps-ask"
+															? `\nAtributos opcionales:
+- Ciudad de salida por defecto: <mfe-widget name="alps2alps-ask" origin="Madrid"></mfe-widget>
+- Idioma: lang="es" | "en"
+- Tema claro/oscuro: theme="light" o theme="dark"
+- Consulta inicial automática: prompt="5 amigos desde Madrid, 4 días en marzo, buen après-ski"
+Conectado en vivo a las APIs públicas de Alps2Alps (transfers y alquiler de esquís) + nieve real (Global Ski Forecast / Open-Meteo).\n`
+															: "";
 
 	return `Integra en mi web el microfrontend "${mfeName}" (${title}).
 
@@ -332,9 +346,11 @@ export function EmbedCodeCard({
 														? ASK_PRESETS
 														: active.mfeName === "recetaspati-ask"
 															? PATI_ASK_PRESETS
-															: active.mfeName === "site-preview"
-																? SITE_PREVIEW_PRESETS
-																: PERRETEX_PRESETS;
+															: active.mfeName === "alps2alps-ask"
+																? ALPS2ALPS_PRESETS
+																: active.mfeName === "site-preview"
+																	? SITE_PREVIEW_PRESETS
+																	: PERRETEX_PRESETS;
 
 	const snippet = buildHtmlSnippet(
 		active.mfeName,

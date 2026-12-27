@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+:host {
+	display: block;
+	width: 100%;
+	height: 100%;
+	font-family:
+		"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+	color: var(--mfe-fg, #ffffff);
+	--alps-blue: #3185fa;
+	--alps-mid: #2756a0;
+	--alps-navy: #142c52;
+	--alps-coral: #ff6b4a;
+}
+
+@keyframes alps-marquee-left {
+	0% {
+		transform: translateX(0);
+	}
+	100% {
+		transform: translateX(-50%);
+	}
+}
+
+@keyframes alps-marquee-right {
+	0% {
+		transform: translateX(-50%);
+	}
+	100% {
+		transform: translateX(0);
+	}
+}
+
+.alps-marquee-left {
+	display: flex;
+	width: max-content;
+	animation: alps-marquee-left 34s linear infinite;
+}
+
+.alps-marquee-right {
+	display: flex;
+	width: max-content;
+	animation: alps-marquee-right 38s linear infinite;
+}
+
+.alps-marquee-mask:hover .alps-marquee-left,
+.alps-marquee-mask:hover .alps-marquee-right {
+	animation-play-state: paused;
+}
+
+.alps-marquee-mask {
+	mask-image: linear-gradient(
+		to right,
+		transparent 0%,
+		black 7%,
+		black 93%,
+		transparent 100%
+	);
+	-webkit-mask-image: linear-gradient(
+		to right,
+		transparent 0%,
+		black 7%,
+		black 93%,
+		transparent 100%
+	);
+}
+
+.alps-scroll {
+	scrollbar-width: thin;
+	scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+.alps-scroll::-webkit-scrollbar {
+	width: 5px;
+}
+
+.alps-scroll::-webkit-scrollbar-thumb {
+	background: rgba(148, 163, 184, 0.35);
+	border-radius: 9999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.alps-marquee-left,
+	.alps-marquee-right {
+		animation: none;
+	}
+}
