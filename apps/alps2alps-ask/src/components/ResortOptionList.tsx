@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatEur, perPerson } from "../lib/money";
 import { cn } from "../lib/utils";
 import { youtubeEmbedUrl } from "../lib/youtube";
@@ -29,16 +29,25 @@ function cleanCopy(value?: string | null): string {
 }
 
 function cardVibe(trip: TripOptionCard, lang: "es" | "en"): string {
-	const tradeoff = cleanCopy(trip.honestTradeoff);
 	if ((trip.pisteKm ?? 0) > 0 && (trip.pisteKm ?? 0) < 180) {
 		return lang === "en"
 			? `Epic town vibe · smaller ${trip.pisteKm} km area`
 			: `Ambiente de pueblo · dominio más compacto (${trip.pisteKm} km)`;
 	}
-	if (tradeoff) {
-		return tradeoff.length > 78 ? `${tradeoff.slice(0, 75).trim()}…` : tradeoff;
+	const highlight = cleanCopy(trip.highlight);
+	if (highlight) {
+		return highlight.length > 72 ? `${highlight.slice(0, 69).trim()}…` : highlight;
 	}
-	return cleanCopy(trip.highlight);
+	const tradeoff = cleanCopy(trip.honestTradeoff);
+	return tradeoff.length > 72 ? `${tradeoff.slice(0, 69).trim()}…` : tradeoff;
+}
+
+function isGenericApresFallback(name: string): boolean {
+	const norm = name
+		.toLowerCase()
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "");
+	return /apres-ski on these dates|apres-ski en estas fechas/.test(norm);
 }
 
 function microLine(trip: TripOptionCard, lang: "es" | "en"): string | null {
@@ -49,7 +58,7 @@ function microLine(trip: TripOptionCard, lang: "es" | "en"): string | null {
 			: []
 	)
 		.map((event) => ({ ...event, name: cleanCopy(event.name) }))
-		.filter((event) => event.name && !/après-ski on these dates|apres-ski en estas fechas/i.test(event.name));
+		.filter((event) => event.name && !isGenericApresFallback(event.name));
 	if (events[0]?.name) {
 		return lang === "en"
 			? `Après-ski · ${events[0].name} on your dates`
@@ -158,8 +167,7 @@ export function ResortDetailPanel({
 }) {
 	const isEn = lang === "en";
 	const showAll = !focus || focus === "full";
-	const videoId = trip.pistesVideoId || "";
-	const apresVideoId = trip.apresSkiVideoId || "";
+	const videoId = trip.pistesVideoId || trip.apresSkiVideoId || "";
 	const transferPp =
 		trip.transfer.totalPriceEur !== null
 			? perPerson(trip.transfer.totalPriceEur, trip.groupSize)
@@ -209,6 +217,7 @@ export function ResortDetailPanel({
 										target="_blank"
 										rel="noreferrer"
 										className="text-[#3185FA] no-underline"
+										style={{ textDecoration: "none" }}
 									>
 										{isEn ? "Source" : "Fuente"}
 									</a>
@@ -232,24 +241,11 @@ export function ResortDetailPanel({
 				</div>
 			)}
 
-			{showAll && apresVideoId && apresVideoId !== videoId && (
-				<div className="overflow-hidden rounded-xl bg-black">
-					<iframe
-						title={isEn ? `${trip.resortName} après-ski` : `Après-ski en ${trip.resortName}`}
-						src={youtubeEmbedUrl(apresVideoId)}
-						className="aspect-video w-full"
-						allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-						allowFullScreen
-						loading="lazy"
-					/>
-				</div>
-			)}
-
 			{showAll && (
 				<>
 					<div className="space-y-1 text-[12px]">
 						<div className="flex justify-between gap-2">
-							<span>{isEn ? "Transfer total" : "Transfer total"}</span>
+							<span>{isEn ? "Transfer total" : "Total del transfer"}</span>
 							<span className="tabular-nums">
 								{trip.transfer.totalPriceEur !== null
 									? formatEur(trip.transfer.totalPriceEur, lang)
@@ -323,8 +319,15 @@ export function ResortOptionList({
 }) {
 	const isEn = lang === "en";
 	const [openId, setOpenId] = useState<string | null>(null);
+	const detailRef = useRef<HTMLDivElement | null>(null);
 	const rows = trips.slice(0, 3);
 	const openTrip = rows.find((trip) => trip.resortId === openId) ?? null;
+
+	useEffect(() => {
+		if (openId && detailRef.current) {
+			detailRef.current.scrollIntoView({ block: "nearest", behavior: "smooth" });
+		}
+	}, [openId]);
 
 	return (
 		<div className="@container space-y-2">
@@ -361,14 +364,13 @@ export function ResortOptionList({
 								topPickLabel={isEn ? "Top pick" : "Favorita"}
 							/>
 							<div className="space-y-1 px-2.5 py-2">
-								<p className="truncate text-[12.5px] font-semibold leading-tight">
+								<p className="text-[12.5px] font-semibold leading-tight">
 									{trip.resortName}
-									<span className="font-medium text-[var(--mfe-fg-muted,rgba(255,255,255,0.62))]">
-										{" · "}
-										{price !== null ? `${formatEur(price, lang)}/p` : "—"}
-										{" · "}
-										{formatDuration(trip.transfer.durationMinutes)}
-									</span>
+								</p>
+								<p className="text-[11.5px] font-medium tabular-nums text-[var(--mfe-fg-muted,rgba(255,255,255,0.62))]">
+									{price !== null ? `${formatEur(price, lang)}/p` : "—"}
+									{" · "}
+									{formatDuration(trip.transfer.durationMinutes)}
 								</p>
 								<p className="text-[11.5px] leading-snug text-[var(--mfe-fg-muted,rgba(255,255,255,0.7))]">
 									{vibe}
@@ -383,7 +385,11 @@ export function ResortOptionList({
 					);
 				})}
 			</div>
-			{openTrip && <ResortDetailPanel trip={openTrip} lang={lang} focus="full" share={share} />}
+			{openTrip && (
+				<div ref={detailRef}>
+					<ResortDetailPanel trip={openTrip} lang={lang} focus="full" share={share} />
+				</div>
+			)}
 		</div>
 	);
 }

@@ -136,9 +136,14 @@ export function Alps2AlpsAskWidget({
 	tripStateRef.current = tripState;
 
 	useEffect(() => {
-		if (scrollRef.current) {
-			scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-		}
+		const node = scrollRef.current;
+		if (!node) return;
+		const pin = () => {
+			node.scrollTop = node.scrollHeight;
+		};
+		pin();
+		const frame = requestAnimationFrame(pin);
+		return () => cancelAnimationFrame(frame);
 	}, [messages, loading]);
 
 	const sendQuery = useCallback(
