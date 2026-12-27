@@ -1,22 +1,32 @@
+import type { ChatTurn, PlannerIntent, TripState } from "./ai";
 import {
-	type ChatTurn,
-	type TripState,
-	rankTripsAndBuildVerdict,
-	runPlannerExtraction,
-} from "./ai";
-import { type TripOptionCard, buildTripOptionCard } from "./apis";
-import { RESORTS_CATALOG } from "./resorts";
+	type TripOptionCard,
+	buildTripOptionCard,
+	fetchSkiPassPrice,
+	lookupLiveResort,
+	quoteRouteOnly,
+	refreshSkiPassCache,
+	resolveArrivalAirportLive,
+} from "./apis";
+import {
+	createTripDossier,
+	parseChatBody,
+	runChatPlanner,
+} from "./chat";
+import type { ApiProgressEvent } from "./progress";
+import { RESORTS_CATALOG, findCatalogResort } from "./resorts";
 
 export interface Env {
 	ASSETS: Fetcher;
 	AI?: Ai;
 	SERPAPI_API_KEY?: string;
+	FIRECRAWL_API_KEY?: string;
 	ALPS2ALPS_TRIPS?: KVNamespace;
 }
 
 interface TripVote {
 	name: string;
-	choice: string; // "in" | "maybe" | resortId
+	choice: string;
 	votedAt: string;
 }
 
@@ -43,7 +53,7 @@ function escapeHtmlAttr(input: string): string {
 const CORS_HEADERS: Record<string, string> = {
 	"Access-Control-Allow-Origin": "*",
 	"Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-	"Access-Control-Allow-Headers": "Content-Type",
+	"Access-Control-Allow-Headers": "Content-Type, Accept",
 	"X-Content-Type-Options": "nosniff",
 };
 
@@ -75,11 +85,16 @@ function withCors(res: Response): Response {
 	});
 }
 
-function daysBetween(startIso: string, endIso: string): number {
-	const a = Date.parse(`${startIso}T12:00:00Z`);
-	const b = Date.parse(`${endIso}T12:00:00Z`);
-	if (Number.isNaN(a) || Number.isNaN(b) || b <= a) return 4;
-	return Math.max(1, Math.min(14, Math.round((b - a) / 86400000)));
+function wantsSse(request: Request, url: URL): boolean {
+	if (url.searchParams.get("stream") === "1") return true;
+	const accept = request.headers.get("Accept") || "";
+	return accept.includes("text/event-stream");
+}
+
+function sseEncode(event: string, data: unknown): Uint8Array {
+	return new TextEncoder().encode(
+		`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`,
+	);
 }
 
 export default {
@@ -105,6 +120,7 @@ export default {
 					ok: true,
 					service: "mfe-alps2alps-ask",
 					serpApiEnabled: Boolean(env.SERPAPI_API_KEY?.trim()),
+					firecrawlEnabled: Boolean(env.FIRECRAWL_API_KEY?.trim()),
 				},
 				{ headers: CORS_HEADERS },
 			);
@@ -129,9 +145,11 @@ export default {
 				query?: string;
 				lang?: string;
 				origin?: string;
+				arrivalAirport?: string;
 				sessionId?: string;
 				history?: ChatTurn[];
 				tripState?: TripState;
+				intent?: PlannerIntent;
 			};
 			try {
 				body = (await request.json()) as typeof body;
@@ -142,124 +160,160 @@ export default {
 				);
 			}
 
-			const query =
-				typeof body.query === "string" ? body.query.trim().slice(0, 600) : "";
-			if (!query) {
+			const parsed = parseChatBody(body);
+			if ("error" in parsed) {
 				return Response.json(
-					{ error: "Escribe tu consulta de escapada a los Alpes" },
+					{ error: parsed.error },
 					{ status: 400, headers: CORS_HEADERS },
 				);
 			}
 
-			const lang: "es" | "en" = body.lang?.toLowerCase().startsWith("en")
-				? "en"
-				: "es";
-			const sessionId =
-				typeof body.sessionId === "string" && body.sessionId.trim()
-					? body.sessionId.trim().slice(0, 48)
-					: crypto.randomUUID().slice(0, 12);
+			const originBase = url.origin;
 
-			const history: ChatTurn[] = Array.isArray(body.history)
-				? body.history
-						.filter(
-							(t) =>
-								t &&
-								(t.role === "user" || t.role === "assistant") &&
-								typeof t.content === "string",
-						)
-						.slice(-6)
-						.map((t) => ({ role: t.role, content: t.content.slice(0, 500) }))
-				: [];
-
-			const incomingState: TripState = {
-				...(body.tripState && typeof body.tripState === "object"
-					? body.tripState
-					: {}),
-			};
-			if (!incomingState.origin && typeof body.origin === "string" && body.origin.trim()) {
-				incomingState.origin = body.origin.trim();
-			}
-
-			const extraction = await runPlannerExtraction({
-				query,
-				history,
-				tripState: incomingState,
-				lang,
-				ai: env.AI,
-			});
-
-			let trips: TripOptionCard[] = [];
-			let message = extraction.clarifyReply;
-			let recommendedId: string | null = null;
-
-			if (extraction.action === "quote" && extraction.resortIds.length > 0) {
-				const byId = new Map(RESORTS_CATALOG.map((r) => [r.id, r]));
-				const resorts = extraction.resortIds
-					.map((id) => byId.get(id))
-					.filter((r): r is (typeof RESORTS_CATALOG)[number] => Boolean(r))
-					.slice(0, 3);
-
-				const startDate = extraction.tripState.startDate || "2027-03-11";
-				const endDate = extraction.tripState.endDate || "2027-03-15";
-				const nights = daysBetween(startDate, endDate);
-				const skiDays = Math.max(1, nights);
-				const groupSize = extraction.tripState.groupSize || 5;
-
-				const settled = await Promise.allSettled(
-					resorts.map((resort) =>
-						buildTripOptionCard({
-							resort,
-							origin: extraction.tripState.origin,
-							startDate,
-							endDate,
-							nights,
-							skiDays,
-							groupSize,
-							sessionId,
-							lang,
-							serpApiKey: env.SERPAPI_API_KEY,
-							ctx,
-						}),
-					),
+			if (wantsSse(request, url)) {
+				const stream = new TransformStream();
+				const writer = stream.writable.getWriter();
+				const send = async (event: string, data: unknown) => {
+					await writer.write(sseEncode(event, data));
+				};
+				ctx.waitUntil(
+					(async () => {
+						try {
+							const result = await runChatPlanner({
+								...parsed,
+								env,
+								ctx,
+								originBase,
+								onProgress: async (progress: ApiProgressEvent) => {
+									await send("status", progress);
+								},
+							});
+							await send("result", result);
+						} catch (err) {
+							await send("error", {
+								error:
+									err instanceof Error
+										? err.message
+										: "No pude completar la consulta en vivo.",
+							});
+						} finally {
+							await writer.close();
+						}
+					})(),
 				);
-
-				const rawTrips = settled
-					.filter(
-						(r): r is PromiseFulfilledResult<TripOptionCard> =>
-							r.status === "fulfilled",
-					)
-					.map((r) => r.value);
-
-				const ranked = await rankTripsAndBuildVerdict({
-					trips: rawTrips,
-					tripState: extraction.tripState,
-					pollNote: extraction.pollNote,
-					userQuery: query,
-					lang,
-					ai: env.AI,
-				});
-				trips = ranked.rankedTrips;
-				recommendedId = ranked.recommendedId;
-				message = ranked.verdict;
-			}
-
-			return Response.json(
-				{
-					action: extraction.action,
-					message,
-					recommendedId,
-					tripState: extraction.tripState,
-					trips,
-					quickReplies: extraction.quickReplies,
-					sessionId,
-				},
-				{
+				return new Response(stream.readable, {
 					headers: {
 						...CORS_HEADERS,
+						"Content-Type": "text/event-stream; charset=utf-8",
 						"Cache-Control": "no-store",
+						Connection: "keep-alive",
 					},
+				});
+			}
+
+			const result = await runChatPlanner({
+				...parsed,
+				env,
+				ctx,
+				originBase,
+			});
+			return Response.json(result, {
+				headers: {
+					...CORS_HEADERS,
+					"Cache-Control": "no-store",
 				},
+			});
+		}
+
+		if (pathname === "/api/quote" && request.method === "GET") {
+			const from = url.searchParams.get("from") || "";
+			const to = url.searchParams.get("to") || "";
+			const start = url.searchParams.get("start") || "";
+			const end = url.searchParams.get("end") || "";
+			const pax = Math.max(
+				1,
+				Math.min(16, Number.parseInt(url.searchParams.get("pax") || "5", 10) || 5),
 			);
+			const lang: "es" | "en" = url.searchParams.get("lang")?.startsWith("en")
+				? "en"
+				: "es";
+			if (!from || !to || !/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) {
+				return Response.json(
+					{ error: "Faltan from, to, start, end" },
+					{ status: 400, headers: CORS_HEADERS },
+				);
+			}
+			const airport = await resolveArrivalAirportLive(from, ctx);
+			const resort =
+				(await lookupLiveResort(to, airport, ctx)) ||
+				findCatalogResort(to);
+			if (!resort) {
+				return Response.json(
+					{ error: "Estación no encontrada" },
+					{ status: 404, headers: CORS_HEADERS },
+				);
+			}
+			const quoted = await quoteRouteOnly({
+				resort,
+				arrivalAirport: airport,
+				startDate: start,
+				endDate: end,
+				groupSize: pax,
+				sessionId: url.searchParams.get("sessionId") || "quote",
+				lang,
+				ctx,
+			});
+			return Response.json(quoted, {
+				headers: { ...CORS_HEADERS, "Cache-Control": "no-store" },
+			});
+		}
+
+		if (pathname === "/api/skipass" && request.method === "GET") {
+			const resortName = url.searchParams.get("resort") || "";
+			const resort = findCatalogResort(resortName);
+			if (!resort) {
+				return Response.json(
+					{ error: "Estación no encontrada" },
+					{ status: 404, headers: CORS_HEADERS },
+				);
+			}
+			const lang: "es" | "en" = url.searchParams.get("lang")?.startsWith("en")
+				? "en"
+				: "es";
+			const quote = await fetchSkiPassPrice({
+				resort,
+				lang,
+				apiKey: env.FIRECRAWL_API_KEY,
+				kv: env.ALPS2ALPS_TRIPS,
+				ctx,
+			});
+			return Response.json(quote, {
+				headers: { ...CORS_HEADERS, "Cache-Control": "no-store" },
+			});
+		}
+
+		if (pathname === "/api/skipass/refresh" && request.method === "POST") {
+			let body: { resort?: string } = {};
+			try {
+				body = (await request.json()) as typeof body;
+			} catch {
+				body = {};
+			}
+			const resortName =
+				body.resort || url.searchParams.get("resort") || "";
+			const resort = findCatalogResort(resortName);
+			if (!resort) {
+				return Response.json(
+					{ error: "Estación no encontrada" },
+					{ status: 404, headers: CORS_HEADERS },
+				);
+			}
+			const quote = await refreshSkiPassCache({
+				resort,
+				apiKey: env.FIRECRAWL_API_KEY,
+				kv: env.ALPS2ALPS_TRIPS,
+			});
+			return Response.json(quote, { headers: CORS_HEADERS });
 		}
 
 		if (pathname === "/api/trips" && request.method === "POST") {
@@ -292,38 +346,28 @@ export default {
 				);
 			}
 
-			const slugPrefix = (trips[0]?.resortId || "alps")
-				.replace(/[^a-z0-9]/gi, "")
-				.slice(0, 4)
-				.toLowerCase();
-			const id = `${slugPrefix}-${crypto.randomUUID().slice(0, 6)}`;
-			const now = Date.now();
-			const hours = Math.max(
-				12,
-				Math.min(168, Number(body.deadlineHours) || 48),
-			);
-			const dossier: StoredTripDossier = {
-				id,
-				mode: body.mode === "compare" && trips.length > 1 ? "compare" : "single",
-				lang: body.lang?.toLowerCase().startsWith("en") ? "en" : "es",
-				verdict:
-					typeof body.verdict === "string" ? body.verdict.slice(0, 600) : "",
-				trips,
-				createdAt: new Date(now).toISOString(),
-				lastQuotedAt: new Date(now).toISOString(),
-				deadlineAt: new Date(now + hours * 3600 * 1000).toISOString(),
-				votes: [],
-			};
-
-			await env.ALPS2ALPS_TRIPS.put(`trip:${id}`, JSON.stringify(dossier), {
-				expirationTtl: 14 * 24 * 3600,
-			});
-
-			const shareUrl = `https://mfe-alps2alps-ask.alejandroramirez.workers.dev/trip/${id}`;
-			return Response.json(
-				{ id, url: shareUrl, dossier },
-				{ headers: CORS_HEADERS },
-			);
+			try {
+				const created = await createTripDossier({
+					kv: env.ALPS2ALPS_TRIPS,
+					originBase: url.origin,
+					mode: body.mode === "compare" && trips.length > 1 ? "compare" : "single",
+					lang: body.lang?.toLowerCase().startsWith("en") ? "en" : "es",
+					verdict:
+						typeof body.verdict === "string" ? body.verdict.slice(0, 600) : "",
+					trips,
+					deadlineHours: body.deadlineHours,
+				});
+				const raw = await env.ALPS2ALPS_TRIPS.get(`trip:${created.id}`);
+				return Response.json(
+					{ id: created.id, url: created.url, dossier: raw ? JSON.parse(raw) : null },
+					{ headers: CORS_HEADERS },
+				);
+			} catch {
+				return Response.json(
+					{ error: "No se pudo crear el dossier. Inténtalo de nuevo." },
+					{ status: 500, headers: CORS_HEADERS },
+				);
+			}
 		}
 
 		const tripApiMatch = pathname.match(/^\/api\/trips\/([a-z0-9-]+)(\/(vote|refresh))?$/i);
@@ -350,12 +394,12 @@ export default {
 			}
 
 			if (subAction === "vote" && request.method === "POST") {
-				const body = (await request.json().catch(() => ({}))) as {
+				const voteBody = (await request.json().catch(() => ({}))) as {
 					name?: string;
 					choice?: string;
 				};
-				const name = (body.name || "").trim().slice(0, 32);
-				const choice = (body.choice || "").trim().slice(0, 32);
+				const name = (voteBody.name || "").trim().slice(0, 32);
+				const choice = (voteBody.choice || "").trim().slice(0, 32);
 				if (!name || !choice) {
 					return Response.json(
 						{ error: "Indica tu nombre y tu voto" },
@@ -375,14 +419,20 @@ export default {
 			}
 
 			if (subAction === "refresh" && request.method === "POST") {
-				const byId = new Map(RESORTS_CATALOG.map((r) => [r.id, r]));
 				const refreshed = await Promise.all(
 					dossier.trips.map(async (prev) => {
-						const resort = byId.get(prev.resortId);
+						const airport = await resolveArrivalAirportLive(
+							prev.airportCode,
+							ctx,
+						);
+						const resort =
+							(await lookupLiveResort(prev.resortName, airport, ctx)) ||
+							RESORTS_CATALOG.find((r) => r.id === prev.resortId);
 						if (!resort) return prev;
 						const fresh = await buildTripOptionCard({
 							resort,
 							origin: prev.originLabel,
+							arrivalAirport: airport,
 							startDate: prev.startDate,
 							endDate: prev.endDate,
 							nights: prev.nights,
@@ -391,6 +441,8 @@ export default {
 							sessionId: `dossier-${id}`,
 							lang: dossier.lang,
 							serpApiKey: env.SERPAPI_API_KEY,
+							firecrawlApiKey: env.FIRECRAWL_API_KEY,
+							kv: env.ALPS2ALPS_TRIPS,
 							ctx,
 						});
 						return {
@@ -409,7 +461,6 @@ export default {
 			}
 		}
 
-		// Dynamic OpenGraph HTML for WhatsApp rich previews on /trip/:id
 		const tripPageMatch = pathname.match(/^\/trip\/([a-z0-9-]+)$/i);
 		if (tripPageMatch && request.method === "GET") {
 			const id = tripPageMatch[1];
@@ -426,22 +477,19 @@ export default {
 					if (first) {
 						const transferPp =
 							first.transfer.totalPriceEur !== null
-								? Math.round(first.transfer.totalPriceEur / Math.max(1, first.groupSize))
+								? first.transfer.totalPriceEur / Math.max(1, first.groupSize)
 								: 0;
-						const totalPp =
-							transferPp +
-							(first.rental.pricePerPersonEur ?? 0) +
-							first.stayAndFlights.flightPerPersonEur +
-							first.stayAndFlights.hotelTotalPerPersonEur;
+						const verifiedPp =
+							transferPp + (first.rental.pricePerPersonEur ?? 0);
 
 						const ogTitle =
 							dossier.mode === "compare"
 								? `Votación Alpes (${first.startDate} → ${first.endDate}) · ${dossier.trips.map((t) => t.resortName).join(" vs ")}`
-								: `Escapada a ${first.resortName} · ~${totalPp} €/persona (${first.groupSize} amigos)`;
+								: `Escapada a ${first.resortName} · ${verifiedPp.toFixed(2)} €/persona Alps2Alps (${first.groupSize} amigos)`;
 						const ogDesc =
 							dossier.mode === "compare"
 								? `Compara precios reales de transfer Alps2Alps, alquiler y nieve en vivo, y vota tu estación favorita.`
-								: `Transfer Alps2Alps, alquiler de esquís, nieve en vivo (${first.snow.snow7dCm ?? 0} cm) y confirmación del grupo.`;
+								: `Transfer Alps2Alps, alquiler de esquís, nieve en vivo (${first.snow.snow7dCm ?? 0} cm, previsión próximos 7 días) y confirmación del grupo.`;
 						const ogTags = `
     <meta property="og:type" content="website" />
     <meta property="og:title" content="${escapeHtmlAttr(ogTitle)}" />

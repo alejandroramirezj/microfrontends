@@ -1,29 +1,44 @@
 import {
 	type AlpineResort,
+	type ArrivalAirport,
 	buildGoogleFlightsUrl,
 	buildGoogleHotelsUrl,
+	findCatalogResort,
+	makeLiveResort,
+	resolveArrivalAirport,
 	resolveOriginIata,
 } from "./resorts";
+import {
+	type ProgressFn,
+	emitProgress,
+	formatEur,
+} from "./progress";
 
 export interface TransferQuote {
 	live: boolean;
+	cached?: boolean;
 	totalPriceEur: number | null;
 	vehicleName: string | null;
+	vehicleTypeId: number | null;
 	maxPassengers: number | null;
 	durationMinutes: number;
 	distanceKm: number | null;
 	returnPickupTime: string | null;
 	quoteUrl: string;
 	bookingUrl: string;
+	fromCode?: string | null;
+	toCode?: string | null;
 	note?: string;
 }
 
 export interface RentalQuote {
 	live: boolean;
+	cached?: boolean;
 	pricePerPersonEur: number | null;
 	inStorePriceEur: number | null;
 	packName: string | null;
 	composition: string | null;
+	shopCount: number | null;
 	quoteUrl: string;
 	bookingUrl: string;
 	note?: string;
@@ -43,6 +58,7 @@ export interface SnowData {
 	tempMinC: number | null;
 	tempMaxC: number | null;
 	summary: string;
+	forecastLabel: string;
 	daily?: DailySnowPoint[];
 }
 
@@ -59,6 +75,15 @@ export interface EarlyFlightWarning {
 	triggered: boolean;
 	estimatedPickupTime: string;
 	message: string;
+}
+
+export interface SkiPassQuote {
+	available: boolean;
+	cached: boolean;
+	pricePerDayEur: number | null;
+	passName: string | null;
+	sourceUrl: string | null;
+	label: string;
 }
 
 export interface TripOptionCard {
@@ -78,6 +103,7 @@ export interface TripOptionCard {
 	apresSkiScore: 1 | 2 | 3;
 	recommended?: boolean;
 	badgeLabel?: string;
+	unavailable?: boolean;
 	airportName: string;
 	airportCode: string;
 	originLabel: string;
@@ -90,17 +116,54 @@ export interface TripOptionCard {
 	transfer: TransferQuote;
 	rental: RentalQuote;
 	snow: SnowData;
+	skiPass: SkiPassQuote;
 	stayAndFlights: StayAndFlightsQuote;
 	earlyFlightWarning: EarlyFlightWarning | null;
+}
+
+export interface DayQuote {
+	startDate: string;
+	endDate: string;
+	weekdayLabel: string;
+	totalPriceEur: number | null;
+	perPersonEur: number | null;
+	vehicleName: string | null;
+	vehicleTypeId: number | null;
+	quoteUrl: string;
+	bookingUrl: string;
+	live: boolean;
+	error?: string;
+}
+
+export interface DayComparison {
+	resortId: string;
+	resortName: string;
+	airportCode: string;
+	groupSize: number;
+	vehicleClass: string | null;
+	days: DayQuote[];
+	cheapestStartDate: string | null;
+	savingsTotalEur: number | null;
+	savingsPerPersonEur: number | null;
+	cheapestBookingUrl: string | null;
+	cheapestQuoteUrl: string | null;
 }
 
 const BOOKING_BASE = "https://booking.alps2alps.com/api/public/v1";
 const RENTAL_BASE = "https://ski-rental.alps2alps.com/api/public/v1";
 const GSF_BASE = "https://globalskiforecast.com/api/forecast";
 const OPEN_METEO_BASE = "https://api.open-meteo.com/v1/forecast";
+const FIRECRAWL_SCRAPE = "https://api.firecrawl.dev/v1/scrape";
+const FIRECRAWL_SEARCH = "https://api.firecrawl.dev/v1/search";
+const SKIPASS_TTL_SECONDS = 7 * 24 * 3600;
+const FIRECRAWL_TIMEOUT_MS = 2800;
 
 function getEdgeCache(): Cache {
 	return (caches as unknown as { default: Cache }).default;
+}
+
+function money(value: number): number {
+	return Math.round(value * 100) / 100;
 }
 
 async function cachedFetchJson<T>(
@@ -108,7 +171,8 @@ async function cachedFetchJson<T>(
 	ttlSeconds: number,
 	cacheNamespace: string,
 	ctx?: ExecutionContext,
-): Promise<T | null> {
+	timeoutMs = 8500,
+): Promise<{ data: T | null; cached: boolean }> {
 	const cache = getEdgeCache();
 	const cacheKey = new Request(
 		`https://alps2alps-ask.cache.local/${cacheNamespace}/${encodeURIComponent(url)}`,
@@ -117,21 +181,19 @@ async function cachedFetchJson<T>(
 	try {
 		const hit = await cache.match(cacheKey);
 		if (hit) {
-			return (await hit.json()) as T;
+			return { data: (await hit.json()) as T, cached: true };
 		}
 	} catch {
 		// ignore cache read errors
 	}
 
-	const controller = new AbortController();
-	const timer = setTimeout(() => controller.abort(), 8500);
 	try {
 		const res = await fetch(url, {
 			method: "GET",
 			headers: { Accept: "application/json", "User-Agent": "alps2alps-ask/1.0" },
-			signal: controller.signal,
+			signal: AbortSignal.timeout(timeoutMs),
 		});
-		if (!res.ok) return null;
+		if (!res.ok) return { data: null, cached: false };
 		const data = (await res.json()) as T;
 		const toStore = new Response(JSON.stringify(data), {
 			headers: {
@@ -141,19 +203,31 @@ async function cachedFetchJson<T>(
 		});
 		if (ctx) ctx.waitUntil(cache.put(cacheKey, toStore));
 		else await cache.put(cacheKey, toStore).catch(() => {});
-		return data;
+		return { data, cached: false };
 	} catch {
-		return null;
-	} finally {
-		clearTimeout(timer);
+		return { data: null, cached: false };
 	}
 }
 
-interface BookingLocation {
+export interface BookingLocation {
 	code: string;
 	name: string;
 	type: string;
 	country?: string;
+}
+
+export async function searchBookingLocations(
+	query: string,
+	ctx?: ExecutionContext,
+): Promise<BookingLocation[]> {
+	const url = `${BOOKING_BASE}/locations/search?q=${encodeURIComponent(query)}`;
+	const { data } = await cachedFetchJson<BookingLocation[]>(
+		url,
+		86400,
+		"a2a-loc-v1",
+		ctx,
+	);
+	return Array.isArray(data) ? data : [];
 }
 
 async function resolveBookingCode(
@@ -161,16 +235,81 @@ async function resolveBookingCode(
 	preferredType: "airport" | "resort",
 	ctx?: ExecutionContext,
 ): Promise<string | null> {
-	const url = `${BOOKING_BASE}/locations/search?q=${encodeURIComponent(query)}`;
-	const list = await cachedFetchJson<BookingLocation[]>(
-		url,
-		86400,
-		"a2a-loc-v1",
-		ctx,
-	);
-	if (!Array.isArray(list) || list.length === 0) return null;
+	const list = await searchBookingLocations(query, ctx);
+	if (list.length === 0) return null;
 	const exact = list.find((item) => item.type === preferredType);
 	return (exact ?? list[0])?.code ?? null;
+}
+
+export async function resolveArrivalAirportLive(
+	input: string | undefined,
+	ctx?: ExecutionContext,
+): Promise<ArrivalAirport> {
+	const resolved = resolveArrivalAirport(input) ?? resolveArrivalAirport("GVA")!;
+	const list = await searchBookingLocations(resolved.bookingQuery, ctx);
+	const airportHit = list.find((item) => item.type === "airport");
+	if (airportHit) {
+		return {
+			...resolved,
+			name: airportHit.name,
+			bookingQuery: airportHit.name,
+		};
+	}
+	return resolved;
+}
+
+interface RentalResortItem {
+	id: number;
+	name: string;
+	country?: string;
+	latitude?: number;
+	longitude?: number;
+}
+
+export async function lookupLiveResort(
+	name: string,
+	airport: ArrivalAirport,
+	ctx?: ExecutionContext,
+): Promise<AlpineResort | null> {
+	const catalog = findCatalogResort(name);
+	if (catalog) {
+		return makeLiveResort({
+			name: catalog.name,
+			country: catalog.country.en,
+			lat: catalog.lat,
+			lon: catalog.lon,
+			airport,
+		});
+	}
+
+	const [bookingHits, rentalHits] = await Promise.all([
+		searchBookingLocations(name, ctx),
+		cachedFetchJson<RentalResortItem[]>(
+			`${RENTAL_BASE}/resorts/search?q=${encodeURIComponent(name)}`,
+			86400,
+			"a2a-rental-resorts-v1",
+			ctx,
+		),
+	]);
+	const bookingResort = bookingHits.find((item) => item.type === "resort");
+	const rentalResort = Array.isArray(rentalHits.data) ? rentalHits.data[0] : null;
+	if (!bookingResort && !rentalResort) return null;
+	return makeLiveResort({
+		name: bookingResort?.name || rentalResort?.name || name,
+		country: bookingResort?.country || rentalResort?.country,
+		lat: rentalResort?.latitude,
+		lon: rentalResort?.longitude,
+		airport,
+	});
+}
+
+interface TransferVehicle {
+	vehicle_type_id?: number;
+	name?: string;
+	price?: number;
+	total_price?: number;
+	max_passengers?: number;
+	booking_url?: string;
 }
 
 interface TransferOptionsResponse {
@@ -183,50 +322,113 @@ interface TransferOptionsResponse {
 	};
 	outbound?: {
 		pick_up_date_time?: string;
-		vehicles?: Array<{
-			vehicle_type_id?: number;
-			name?: string;
-			price?: number;
-			total_price?: number;
-			max_passengers?: number;
-			booking_url?: string;
-		}>;
+		vehicles?: TransferVehicle[];
 	};
 	return?: {
 		pick_up_date_time?: string;
 	};
 }
 
-async function fetchTransferQuote(
-	resort: AlpineResort,
-	startDate: string,
-	endDate: string,
+function pickVehicle(
+	vehicles: TransferVehicle[],
 	adults: number,
-	sessionId: string,
-	ctx?: ExecutionContext,
-): Promise<TransferQuote> {
+	vehicleTypeId?: number | null,
+): TransferVehicle | undefined {
+	const eligible = vehicles
+		.filter(
+			(v) =>
+				typeof (v.total_price ?? v.price) === "number" &&
+				(v.max_passengers == null || v.max_passengers >= adults),
+		)
+		.slice()
+		.sort(
+			(a, b) =>
+				(a.total_price ?? (a.price ?? 9999) * 2) -
+				(b.total_price ?? (b.price ?? 9999) * 2),
+		);
+	if (vehicleTypeId != null) {
+		const sameClass = eligible.find((v) => v.vehicle_type_id === vehicleTypeId);
+		if (sameClass) return sameClass;
+	}
+	return eligible[0] ?? vehicles[0];
+}
+
+export async function fetchTransferQuote(params: {
+	resort: AlpineResort;
+	startDate: string;
+	endDate: string;
+	adults: number;
+	sessionId: string;
+	arrivalAirport?: ArrivalAirport | null;
+	vehicleTypeId?: number | null;
+	lang?: "es" | "en";
+	ctx?: ExecutionContext;
+	onProgress?: ProgressFn;
+}): Promise<TransferQuote> {
+	const {
+		resort,
+		startDate,
+		endDate,
+		adults,
+		sessionId,
+		arrivalAirport,
+		vehicleTypeId,
+		lang = "es",
+		ctx,
+		onProgress,
+	} = params;
+	const airportQuery =
+		arrivalAirport?.bookingQuery || resort.airportBookingQuery;
+	const airportLabel = arrivalAirport?.iata || resort.airportCode;
+	const started = Date.now();
+	await emitProgress(onProgress, {
+		provider: "alps2alps_booking",
+		status: "running",
+		resortId: resort.id,
+		message:
+			lang === "en"
+				? `Checking Alps2Alps Booking API (${airportLabel} → ${resort.name})…`
+				: `Consultando Booking API de Alps2Alps (${airportLabel} → ${resort.name})…`,
+	});
+
 	const fallbackUrl = `https://booking.alps2alps.com/booking/quick-search?source=alps2alps-ask&currency=EUR`;
 	const [fromCode, toCode] = await Promise.all([
-		resolveBookingCode(resort.airportBookingQuery, "airport", ctx),
+		resolveBookingCode(airportQuery, "airport", ctx),
 		resolveBookingCode(resort.bookingQuery, "resort", ctx),
 	]);
 
 	if (!fromCode || !toCode) {
+		await emitProgress(onProgress, {
+			provider: "alps2alps_booking",
+			status: "error",
+			latencyMs: Date.now() - started,
+			resortId: resort.id,
+			message:
+				lang === "en"
+					? `Could not resolve ${airportLabel} → ${resort.name}`
+					: `No se pudo resolver ${airportLabel} → ${resort.name}`,
+		});
 		return {
 			live: false,
 			totalPriceEur: null,
 			vehicleName: null,
+			vehicleTypeId: null,
 			maxPassengers: null,
 			durationMinutes: resort.approxTransferMin,
 			distanceKm: null,
 			returnPickupTime: null,
 			quoteUrl: fallbackUrl,
 			bookingUrl: fallbackUrl,
-			note: "No se pudo resolver el código de ruta en Alps2Alps ahora mismo.",
+			fromCode,
+			toCode,
+			note:
+				lang === "en"
+					? "Alps2Alps could not resolve this route right now."
+					: "No se pudo resolver el código de ruta en Alps2Alps ahora mismo.",
 		};
 	}
 
-	const params = new URLSearchParams({
+	const queryParams = new URLSearchParams({
 		from: fromCode,
 		to: toCode,
 		date: startDate,
@@ -241,31 +443,32 @@ async function fetchTransferQuote(
 		source: "alps2alps-ask",
 		ai_session_id: sessionId,
 	});
-	const url = `${BOOKING_BASE}/transfer-options?${params.toString()}`;
-	// Cache key excludes volatile ai_session_id so identical route+dates+pax reuse the 6h cache
+	const url = `${BOOKING_BASE}/transfer-options?${queryParams.toString()}`;
 	const cacheableUrl = `${BOOKING_BASE}/transfer-options?from=${fromCode}&to=${toCode}&date=${startDate}&return_date=${endDate}&adults=${adults}&currency=EUR`;
 
 	const cache = getEdgeCache();
 	const cacheKey = new Request(
-		`https://alps2alps-ask.cache.local/a2a-transfer-v1/${encodeURIComponent(cacheableUrl)}`,
+		`https://alps2alps-ask.cache.local/a2a-transfer-v2/${encodeURIComponent(cacheableUrl)}`,
 		{ method: "GET" },
 	);
 
 	let data: TransferOptionsResponse | null = null;
+	let cached = false;
 	try {
 		const hit = await cache.match(cacheKey);
-		if (hit) data = (await hit.json()) as TransferOptionsResponse;
+		if (hit) {
+			data = (await hit.json()) as TransferOptionsResponse;
+			cached = true;
+		}
 	} catch {
 		// ignore
 	}
 
 	if (!data) {
-		const controller = new AbortController();
-		const timer = setTimeout(() => controller.abort(), 9000);
 		try {
 			const res = await fetch(url, {
 				headers: { Accept: "application/json", "User-Agent": "alps2alps-ask/1.0" },
-				signal: controller.signal,
+				signal: AbortSignal.timeout(9000),
 			});
 			if (res.ok) {
 				data = (await res.json()) as TransferOptionsResponse;
@@ -280,67 +483,83 @@ async function fetchTransferQuote(
 			}
 		} catch {
 			data = null;
-		} finally {
-			clearTimeout(timer);
 		}
 	}
 
 	const quoteUrl =
 		data?.quote_url ||
-		`https://booking.alps2alps.com/booking/quick-search?${params.toString()}`;
+		`https://booking.alps2alps.com/booking/quick-search?${queryParams.toString()}`;
 
 	const vehicles = data?.outbound?.vehicles ?? [];
-	const eligible = vehicles
-		.filter(
-			(v) =>
-				typeof (v.total_price ?? v.price) === "number" &&
-				(v.max_passengers == null || v.max_passengers >= adults),
-		)
-		.sort(
-			(a, b) =>
-				(a.total_price ?? (a.price ?? 9999) * 2) -
-				(b.total_price ?? (b.price ?? 9999) * 2),
-		);
-	const best = eligible[0] ?? vehicles[0];
+	const best = pickVehicle(vehicles, adults, vehicleTypeId);
 
 	if (!best) {
+		await emitProgress(onProgress, {
+			provider: "alps2alps_booking",
+			status: "error",
+			latencyMs: Date.now() - started,
+			resortId: resort.id,
+			message:
+				lang === "en"
+					? `No live transfer price for ${resort.name}`
+					: `Sin precio de transfer en vivo para ${resort.name}`,
+		});
 		return {
 			live: false,
+			cached,
 			totalPriceEur: null,
 			vehicleName: null,
+			vehicleTypeId: null,
 			maxPassengers: null,
 			durationMinutes: data?.route?.duration_minutes ?? resort.approxTransferMin,
 			distanceKm: data?.route?.distance_km ?? null,
 			returnPickupTime: data?.return?.pick_up_date_time ?? null,
 			quoteUrl,
 			bookingUrl: quoteUrl,
-			note: "Cotización en vivo temporalmente limitada; abre Alps2Alps para ver disponibilidad.",
+			fromCode,
+			toCode,
+			note:
+				lang === "en"
+					? "Live transfer quote unavailable for this route."
+					: "Cotización de transfer no disponible para esta ruta.",
 		};
 	}
 
 	const totalPrice =
 		typeof best.total_price === "number"
-			? Math.round(best.total_price)
+			? money(best.total_price)
 			: typeof best.price === "number"
-				? Math.round(best.price * 2)
+				? money(best.price * 2)
 				: null;
+
+	await emitProgress(onProgress, {
+		provider: "alps2alps_booking",
+		status: cached ? "cached" : "done",
+		latencyMs: Date.now() - started,
+		resortId: resort.id,
+		message:
+			totalPrice !== null
+				? `✓ ${formatEur(totalPrice, lang)} (${lang === "en" ? "return" : "ida y vuelta"})`
+				: lang === "en"
+					? "Transfer quote incomplete"
+					: "Cotización de transfer incompleta",
+	});
 
 	return {
 		live: totalPrice !== null,
+		cached,
 		totalPriceEur: totalPrice,
 		vehicleName: best.name ?? null,
+		vehicleTypeId: best.vehicle_type_id ?? null,
 		maxPassengers: best.max_passengers ?? null,
 		durationMinutes: data?.route?.duration_minutes ?? resort.approxTransferMin,
 		distanceKm: data?.route?.distance_km ?? null,
 		returnPickupTime: data?.return?.pick_up_date_time ?? null,
 		quoteUrl,
 		bookingUrl: best.booking_url || quoteUrl,
+		fromCode,
+		toCode,
 	};
-}
-
-interface RentalResortItem {
-	id: number;
-	name: string;
 }
 
 interface RentalOptionsResponse {
@@ -358,47 +577,82 @@ interface RentalOptionsResponse {
 	}>;
 }
 
-async function fetchRentalQuote(
-	resort: AlpineResort,
-	firstSkiDay: string,
-	skiDays: number,
-	ctx?: ExecutionContext,
-): Promise<RentalQuote> {
+interface ShopsResponse {
+	data?: Array<{ id: number; name: string }>;
+	total?: number;
+}
+
+async function fetchRentalQuote(params: {
+	resort: AlpineResort;
+	firstSkiDay: string;
+	skiDays: number;
+	lang: "es" | "en";
+	ctx?: ExecutionContext;
+	onProgress?: ProgressFn;
+}): Promise<RentalQuote> {
+	const { resort, firstSkiDay, skiDays, lang, ctx, onProgress } = params;
+	const started = Date.now();
+	await emitProgress(onProgress, {
+		provider: "alps2alps_rental",
+		status: "running",
+		resortId: resort.id,
+		message:
+			lang === "en"
+				? "Checking Alps2Alps Ski Rental API…"
+				: "Consultando Ski Rental API de Alps2Alps…",
+	});
+
 	const fallbackUrl = "https://ski-rental.alps2alps.com/";
 	const searchUrl = `${RENTAL_BASE}/resorts/search?q=${encodeURIComponent(resort.rentalQuery)}`;
-	const resorts = await cachedFetchJson<RentalResortItem[]>(
+	const resortsHit = await cachedFetchJson<RentalResortItem[]>(
 		searchUrl,
 		86400,
 		"a2a-rental-resorts-v1",
 		ctx,
 	);
-	const found = Array.isArray(resorts) ? resorts[0] : null;
+	const found = Array.isArray(resortsHit.data) ? resortsHit.data[0] : null;
 	if (!found?.id) {
+		await emitProgress(onProgress, {
+			provider: "alps2alps_rental",
+			status: "error",
+			latencyMs: Date.now() - started,
+			resortId: resort.id,
+			message:
+				lang === "en"
+					? `No rental resort match for ${resort.name}`
+					: `Sin estación de alquiler para ${resort.name}`,
+		});
 		return {
 			live: false,
 			pricePerPersonEur: null,
 			inStorePriceEur: null,
 			packName: null,
 			composition: null,
+			shopCount: null,
 			quoteUrl: fallbackUrl,
 			bookingUrl: fallbackUrl,
 		};
 	}
 
-	const params = new URLSearchParams({
+	const rentalParams = new URLSearchParams({
 		resort: String(found.id),
 		first_day: firstSkiDay,
 		days: String(Math.max(1, Math.min(14, skiDays))),
 		currency: "EUR",
 	});
-	const optionsUrl = `${RENTAL_BASE}/rental-options?${params.toString()}`;
-	const data = await cachedFetchJson<RentalOptionsResponse>(
-		optionsUrl,
-		21600,
-		"a2a-rental-opt-v1",
-		ctx,
-	);
+	const optionsUrl = `${RENTAL_BASE}/rental-options?${rentalParams.toString()}`;
+	const shopsUrl = `${RENTAL_BASE}/shops?resort_id=${found.id}`;
+	const [optionsHit, shopsHit] = await Promise.all([
+		cachedFetchJson<RentalOptionsResponse>(
+			optionsUrl,
+			21600,
+			"a2a-rental-opt-v1",
+			ctx,
+		),
+		cachedFetchJson<ShopsResponse>(shopsUrl, 86400, "a2a-rental-shops-v1", ctx),
+	]);
 
+	const data = optionsHit.data;
 	const quoteUrl = data?.quote_url || fallbackUrl;
 	const offers = data?.offers ?? [];
 	const adultSki =
@@ -416,27 +670,62 @@ async function fetchRentalQuote(
 		eqList.find((e) => (e.composition || "").toLowerCase().includes("skis")) ??
 		eqList[0];
 
+	const shopCount =
+		typeof shopsHit.data?.total === "number"
+			? shopsHit.data.total
+			: Array.isArray(shopsHit.data?.data)
+				? shopsHit.data.data.length
+				: null;
+	const cached = optionsHit.cached || shopsHit.cached;
+
 	if (!skisBoots || typeof skisBoots.price !== "number") {
+		await emitProgress(onProgress, {
+			provider: "alps2alps_rental",
+			status: "error",
+			latencyMs: Date.now() - started,
+			resortId: resort.id,
+			message:
+				lang === "en"
+					? `Rental price unavailable for ${resort.name}`
+					: `Precio de alquiler no disponible en ${resort.name}`,
+		});
 		return {
 			live: false,
+			cached,
 			pricePerPersonEur: null,
 			inStorePriceEur: null,
 			packName: adultSki?.name ?? null,
 			composition: null,
+			shopCount,
 			quoteUrl,
 			bookingUrl: quoteUrl,
 		};
 	}
 
+	await emitProgress(onProgress, {
+		provider: "alps2alps_rental",
+		status: cached ? "cached" : "done",
+		latencyMs: Date.now() - started,
+		resortId: resort.id,
+		message:
+			shopCount !== null
+				? lang === "en"
+					? `✓ ${shopCount} shops available`
+					: `✓ ${shopCount} tiendas disponibles`
+				: `✓ ${formatEur(money(skisBoots.price), lang)}/p`,
+	});
+
 	return {
 		live: true,
-		pricePerPersonEur: Math.round(skisBoots.price),
+		cached,
+		pricePerPersonEur: money(skisBoots.price),
 		inStorePriceEur:
 			typeof skisBoots.in_store_price === "number"
-				? Math.round(skisBoots.in_store_price)
+				? money(skisBoots.in_store_price)
 				: null,
 		packName: adultSki?.name ?? "Adult Ski",
 		composition: skisBoots.composition ?? "Skis + Boots",
+		shopCount,
 		quoteUrl,
 		bookingUrl: skisBoots.booking_url || quoteUrl,
 	};
@@ -460,6 +749,10 @@ interface OpenMeteoResponse {
 	};
 }
 
+function forecastLabel(lang: "es" | "en"): string {
+	return lang === "en" ? "Next 7 days forecast" : "Previsión próximos 7 días";
+}
+
 function summarizeSnow(
 	snow7d: number,
 	tempMax: number | null,
@@ -481,86 +774,122 @@ function summarizeSnow(
 	return isEn ? "Dry & sunny conditions" : "Tiempo seco y soleado";
 }
 
-async function fetchSnowData(
-	resort: AlpineResort,
+function snowFromSeries(
+	source: SnowData["source"],
+	snowArr: number[],
+	tMaxArr: number[],
+	tMinArr: number[],
+	timeArr: string[],
 	lang: "es" | "en",
-	ctx?: ExecutionContext,
-): Promise<SnowData> {
+): SnowData {
+	const snow7d = Math.round(
+		snowArr.slice(0, 7).reduce((acc, v) => acc + (Number(v) || 0), 0),
+	);
+	const snow14d = Math.round(
+		snowArr.slice(0, 14).reduce((acc, v) => acc + (Number(v) || 0), 0),
+	);
+	const tempMax = tMaxArr.length ? Math.round(tMaxArr[0]) : null;
+	const tempMin = tMinArr.length ? Math.round(tMinArr[0]) : null;
+	const daily: DailySnowPoint[] = snowArr.slice(0, 7).map((v, i) => ({
+		date: timeArr[i] || `D+${i + 1}`,
+		snowCm: Math.round(Number(v) || 0),
+		tempMinC: tMinArr[i] !== undefined ? Math.round(tMinArr[i]) : null,
+		tempMaxC: tMaxArr[i] !== undefined ? Math.round(tMaxArr[i]) : null,
+	}));
+	return {
+		source,
+		snow7dCm: snow7d,
+		snow14dCm: snow14d,
+		tempMinC: tempMin,
+		tempMaxC: tempMax,
+		summary: summarizeSnow(snow7d, tempMax, lang),
+		forecastLabel: forecastLabel(lang),
+		daily,
+	};
+}
+
+async function fetchSnowData(params: {
+	resort: AlpineResort;
+	lang: "es" | "en";
+	ctx?: ExecutionContext;
+	onProgress?: ProgressFn;
+}): Promise<SnowData> {
+	const { resort, lang, ctx, onProgress } = params;
+	const started = Date.now();
+	await emitProgress(onProgress, {
+		provider: "snow",
+		status: "running",
+		resortId: resort.id,
+		message:
+			lang === "en"
+				? "Checking snow on Global Ski Forecast / Open-Meteo…"
+				: "Consultando nieve en Global Ski Forecast / Open-Meteo…",
+	});
+
 	const gsfUrl = `${GSF_BASE}/${encodeURIComponent(resort.gsfSlug)}`;
-	const gsf = await cachedFetchJson<GsfResponse>(
+	const gsfHit = await cachedFetchJson<GsfResponse>(
 		gsfUrl,
 		10800,
 		"gsf-snow-v1",
 		ctx,
 	);
-	const gsfSnow = gsf?.consensus?.snowfall_sum;
+	const gsfSnow = gsfHit.data?.consensus?.snowfall_sum;
 	if (Array.isArray(gsfSnow) && gsfSnow.length > 0) {
-		const snow7d = Math.round(
-			gsfSnow.slice(0, 7).reduce((acc, v) => acc + (Number(v) || 0), 0),
+		const snow = snowFromSeries(
+			"global-ski-forecast",
+			gsfSnow,
+			gsfHit.data?.consensus?.temperature_2m_max ?? [],
+			gsfHit.data?.consensus?.temperature_2m_min ?? [],
+			gsfHit.data?.consensus?.time ?? [],
+			lang,
 		);
-		const snow14d = Math.round(
-			gsfSnow.slice(0, 14).reduce((acc, v) => acc + (Number(v) || 0), 0),
-		);
-		const tMaxArr = gsf?.consensus?.temperature_2m_max ?? [];
-		const tMinArr = gsf?.consensus?.temperature_2m_min ?? [];
-		const timeArr = gsf?.consensus?.time ?? [];
-		const tempMax = tMaxArr.length ? Math.round(tMaxArr[0]) : null;
-		const tempMin = tMinArr.length ? Math.round(tMinArr[0]) : null;
-		const daily: DailySnowPoint[] = gsfSnow.slice(0, 7).map((v, i) => ({
-			date: timeArr[i] || `D+${i + 1}`,
-			snowCm: Math.round(Number(v) || 0),
-			tempMinC: tMinArr[i] !== undefined ? Math.round(tMinArr[i]) : null,
-			tempMaxC: tMaxArr[i] !== undefined ? Math.round(tMaxArr[i]) : null,
-		}));
-		return {
-			source: "global-ski-forecast",
-			snow7dCm: snow7d,
-			snow14dCm: snow14d,
-			tempMinC: tempMin,
-			tempMaxC: tempMax,
-			summary: summarizeSnow(snow7d, tempMax, lang),
-			daily,
-		};
+		await emitProgress(onProgress, {
+			provider: "snow",
+			status: gsfHit.cached ? "cached" : "done",
+			latencyMs: Date.now() - started,
+			resortId: resort.id,
+			message: `✓ ${snow.snow7dCm ?? 0} cm · ${snow.forecastLabel}`,
+		});
+		return snow;
 	}
 
-	// Fallback: Open-Meteo (free, no API key)
 	const meteoUrl = `${OPEN_METEO_BASE}?latitude=${resort.lat}&longitude=${resort.lon}&daily=snowfall_sum,temperature_2m_max,temperature_2m_min&forecast_days=14&timezone=Europe%2FZurich`;
-	const om = await cachedFetchJson<OpenMeteoResponse>(
+	const omHit = await cachedFetchJson<OpenMeteoResponse>(
 		meteoUrl,
 		10800,
 		"om-snow-v1",
 		ctx,
 	);
-	const omSnow = om?.daily?.snowfall_sum;
+	const omSnow = omHit.data?.daily?.snowfall_sum;
 	if (Array.isArray(omSnow) && omSnow.length > 0) {
-		const snow7d = Math.round(
-			omSnow.slice(0, 7).reduce((acc, v) => acc + (Number(v) || 0), 0),
+		const snow = snowFromSeries(
+			"open-meteo",
+			omSnow,
+			omHit.data?.daily?.temperature_2m_max ?? [],
+			omHit.data?.daily?.temperature_2m_min ?? [],
+			omHit.data?.daily?.time ?? [],
+			lang,
 		);
-		const snow14d = Math.round(
-			omSnow.slice(0, 14).reduce((acc, v) => acc + (Number(v) || 0), 0),
-		);
-		const tMaxArr = om?.daily?.temperature_2m_max ?? [];
-		const tMinArr = om?.daily?.temperature_2m_min ?? [];
-		const timeArr = om?.daily?.time ?? [];
-		const tempMax = tMaxArr.length ? Math.round(tMaxArr[0]) : null;
-		const tempMin = tMinArr.length ? Math.round(tMinArr[0]) : null;
-		const daily: DailySnowPoint[] = omSnow.slice(0, 7).map((v, i) => ({
-			date: timeArr[i] || `D+${i + 1}`,
-			snowCm: Math.round(Number(v) || 0),
-			tempMinC: tMinArr[i] !== undefined ? Math.round(tMinArr[i]) : null,
-			tempMaxC: tMaxArr[i] !== undefined ? Math.round(tMaxArr[i]) : null,
-		}));
-		return {
-			source: "open-meteo",
-			snow7dCm: snow7d,
-			snow14dCm: snow14d,
-			tempMinC: tempMin,
-			tempMaxC: tempMax,
-			summary: summarizeSnow(snow7d, tempMax, lang),
-			daily,
-		};
+		await emitProgress(onProgress, {
+			provider: "snow",
+			status: omHit.cached ? "cached" : "done",
+			latencyMs: Date.now() - started,
+			resortId: resort.id,
+			message: `✓ ${snow.snow7dCm ?? 0} cm · ${snow.forecastLabel}`,
+		});
+		return snow;
 	}
 
+	await emitProgress(onProgress, {
+		provider: "snow",
+		status: "error",
+		latencyMs: Date.now() - started,
+		resortId: resort.id,
+		message:
+			lang === "en"
+				? "Live snow data unavailable"
+				: "Previsión de nieve no disponible ahora",
+	});
 	return {
 		source: "unavailable",
 		snow7dCm: null,
@@ -571,6 +900,7 @@ async function fetchSnowData(
 			lang === "en"
 				? "Live snow data unavailable"
 				: "Previsión de nieve no disponible ahora",
+		forecastLabel: forecastLabel(lang),
 	};
 }
 
@@ -585,12 +915,9 @@ async function fetchStayAndFlights(
 	serpApiKey?: string,
 	ctx?: ExecutionContext,
 ): Promise<StayAndFlightsQuote> {
-	const flightsUrl = buildGoogleFlightsUrl(
-		originIata,
-		resort.airportCode,
-		startDate,
-		endDate,
-	);
+	const flightsUrl = originIata
+		? buildGoogleFlightsUrl(originIata, resort.airportCode, startDate, endDate)
+		: `https://www.google.com/travel/flights?q=${encodeURIComponent(`Flights to ${resort.airportCode} on ${startDate} through ${endDate}`)}&curr=EUR`;
 	const hotelsUrl = buildGoogleHotelsUrl(
 		resort.name,
 		startDate,
@@ -601,7 +928,7 @@ async function fetchStayAndFlights(
 	const fallbackFlight = resort.estFlightFromSpainEur;
 	const fallbackHotelTotal = resort.estHotelPerNightPerPersonEur * Math.max(1, nights);
 
-	if (serpApiKey?.trim()) {
+	if (serpApiKey?.trim() && originIata) {
 		try {
 			const fParams = new URLSearchParams({
 				engine: "google_flights",
@@ -624,7 +951,7 @@ async function fetchStayAndFlights(
 				api_key: serpApiKey.trim(),
 			});
 
-			const [fData, hData] = await Promise.all([
+			const [fHit, hHit] = await Promise.all([
 				cachedFetchJson<{
 					best_flights?: Array<{ price?: number }>;
 					other_flights?: Array<{ price?: number }>;
@@ -648,8 +975,8 @@ async function fetchStayAndFlights(
 			]);
 
 			const liveFlight =
-				fData?.best_flights?.[0]?.price ?? fData?.other_flights?.[0]?.price;
-			const prop = hData?.properties?.find(
+				fHit.data?.best_flights?.[0]?.price ?? fHit.data?.other_flights?.[0]?.price;
+			const prop = hHit.data?.properties?.find(
 				(p) => p.total_rate?.extracted_lowest || p.rate_per_night?.extracted_lowest,
 			);
 			const liveHotelRoomTotal =
@@ -657,7 +984,6 @@ async function fetchStayAndFlights(
 				(prop?.rate_per_night?.extracted_lowest
 					? prop.rate_per_night.extracted_lowest * nights
 					: undefined);
-			// Assume ~2 people per room for group hotel estimate when SerpApi returns room rate
 			const liveHotelPerPerson = liveHotelRoomTotal
 				? Math.round(liveHotelRoomTotal / Math.min(2, adults))
 				: undefined;
@@ -687,12 +1013,11 @@ async function fetchStayAndFlights(
 	};
 }
 
-function computeEarlyFlightWarning(
+export function computeEarlyFlightWarning(
 	transfer: TransferQuote,
 	lang: "es" | "en",
 ): EarlyFlightWarning | null {
 	const durMin = transfer.durationMinutes;
-	// Standard return flight at 10:00 + 2h10m airport buffer + transfer duration
 	let pickupMinutesFromMidnight = 10 * 60 - 130 - durMin;
 	if (transfer.returnPickupTime) {
 		const m = transfer.returnPickupTime.match(/(\d{2}):(\d{2})/);
@@ -702,7 +1027,8 @@ function computeEarlyFlightWarning(
 		}
 	}
 
-	if (pickupMinutesFromMidnight >= 6 * 60 && durMin < 160) {
+	const earlyCutoff = 6 * 60 + 30;
+	if (pickupMinutesFromMidnight > earlyCutoff && durMin < 160) {
 		return null;
 	}
 
@@ -719,14 +1045,315 @@ function computeEarlyFlightWarning(
 		estimatedPickupTime: pickupLabel,
 		message:
 			lang === "en"
-				? `Early flight alert: with a ${durLabel} transfer + airport buffer, a 10:00 flight requires pickup around ${pickupLabel}. Prefer an afternoon return flight.`
-				: `Aviso vuelo madrugador: con ${durLabel} de transfer + margen aeropuerto, un vuelo a las 10:00 exige recogida sobre las ${pickupLabel}. Conviene vuelta por la tarde.`,
+				? `Early pickup alert: return pickup is around ${pickupLabel} (${durLabel} transfer). A 10:00 flight needs an early start — prefer an afternoon return.`
+				: `Aviso de recogida temprana: la vuelta sale sobre las ${pickupLabel} (${durLabel} de transfer). Un vuelo a las 10:00 implica madrugar — conviene volver por la tarde.`,
 	};
+}
+
+interface SkiPassCacheRecord {
+	pricePerDayEur: number;
+	passName: string;
+	sourceUrl: string;
+	fetchedAt: string;
+}
+
+function skipassKvKey(resortId: string): string {
+	return `skipass:v1:${resortId}`;
+}
+
+function unavailableSkiPass(lang: "es" | "en"): SkiPassQuote {
+	return {
+		available: false,
+		cached: false,
+		pricePerDayEur: null,
+		passName: null,
+		sourceUrl: null,
+		label:
+			lang === "en"
+				? "Ski pass price unavailable"
+				: "Precio de forfait no disponible",
+	};
+}
+
+function skiPassFromRecord(
+	record: SkiPassCacheRecord,
+	cached: boolean,
+	lang: "es" | "en",
+): SkiPassQuote {
+	return {
+		available: true,
+		cached,
+		pricePerDayEur: record.pricePerDayEur,
+		passName: record.passName,
+		sourceUrl: record.sourceUrl,
+		label:
+			lang === "en"
+				? `Ski pass (via Firecrawl${cached ? " · cache" : ""})`
+				: `Forfait (vía Firecrawl${cached ? " · caché" : ""})`,
+	};
+}
+
+function extractPriceFromUnknown(payload: unknown): {
+	price: number | null;
+	name: string | null;
+} {
+	if (!payload || typeof payload !== "object") return { price: null, name: null };
+	const obj = payload as Record<string, unknown>;
+	const nested =
+		(obj.json as Record<string, unknown> | undefined) ||
+		(obj.extract as Record<string, unknown> | undefined) ||
+		(obj.data as Record<string, unknown> | undefined) ||
+		obj;
+	const priceRaw =
+		nested.pricePerDayEur ??
+		nested.adultDayPriceEur ??
+		nested.price ??
+		nested.dayPrice;
+	const price =
+		typeof priceRaw === "number"
+			? money(priceRaw)
+			: typeof priceRaw === "string"
+				? money(Number.parseFloat(priceRaw.replace(",", ".").replace(/[^\d.]/g, "")))
+				: null;
+	const name =
+		typeof nested.passName === "string"
+			? nested.passName
+			: typeof nested.name === "string"
+				? nested.name
+				: null;
+	return {
+		price: price && Number.isFinite(price) && price > 10 && price < 250 ? price : null,
+		name,
+	};
+}
+
+async function firecrawlFetchJson(
+	url: string,
+	apiKey: string,
+	body: Record<string, unknown>,
+	timeoutMs: number,
+): Promise<unknown | null> {
+	try {
+		const res = await fetch(url, {
+			method: "POST",
+			headers: {
+				Authorization: `Bearer ${apiKey}`,
+				"Content-Type": "application/json",
+			},
+			body: JSON.stringify(body),
+			signal: AbortSignal.timeout(timeoutMs),
+		});
+		if (!res.ok) return null;
+		return await res.json();
+	} catch {
+		return null;
+	}
+}
+
+export async function fetchSkiPassPrice(params: {
+	resort: AlpineResort;
+	lang: "es" | "en";
+	apiKey?: string;
+	kv?: KVNamespace;
+	ctx?: ExecutionContext;
+	onProgress?: ProgressFn;
+	allowLiveFetch?: boolean;
+}): Promise<SkiPassQuote> {
+	const {
+		resort,
+		lang,
+		apiKey,
+		kv,
+		ctx,
+		onProgress,
+		allowLiveFetch = true,
+	} = params;
+	const started = Date.now();
+	await emitProgress(onProgress, {
+		provider: "firecrawl_skipass",
+		status: "running",
+		resortId: resort.id,
+		message:
+			lang === "en"
+				? "Checking cached ski-pass prices (Firecrawl)…"
+				: "Consultando forfaits cacheados (Firecrawl)…",
+	});
+
+	if (kv) {
+		try {
+			const raw = await kv.get(skipassKvKey(resort.id));
+			if (raw) {
+				const record = JSON.parse(raw) as SkiPassCacheRecord;
+				if (typeof record.pricePerDayEur === "number") {
+					await emitProgress(onProgress, {
+						provider: "firecrawl_skipass",
+						status: "cached",
+						latencyMs: Date.now() - started,
+						resortId: resort.id,
+						message: `✓ ${formatEur(record.pricePerDayEur, lang)}/${lang === "en" ? "day" : "día"} (${lang === "en" ? "cache" : "caché"})`,
+					});
+					return skiPassFromRecord(record, true, lang);
+				}
+			}
+		} catch {
+			// ignore KV read errors
+		}
+	}
+
+	if (!apiKey?.trim() || !allowLiveFetch) {
+		await emitProgress(onProgress, {
+			provider: "firecrawl_skipass",
+			status: apiKey?.trim() ? "error" : "done",
+			latencyMs: Date.now() - started,
+			resortId: resort.id,
+			message:
+				lang === "en"
+					? apiKey?.trim()
+						? "Ski-pass cache miss"
+						: "Firecrawl key not set · ski pass skipped"
+					: apiKey?.trim()
+						? "Forfait no cacheado"
+						: "Sin clave Firecrawl · forfait omitido",
+		});
+		return unavailableSkiPass(lang);
+	}
+
+	const live = await scrapeSkiPassLive(resort, apiKey.trim(), FIRECRAWL_TIMEOUT_MS);
+	if (live) {
+		if (kv) {
+			const write = kv.put(skipassKvKey(resort.id), JSON.stringify(live), {
+				expirationTtl: SKIPASS_TTL_SECONDS,
+			});
+			if (ctx) ctx.waitUntil(write);
+			else await write.catch(() => {});
+		}
+		await emitProgress(onProgress, {
+			provider: "firecrawl_skipass",
+			status: "done",
+			latencyMs: Date.now() - started,
+			resortId: resort.id,
+			message: `✓ ${formatEur(live.pricePerDayEur, lang)}/${lang === "en" ? "day" : "día"}`,
+		});
+		return skiPassFromRecord(live, false, lang);
+	}
+
+	if (ctx && kv) {
+		ctx.waitUntil(
+			scrapeSkiPassLive(resort, apiKey.trim(), 12000).then(async (warm) => {
+				if (!warm) return;
+				await kv.put(skipassKvKey(resort.id), JSON.stringify(warm), {
+					expirationTtl: SKIPASS_TTL_SECONDS,
+				});
+			}),
+		);
+	}
+
+	await emitProgress(onProgress, {
+		provider: "firecrawl_skipass",
+		status: "error",
+		latencyMs: Date.now() - started,
+		resortId: resort.id,
+		message:
+			lang === "en"
+				? "Ski-pass lookup timed out · chat continues"
+				: "Forfait no llegó a tiempo · el chat sigue",
+	});
+	return unavailableSkiPass(lang);
+}
+
+async function scrapeSkiPassLive(
+	resort: AlpineResort,
+	apiKey: string,
+	timeoutMs: number,
+): Promise<SkiPassCacheRecord | null> {
+	const schema = {
+		type: "object",
+		properties: {
+			passName: { type: "string" },
+			pricePerDayEur: { type: "number" },
+			currency: { type: "string" },
+		},
+	};
+	const prompt = `Extract the adult 1-day ski pass / forfait price in EUR for ${resort.name}. Prefer the official adult day ticket. Return pricePerDayEur as a number.`;
+
+	if (resort.skiPassUrl) {
+		const scraped = await firecrawlFetchJson(
+			FIRECRAWL_SCRAPE,
+			apiKey,
+			{
+				url: resort.skiPassUrl,
+				formats: ["json"],
+				onlyMainContent: true,
+				timeout: timeoutMs,
+				jsonOptions: { schema, prompt },
+			},
+			timeoutMs,
+		);
+		const extracted = extractPriceFromUnknown(scraped);
+		if (extracted.price) {
+			return {
+				pricePerDayEur: extracted.price,
+				passName: extracted.name || `${resort.name} ski pass`,
+				sourceUrl: resort.skiPassUrl,
+				fetchedAt: new Date().toISOString(),
+			};
+		}
+	}
+
+	const searched = await firecrawlFetchJson(
+		FIRECRAWL_SEARCH,
+		apiKey,
+		{
+			query: `${resort.name} ski pass forfait adult 1 day price EUR`,
+			limit: 3,
+			timeout: timeoutMs,
+			scrapeOptions: {
+				formats: ["json"],
+				jsonOptions: { schema, prompt },
+			},
+		},
+		timeoutMs,
+	);
+	const results = Array.isArray((searched as { data?: unknown[] } | null)?.data)
+		? ((searched as { data: unknown[] }).data ?? [])
+		: [];
+	for (const item of results) {
+		const extracted = extractPriceFromUnknown(item);
+		const sourceUrl =
+			item && typeof item === "object" && typeof (item as { url?: string }).url === "string"
+				? (item as { url: string }).url
+				: resort.skiPassUrl || "";
+		if (extracted.price) {
+			return {
+				pricePerDayEur: extracted.price,
+				passName: extracted.name || `${resort.name} ski pass`,
+				sourceUrl,
+				fetchedAt: new Date().toISOString(),
+			};
+		}
+	}
+	return null;
+}
+
+export async function refreshSkiPassCache(params: {
+	resort: AlpineResort;
+	apiKey?: string;
+	kv?: KVNamespace;
+}): Promise<SkiPassQuote> {
+	const { resort, apiKey, kv } = params;
+	if (!apiKey?.trim() || !kv) return unavailableSkiPass("es");
+	const live = await scrapeSkiPassLive(resort, apiKey.trim(), 12000);
+	if (!live) return unavailableSkiPass("es");
+	await kv.put(skipassKvKey(resort.id), JSON.stringify(live), {
+		expirationTtl: SKIPASS_TTL_SECONDS,
+	});
+	return skiPassFromRecord(live, false, "es");
 }
 
 export async function buildTripOptionCard(params: {
 	resort: AlpineResort;
 	origin?: string;
+	arrivalAirport?: ArrivalAirport | null;
 	startDate: string;
 	endDate: string;
 	nights: number;
@@ -735,11 +1362,15 @@ export async function buildTripOptionCard(params: {
 	sessionId: string;
 	lang: "es" | "en";
 	serpApiKey?: string;
+	firecrawlApiKey?: string;
+	kv?: KVNamespace;
 	ctx?: ExecutionContext;
+	onProgress?: ProgressFn;
 }): Promise<TripOptionCard> {
 	const {
 		resort,
 		origin,
+		arrivalAirport,
 		startDate,
 		endDate,
 		nights,
@@ -748,14 +1379,35 @@ export async function buildTripOptionCard(params: {
 		sessionId,
 		lang,
 		serpApiKey,
+		firecrawlApiKey,
+		kv,
 		ctx,
+		onProgress,
 	} = params;
 	const originInfo = resolveOriginIata(origin);
+	const airport = arrivalAirport ?? resolveArrivalAirport(resort.airportCode);
 
-	const [transfer, rental, snow, stayAndFlights] = await Promise.all([
-		fetchTransferQuote(resort, startDate, endDate, groupSize, sessionId, ctx),
-		fetchRentalQuote(resort, startDate, skiDays, ctx),
-		fetchSnowData(resort, lang, ctx),
+	const [transfer, rental, snow, stayAndFlights, skiPass] = await Promise.all([
+		fetchTransferQuote({
+			resort,
+			startDate,
+			endDate,
+			adults: groupSize,
+			sessionId,
+			arrivalAirport: airport,
+			lang,
+			ctx,
+			onProgress,
+		}),
+		fetchRentalQuote({
+			resort,
+			firstSkiDay: startDate,
+			skiDays,
+			lang,
+			ctx,
+			onProgress,
+		}),
+		fetchSnowData({ resort, lang, ctx, onProgress }),
 		fetchStayAndFlights(
 			resort,
 			originInfo.iata,
@@ -767,6 +1419,14 @@ export async function buildTripOptionCard(params: {
 			serpApiKey,
 			ctx,
 		),
+		fetchSkiPassPrice({
+			resort,
+			lang,
+			apiKey: firecrawlApiKey,
+			kv,
+			ctx,
+			onProgress,
+		}),
 	]);
 
 	const startMonth = Number.parseInt(startDate.slice(5, 7), 10);
@@ -774,6 +1434,8 @@ export async function buildTripOptionCard(params: {
 		resort.seasonalEvents.find((ev) => ev.months.includes(startMonth)) ??
 		resort.seasonalEvents[0] ??
 		null;
+
+	const unavailable = !transfer.live || transfer.totalPriceEur === null;
 
 	return {
 		resortId: resort.id,
@@ -792,8 +1454,9 @@ export async function buildTripOptionCard(params: {
 		pistesVideoUrl: resort.pistesVideoUrl,
 		apresSkiVideoUrl: resort.apresSkiVideoUrl,
 		apresSkiScore: resort.apresSki,
-		airportName: resort.airportName,
-		airportCode: resort.airportCode,
+		unavailable,
+		airportName: airport?.name || resort.airportName,
+		airportCode: airport?.iata || resort.airportCode,
 		originLabel: originInfo.label,
 		originIata: originInfo.iata,
 		startDate,
@@ -804,7 +1467,184 @@ export async function buildTripOptionCard(params: {
 		transfer,
 		rental,
 		snow,
+		skiPass,
 		stayAndFlights,
 		earlyFlightWarning: computeEarlyFlightWarning(transfer, lang),
+	};
+}
+
+export async function quoteRouteOnly(params: {
+	resort: AlpineResort;
+	arrivalAirport?: ArrivalAirport | null;
+	startDate: string;
+	endDate: string;
+	groupSize: number;
+	sessionId: string;
+	lang: "es" | "en";
+	ctx?: ExecutionContext;
+}): Promise<{
+	transfer: TransferQuote;
+	rental: RentalQuote;
+	groupSize: number;
+}> {
+	const skiDays = Math.max(
+		1,
+		Math.round(
+			(Date.parse(`${params.endDate}T12:00:00Z`) -
+				Date.parse(`${params.startDate}T12:00:00Z`)) /
+				86400000,
+		) || 4,
+	);
+	const [transfer, rental] = await Promise.all([
+		fetchTransferQuote({
+			resort: params.resort,
+			startDate: params.startDate,
+			endDate: params.endDate,
+			adults: params.groupSize,
+			sessionId: params.sessionId,
+			arrivalAirport: params.arrivalAirport,
+			lang: params.lang,
+			ctx: params.ctx,
+		}),
+		fetchRentalQuote({
+			resort: params.resort,
+			firstSkiDay: params.startDate,
+			skiDays,
+			lang: params.lang,
+			ctx: params.ctx,
+		}),
+	]);
+	return { transfer, rental, groupSize: params.groupSize };
+}
+
+function weekdayLabel(iso: string, lang: "es" | "en"): string {
+	try {
+		return new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "es-ES", {
+			weekday: "long",
+			day: "numeric",
+			month: "short",
+		}).format(new Date(`${iso}T12:00:00Z`));
+	} catch {
+		return iso;
+	}
+}
+
+export async function compareTransferDays(params: {
+	resort: AlpineResort;
+	arrivalAirport?: ArrivalAirport | null;
+	startDates: string[];
+	nights: number;
+	groupSize: number;
+	sessionId: string;
+	lang: "es" | "en";
+	ctx?: ExecutionContext;
+	onProgress?: ProgressFn;
+}): Promise<DayComparison> {
+	const {
+		resort,
+		arrivalAirport,
+		startDates,
+		nights,
+		groupSize,
+		sessionId,
+		lang,
+		ctx,
+		onProgress,
+	} = params;
+
+	const quotes = await Promise.all(
+		startDates.map(async (startDate) => {
+			const end = new Date(`${startDate}T12:00:00Z`);
+			end.setUTCDate(end.getUTCDate() + Math.max(2, nights));
+			const endDate = end.toISOString().slice(0, 10);
+			const transfer = await fetchTransferQuote({
+				resort,
+				startDate,
+				endDate,
+				adults: groupSize,
+				sessionId,
+				arrivalAirport,
+				lang,
+				ctx,
+				onProgress,
+			});
+			return { startDate, endDate, transfer };
+		}),
+	);
+
+	const classId =
+		quotes.find((q) => q.transfer.live && q.transfer.vehicleTypeId != null)
+			?.transfer.vehicleTypeId ?? null;
+
+	const aligned = await Promise.all(
+		quotes.map(async (q) => {
+			if (
+				classId != null &&
+				q.transfer.vehicleTypeId != null &&
+				q.transfer.vehicleTypeId !== classId
+			) {
+				const transfer = await fetchTransferQuote({
+					resort,
+					startDate: q.startDate,
+					endDate: q.endDate,
+					adults: groupSize,
+					sessionId,
+					arrivalAirport,
+					vehicleTypeId: classId,
+					lang,
+					ctx,
+					onProgress,
+				});
+				return { ...q, transfer };
+			}
+			return q;
+		}),
+	);
+
+	const days: DayQuote[] = aligned.map((q) => ({
+		startDate: q.startDate,
+		endDate: q.endDate,
+		weekdayLabel: weekdayLabel(q.startDate, lang),
+		totalPriceEur: q.transfer.totalPriceEur,
+		perPersonEur:
+			q.transfer.totalPriceEur !== null
+				? money(q.transfer.totalPriceEur / Math.max(1, groupSize))
+				: null,
+		vehicleName: q.transfer.vehicleName,
+		vehicleTypeId: q.transfer.vehicleTypeId,
+		quoteUrl: q.transfer.quoteUrl,
+		bookingUrl: q.transfer.bookingUrl,
+		live: q.transfer.live,
+		error: q.transfer.live
+			? undefined
+			: q.transfer.note ||
+				(lang === "en" ? "Transfer unavailable" : "Transfer no disponible"),
+	}));
+
+	const liveDays = days.filter((d) => d.live && d.totalPriceEur !== null);
+	const cheapest = liveDays
+		.slice()
+		.sort((a, b) => (a.totalPriceEur ?? 99999) - (b.totalPriceEur ?? 99999))[0];
+	const expensive = liveDays
+		.slice()
+		.sort((a, b) => (b.totalPriceEur ?? 0) - (a.totalPriceEur ?? 0))[0];
+	const savingsTotal =
+		cheapest && expensive && cheapest.totalPriceEur !== null && expensive.totalPriceEur !== null
+			? money(expensive.totalPriceEur - cheapest.totalPriceEur)
+			: null;
+
+	return {
+		resortId: resort.id,
+		resortName: resort.name,
+		airportCode: arrivalAirport?.iata || resort.airportCode,
+		groupSize,
+		vehicleClass: cheapest?.vehicleName ?? aligned[0]?.transfer.vehicleName ?? null,
+		days,
+		cheapestStartDate: cheapest?.startDate ?? null,
+		savingsTotalEur: savingsTotal,
+		savingsPerPersonEur:
+			savingsTotal !== null ? money(savingsTotal / Math.max(1, groupSize)) : null,
+		cheapestBookingUrl: cheapest?.bookingUrl ?? null,
+		cheapestQuoteUrl: cheapest?.quoteUrl ?? null,
 	};
 }
