@@ -22,6 +22,8 @@ import {
 	resortsForArrivalAirport,
 	resolveArrivalAirport,
 } from "./resorts";
+import { apiError } from "./i18n";
+import { attachHonestTradeoffs } from "./tradeoffs";
 
 export interface ChatSharePayload {
 	dossierId: string;
@@ -285,13 +287,14 @@ export async function runChatPlanner(params: {
 			ctx,
 			onProgress,
 		});
+		const dayCards = attachHonestTradeoffs([card], lang);
 		return {
 			action: "quote",
 			intent: "compare_days",
 			message: buildDayComparisonVerdict(comparison, lang),
 			recommendedId: card.transfer.live ? card.resortId : null,
 			tripState: extraction.tripState,
-			trips: [card],
+			trips: dayCards,
 			dayComparison: comparison,
 			share: null,
 			quickReplies: extraction.quickReplies,
@@ -419,10 +422,10 @@ export function parseChatBody(body: {
 } | { error: string } {
 	const query =
 		typeof body.query === "string" ? body.query.trim().slice(0, 600) : "";
-	if (!query) return { error: "Escribe tu consulta de escapada a los Alpes" };
 	const lang: "es" | "en" = body.lang?.toLowerCase().startsWith("en")
 		? "en"
 		: "es";
+	if (!query) return { error: apiError(lang, "emptyQuery") };
 	const sessionId =
 		typeof body.sessionId === "string" && body.sessionId.trim()
 			? body.sessionId.trim().slice(0, 48)

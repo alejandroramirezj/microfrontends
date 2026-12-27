@@ -10,11 +10,14 @@ import {
 	Share2,
 	Snowflake,
 	Users,
+	Video,
 } from "lucide-react";
 import { useState } from "react";
 import { formatEur, perPerson } from "../lib/money";
 import { cn } from "../lib/utils";
+import { extractYoutubeId, youtubeThumbUrl } from "../lib/youtube";
 import type { QuoteApiResponse, TripOptionCard } from "../types";
+import { SlopeMediaDialog, type SlopeMediaKind } from "./SlopeMediaDialog";
 
 const DEFAULT_ALPINE_PHOTO =
 	"https://images.unsplash.com/photo-1551524559-8af4e6624178?auto=format&fit=crop&w=900&q=80";
@@ -63,6 +66,11 @@ export function TripCard({
 	const [dossierUrl, setDossierUrl] = useState<string | null>(null);
 	const [copiedLink, setCopiedLink] = useState(false);
 	const [imgErr, setImgErr] = useState(false);
+	const [mediaKind, setMediaKind] = useState<SlopeMediaKind | null>(null);
+	const pistesVideoId =
+		card.pistesVideoId || extractYoutubeId(card.pistesVideoUrl) || "";
+	const apresVideoId =
+		card.apresSkiVideoId || extractYoutubeId(card.apresSkiVideoUrl) || "";
 
 	const paxOptions =
 		card.groupSize >= 4 && card.groupSize <= 6
@@ -397,24 +405,92 @@ export function TripCard({
 						</a>
 					</div>
 
-					{card.matchingEvent && (
-						<div className="flex items-center justify-between gap-1.5 rounded-xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] px-2.5 py-1.5 text-[10.5px]">
-							<span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-[var(--mfe-fg,#ffffff)]">
-								<Music className="h-3 w-3 shrink-0 text-[#3185FA]" />
-								<span className="truncate">{card.matchingEvent.name}</span>
-							</span>
-							{card.pistesVideoUrl && (
-								<a
-									href={card.pistesVideoUrl}
-									target="_blank"
-									rel="noreferrer"
-									className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-[#3185FA] hover:underline"
-								>
-									<Play className="h-2.5 w-2.5" />
-									<span>{isEn ? "Videos" : "Vídeos"}</span>
-								</a>
-							)}
+					{card.honestTradeoff && (
+						<div className="rounded-xl border border-[#FF6B4A]/35 bg-[#FF6B4A]/10 px-2.5 py-1.5 text-[10.5px] leading-snug text-[#FFD2C8]">
+							<p className="font-semibold text-[#FF6B4A]">
+								{isEn ? "Honest trade-off" : "Pega real"}
+							</p>
+							<p className="mt-0.5">{card.honestTradeoff}</p>
 						</div>
+					)}
+
+					{(card.matchingEvents?.length || card.matchingEvent) && (
+						<div className="space-y-1 rounded-xl border border-[var(--mfe-border,rgba(255,255,255,0.1))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] px-2.5 py-1.5 text-[10.5px]">
+							{(card.matchingEvents?.length
+								? card.matchingEvents
+								: card.matchingEvent
+									? [card.matchingEvent]
+									: []
+							)
+								.slice(0, 2)
+								.map((ev) => (
+									<div key={ev.name} className="flex items-start justify-between gap-1.5">
+										<span className="inline-flex min-w-0 items-start gap-1.5 font-medium text-[var(--mfe-fg,#ffffff)]">
+											<Music className="mt-0.5 h-3 w-3 shrink-0 text-[#3185FA]" />
+											<span>
+												<span className="block truncate">{ev.name}</span>
+												{ev.datesLabel && (
+													<span className="block font-normal text-[var(--mfe-fg-muted,rgba(255,255,255,0.62))]">
+														{ev.datesLabel}
+													</span>
+												)}
+											</span>
+										</span>
+										{ev.sourceUrl && (
+											<a
+												href={ev.sourceUrl}
+												target="_blank"
+												rel="noreferrer"
+												className="shrink-0 font-semibold text-[#3185FA] hover:underline"
+											>
+												{isEn ? "Source" : "Fuente"}
+											</a>
+										)}
+									</div>
+								))}
+						</div>
+					)}
+
+					<div className="grid grid-cols-3 gap-1.5">
+						<button
+							type="button"
+							onClick={() => setMediaKind("pistes")}
+							className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[var(--mfe-border,rgba(255,255,255,0.12))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] px-1.5 py-1.5 text-[10.5px] font-semibold text-[var(--mfe-fg,#ffffff)] hover:border-[#3185FA]"
+						>
+							<Play className="h-3 w-3 text-[#3185FA]" />
+							<span>{isEn ? "Slopes" : "Pistas"}</span>
+						</button>
+						<button
+							type="button"
+							onClick={() => setMediaKind("apres")}
+							className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[var(--mfe-border,rgba(255,255,255,0.12))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] px-1.5 py-1.5 text-[10.5px] font-semibold text-[var(--mfe-fg,#ffffff)] hover:border-[#FF6B4A]"
+						>
+							<Video className="h-3 w-3 text-[#FF6B4A]" />
+							<span>Après</span>
+						</button>
+						<button
+							type="button"
+							onClick={() => setMediaKind("webcam")}
+							className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[var(--mfe-border,rgba(255,255,255,0.12))] bg-[var(--mfe-surface-subtle,rgba(255,255,255,0.04))] px-1.5 py-1.5 text-[10.5px] font-semibold text-[var(--mfe-fg,#ffffff)] hover:border-[#3185FA]"
+						>
+							<span>{isEn ? "Webcam" : "Webcam"}</span>
+						</button>
+					</div>
+					{pistesVideoId && (
+						<button
+							type="button"
+							onClick={() => setMediaKind("pistes")}
+							className="relative block w-full cursor-pointer overflow-hidden rounded-xl"
+						>
+							<img
+								src={youtubeThumbUrl(pistesVideoId)}
+								alt={isEn ? `${card.resortName} slope preview` : `Vista de pistas de ${card.resortName}`}
+								className="h-16 w-full object-cover"
+							/>
+							<span className="absolute inset-0 flex items-center justify-center bg-black/35 text-[11px] font-semibold text-white">
+								{isEn ? "Play slope video" : "Reproducir vídeo de pistas"}
+							</span>
+						</button>
 					)}
 
 					{card.earlyFlightWarning?.triggered ? (
@@ -517,6 +593,15 @@ export function TripCard({
 					</button>
 				)}
 			</div>
+			<SlopeMediaDialog
+				open={mediaKind !== null}
+				kind={mediaKind ?? "pistes"}
+				title={card.resortName}
+				videoId={mediaKind === "apres" ? apresVideoId : pistesVideoId}
+				webcamUrl={card.webcamUrl}
+				lang={lang}
+				onClose={() => setMediaKind(null)}
+			/>
 		</article>
 	);
 }

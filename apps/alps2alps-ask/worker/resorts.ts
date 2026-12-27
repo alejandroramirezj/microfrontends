@@ -9,6 +9,17 @@ export interface SeasonalEvent {
 	name: string;
 	months: number[]; // 1-12
 	summary: { es: string; en: string };
+	sourceUrl?: string;
+	startDate?: string;
+	endDate?: string;
+	datesLabel?: { es: string; en: string };
+}
+
+export interface ResortMedia {
+	pistesVideoId: string;
+	apresSkiVideoId: string;
+	webcamUrl: string;
+	eventsUrl: string;
 }
 
 export interface AlpineResort {
@@ -37,11 +48,33 @@ export interface AlpineResort {
 	pisteMapUrl: string;
 	pistesVideoUrl: string;
 	apresSkiVideoUrl: string;
+	pistesVideoId: string;
+	apresSkiVideoId: string;
+	webcamUrl: string;
+	eventsUrl: string;
 	highlights: {
 		es: string;
 		en: string;
 	};
 	skiPassUrl?: string;
+}
+
+export function youtubeWatchUrl(id: string): string {
+	return `https://www.youtube.com/watch?v=${id}`;
+}
+
+export function youtubeEmbedUrl(id: string): string {
+	return `https://www.youtube-nocookie.com/embed/${id}`;
+}
+
+export function extractYoutubeId(url?: string | null): string | null {
+	if (!url) return null;
+	const watch = url.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
+	if (watch) return watch[1];
+	const embed = url.match(/\/embed\/([a-zA-Z0-9_-]{11})/);
+	if (embed) return embed[1];
+	const short = url.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/);
+	return short?.[1] ?? null;
 }
 
 export const RESORTS_CATALOG: AlpineResort[] = [
@@ -71,6 +104,11 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 		seasonalEvents: [
 			{
 				name: "La Folie Douce Live Sessions",
+				sourceUrl: "https://www.valthorens.com/equipement/la-folie-douce-val-thorens/",
+				datesLabel: {
+					es: "Todos los días de temporada desde las 14:30",
+					en: "Daily in season from 2:30 PM",
+				},
 				months: [12, 1, 2, 3, 4],
 				summary: {
 					es: "DJ y fiesta diaria en pistas desde las 14:30 a 2.600 m.",
@@ -79,6 +117,11 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 			},
 			{
 				name: "Dutch Week & Spring Sessions",
+				sourceUrl: "https://www.valthorens.com/en/events/",
+				datesLabel: {
+					es: "Semanas de terraza en abril",
+					en: "April terrace weeks",
+				},
 				months: [4],
 				summary: {
 					es: "Fiestas en terrazas y conciertos al sol con nieve de alta cota.",
@@ -88,14 +131,18 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 		],
 		pisteMapUrl: "https://www.valthorens.com/en/ski-area/piste-map/",
 		pistesVideoUrl:
-			"https://www.youtube.com/results?search_query=Val+Thorens+ski+pistes+4K",
+			"https://www.youtube.com/watch?v=ZK4USy3-rJo",
 		apresSkiVideoUrl:
-			"https://www.youtube.com/results?search_query=Val+Thorens+Folie+Douce+apres+ski",
+			"https://www.youtube.com/watch?v=1NFu6EyzLW8",
 		highlights: {
 			es: "Estación más alta de Europa, nieve asegurada y La Folie Douce.",
 			en: "Europe's highest resort, reliable snow and iconic La Folie Douce.",
 		},
 		skiPassUrl: "https://www.valthorens.com/en/ski-pass/",
+		pistesVideoId: "ZK4USy3-rJo",
+		apresSkiVideoId: "1NFu6EyzLW8",
+		webcamUrl: "https://www.valthorens.com/en/webcams/",
+		eventsUrl: "https://www.valthorens.com/en/events/",
 	},
 	{
 		id: "chamonix",
@@ -123,6 +170,11 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 		seasonalEvents: [
 			{
 				name: "Chamonix Unlimited Festival",
+				sourceUrl: "https://en.chamonix.com/events",
+				datesLabel: {
+					es: "Suele caer a finales de marzo / primeros de abril",
+					en: "Usually late March / early April",
+				},
 				months: [3, 4],
 				summary: {
 					es: "Festival de música electrónica en teleféricos y cimas del Mont-Blanc.",
@@ -131,6 +183,11 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 			},
 			{
 				name: "Chambre Neuf Live Après-Ski",
+				sourceUrl: "https://www.chambreneuf.com/",
+				datesLabel: {
+					es: "Banda en directo casi todas las noches de invierno",
+					en: "Live band most winter evenings",
+				},
 				months: [12, 1, 2, 3],
 				summary: {
 					es: "Música en directo todas las tardes junto a la estación de tren.",
@@ -140,14 +197,18 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 		],
 		pisteMapUrl: "https://en.chamonix.com/activities/winter/skiing",
 		pistesVideoUrl:
-			"https://www.youtube.com/results?search_query=Chamonix+Mont+Blanc+ski+pistes+4K",
+			"https://www.youtube.com/watch?v=vwKPzud1vHg",
 		apresSkiVideoUrl:
-			"https://www.youtube.com/results?search_query=Chamonix+Chambre+Neuf+apres+ski",
+			"https://www.youtube.com/watch?v=FTQ4FG2PL58",
 		highlights: {
 			es: "Transfer muy corto desde Ginebra y muchísimo ambiente en el pueblo.",
 			en: "Short transfer from Geneva and vibrant alpine town nightlife.",
 		},
 		skiPassUrl: "https://www.chamonix.com/activites/hiver/ski/forfaits-de-ski",
+		pistesVideoId: "vwKPzud1vHg",
+		apresSkiVideoId: "FTQ4FG2PL58",
+		webcamUrl: "https://en.chamonix.com/webcams",
+		eventsUrl: "https://en.chamonix.com/events",
 	},
 	{
 		id: "morzine",
@@ -175,6 +236,11 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 		seasonalEvents: [
 			{
 				name: "Rock The Pistes Festival",
+				sourceUrl: "https://www.rockthepistes.com/",
+				datesLabel: {
+					es: "Suele ser a mediados de marzo (2026: 15–21 mar). Confirmar 2027.",
+					en: "Usually mid-March (2026 ran 15–21 Mar). Confirm 2027 dates.",
+				},
 				months: [3],
 				summary: {
 					es: "Conciertos gratuitos en plena pista por todo Portes du Soleil.",
@@ -184,14 +250,18 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 		],
 		pisteMapUrl: "https://en.morzine-avoriaz.com/piste-map.html",
 		pistesVideoUrl:
-			"https://www.youtube.com/results?search_query=Morzine+Portes+du+Soleil+ski+4K",
+			"https://www.youtube.com/watch?v=CY8k9Z_F4bU",
 		apresSkiVideoUrl:
-			"https://www.youtube.com/results?search_query=Morzine+apres+ski+party",
+			"https://www.youtube.com/watch?v=CY8k9Z_F4bU",
 		highlights: {
 			es: "A poco más de 1h de Ginebra, muy cómoda para escapadas de 3–4 días.",
 			en: "Just over 1h from Geneva, ideal for quick 3–4 day group trips.",
 		},
 		skiPassUrl: "https://www.morzine-avoriaz.com/en/ski-pass",
+		pistesVideoId: "CY8k9Z_F4bU",
+		apresSkiVideoId: "CY8k9Z_F4bU",
+		webcamUrl: "https://en.morzine-avoriaz.com/your-stay/practice/webcams/",
+		eventsUrl: "https://www.rockthepistes.com/",
 	},
 	{
 		id: "avoriaz",
@@ -219,6 +289,11 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 		seasonalEvents: [
 			{
 				name: "Snowboxx & Rock The Pistes",
+				sourceUrl: "https://www.snowboxx.com/",
+				datesLabel: {
+					es: "Suele ser a mediados de marzo (Snowboxx 2026: 14–21 mar).",
+					en: "Usually mid-March (Snowboxx 2026: 14–21 Mar).",
+				},
 				months: [3],
 				summary: {
 					es: "Semanas top de festivales en pistas, DJs y après-ski masivo en marzo.",
@@ -227,6 +302,11 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 			},
 			{
 				name: "La Folie Douce Avoriaz",
+				sourceUrl: "https://www.avoriaz.com/en/",
+				datesLabel: {
+					es: "Fiesta de tarde todos los días de temporada",
+					en: "Daily afternoon parties in season",
+				},
 				months: [12, 1, 2, 4],
 				summary: {
 					es: "Pueblo 100% peatonal a pie de pista con fiesta cada tarde.",
@@ -236,14 +316,18 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 		],
 		pisteMapUrl: "https://www.avoriaz.com/en/skiing/piste-map/",
 		pistesVideoUrl:
-			"https://www.youtube.com/results?search_query=Avoriaz+ski+resort+pistes+4K",
+			"https://www.youtube.com/watch?v=cOOMUPFftas",
 		apresSkiVideoUrl:
-			"https://www.youtube.com/results?search_query=Avoriaz+Folie+Douce+Snowboxx",
+			"https://www.youtube.com/watch?v=PDxveVtJ_JY",
 		highlights: {
 			es: "100% peatonal a pie de pista con Folie Douce y buen acceso desde GVA.",
 			en: "Car-free ski-in/ski-out village with lively après-ski near Geneva.",
 		},
 		skiPassUrl: "https://www.avoriaz.com/en/ski-pass/",
+		pistesVideoId: "cOOMUPFftas",
+		apresSkiVideoId: "PDxveVtJ_JY",
+		webcamUrl: "https://en.morzine-avoriaz.com/your-stay/practice/webcams/",
+		eventsUrl: "https://www.snowboxx.com/",
 	},
 	{
 		id: "tignes",
@@ -271,6 +355,11 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 		seasonalEvents: [
 			{
 				name: "Mountain Shaker & Spring Break",
+				sourceUrl: "https://en.tignes.net/events",
+				datesLabel: {
+					es: "Semanas de primavera; ya hay teaser de Mountain Shaker 2027",
+					en: "Spring weeks; Mountain Shaker 2027 teaser already out",
+				},
 				months: [3, 4],
 				summary: {
 					es: "Freestyle, conciertos gratis al aire libre y glaciar abierto.",
@@ -280,14 +369,18 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 		],
 		pisteMapUrl: "https://en.tignes.net/skiing/piste-map",
 		pistesVideoUrl:
-			"https://www.youtube.com/results?search_query=Tignes+Val+d+Isere+ski+4K",
+			"https://www.youtube.com/watch?v=D5bpJ7SRF5Q",
 		apresSkiVideoUrl:
-			"https://www.youtube.com/results?search_query=Tignes+Cocorico+apres+ski",
+			"https://www.youtube.com/watch?v=Xt7Wxc3jrOk",
 		highlights: {
 			es: "Glaciar, mucha nieve tardía en marzo/abril y ambientazo joven.",
 			en: "Glacier snow reliability in March/April and energetic group vibe.",
 		},
 		skiPassUrl: "https://www.tignes.net/en/ski-pass",
+		pistesVideoId: "D5bpJ7SRF5Q",
+		apresSkiVideoId: "Xt7Wxc3jrOk",
+		webcamUrl: "https://en.tignes.net/webcams",
+		eventsUrl: "https://en.tignes.net/events",
 	},
 	{
 		id: "les-deux-alpes",
@@ -315,6 +408,11 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 		seasonalEvents: [
 			{
 				name: "Rise Festival",
+				sourceUrl: "https://www.rise-festival.com/",
+				datesLabel: {
+					es: "Suele ser la primera quincena de diciembre (Rise 2026: 5–12 dic).",
+					en: "Usually first half of December (Rise 2026: 5–12 Dec).",
+				},
 				months: [12],
 				summary: {
 					es: "Uno de los mayores festivales de esquí y música de Europa.",
@@ -323,6 +421,11 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 			},
 			{
 				name: "Pano Bar 2.600m Après-Ski",
+				sourceUrl: "https://www.les2alpes.com/",
+				datesLabel: {
+					es: "Fiesta en pista todos los días de invierno",
+					en: "Daily slope party through the winter",
+				},
 				months: [1, 2, 3, 4],
 				summary: {
 					es: "Fiesta en altura en pistas y bajada directa al pueblo.",
@@ -332,14 +435,18 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 		],
 		pisteMapUrl: "https://www.les2alpes.com/winter/ski-area/piste-map/",
 		pistesVideoUrl:
-			"https://www.youtube.com/results?search_query=Les+Deux+Alpes+ski+pistes+4K",
+			"https://www.youtube.com/watch?v=EkRWtDNEDx0",
 		apresSkiVideoUrl:
-			"https://www.youtube.com/results?search_query=Les+Deux+Alpes+Pano+Bar+apres+ski",
+			"https://www.youtube.com/watch?v=zY8or8Q0Bv8",
 		highlights: {
 			es: "De las mejores en calidad-precio, glaciar alto y mucha fiesta.",
 			en: "Top value-for-money glacier resort with famous group nightlife.",
 		},
 		skiPassUrl: "https://www.les2alpes.com/en/ski-pass/",
+		pistesVideoId: "EkRWtDNEDx0",
+		apresSkiVideoId: "zY8or8Q0Bv8",
+		webcamUrl: "https://www.les2alpes.com/hiver/live/webcams/",
+		eventsUrl: "https://www.rise-festival.com/",
 	},
 	{
 		id: "st-anton",
@@ -367,6 +474,11 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 		seasonalEvents: [
 			{
 				name: "MooserWirt & Krazy Kanguruh Daily",
+				sourceUrl: "https://www.mooserwirt.at/en/apres-ski-stanton/",
+				datesLabel: {
+					es: "Todos los días desde las 15:30 en temporada",
+					en: "Daily from 3:30 PM in season",
+				},
 				months: [12, 1, 2, 3, 4],
 				summary: {
 					es: "El après-ski más famoso de Austria todos los días desde las 15:30.",
@@ -376,14 +488,18 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 		],
 		pisteMapUrl: "https://www.stantonamarlberg.com/en/winter/skiing/piste-map",
 		pistesVideoUrl:
-			"https://www.youtube.com/results?search_query=St+Anton+am+Arlberg+ski+4K",
+			"https://www.youtube.com/watch?v=85zT812Qojo",
 		apresSkiVideoUrl:
-			"https://www.youtube.com/results?search_query=St+Anton+MooserWirt+apres+ski",
+			"https://www.youtube.com/watch?v=Edqb3yP8nYE",
 		highlights: {
 			es: "Capital del après-ski alpino (MooserWirt) y transfer rápido desde Innsbruck.",
 			en: "Alpine après-ski capital (MooserWirt) with a quick Innsbruck transfer.",
 		},
 		skiPassUrl: "https://www.stantonamarlberg.com/en/winter/ski-pass",
+		pistesVideoId: "85zT812Qojo",
+		apresSkiVideoId: "Edqb3yP8nYE",
+		webcamUrl: "https://www.stantonamarlberg.com/en/webcams",
+		eventsUrl: "https://www.stantonamarlberg.com/en/events",
 	},
 	{
 		id: "mayrhofen",
@@ -411,6 +527,11 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 		seasonalEvents: [
 			{
 				name: "Snowbombing Festival",
+				sourceUrl: "https://www.snowbombing.com/",
+				datesLabel: {
+					es: "Suele ser a primeros de abril (Snowbombing 2026: 6–11 abr).",
+					en: "Usually early April (Snowbombing 2026: 6–11 Apr).",
+				},
 				months: [4],
 				summary: {
 					es: "Festival mítico en iglús, bosques y pistas en abril.",
@@ -420,14 +541,18 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 		],
 		pisteMapUrl: "https://www.mayrhofen.at/en/stories/piste-map",
 		pistesVideoUrl:
-			"https://www.youtube.com/results?search_query=Mayrhofen+Zillertal+ski+4K",
+			"https://www.youtube.com/watch?v=xBMkXkP162w",
 		apresSkiVideoUrl:
-			"https://www.youtube.com/results?search_query=Mayrhofen+apres+ski+Snowbombing",
+			"https://www.youtube.com/watch?v=18EUoCv-C70",
 		highlights: {
 			es: "Solo ~1h desde Innsbruck, precios contenidos y gran après-ski.",
 			en: "Around 1h from Innsbruck, fair prices and lively Austrian après-ski.",
 		},
 		skiPassUrl: "https://www.mayrhofen.at/en/winter/ski-pass",
+		pistesVideoId: "xBMkXkP162w",
+		apresSkiVideoId: "18EUoCv-C70",
+		webcamUrl: "https://www.mayrhofen.at/en/pages/livecams",
+		eventsUrl: "https://www.snowbombing.com/",
 	},
 	{
 		id: "livigno",
@@ -455,6 +580,11 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 		seasonalEvents: [
 			{
 				name: "Snowland Music Festival",
+				sourceUrl: "https://www.livigno.eu/en/events",
+				datesLabel: {
+					es: "Suele ser en las semanas de cierre de abril",
+					en: "Usually April closing weeks",
+				},
 				months: [4],
 				summary: {
 					es: "Festival electrónico de fin de temporada en el valle duty-free.",
@@ -464,14 +594,18 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 		],
 		pisteMapUrl: "https://www.livigno.eu/en/ski-map",
 		pistesVideoUrl:
-			"https://www.youtube.com/results?search_query=Livigno+ski+resort+pistes+4K",
+			"https://www.youtube.com/watch?v=vpPrFoQoYrk",
 		apresSkiVideoUrl:
-			"https://www.youtube.com/results?search_query=Livigno+Stalet+apres+ski",
+			"https://www.youtube.com/watch?v=vpPrFoQoYrk",
 		highlights: {
 			es: "Zona duty-free muy económica, vuelos baratos a Milán/Bérgamo y mucha fiesta.",
 			en: "Duty-free Italian resort with cheap flights to Milan/Bergamo and lively bars.",
 		},
 		skiPassUrl: "https://www.livigno.eu/en/ski-pass",
+		pistesVideoId: "vpPrFoQoYrk",
+		apresSkiVideoId: "vpPrFoQoYrk",
+		webcamUrl: "https://www.livigno.eu/en/webcam",
+		eventsUrl: "https://www.livigno.eu/en/events",
 	},
 ];
 
@@ -708,6 +842,58 @@ export function extractNamedResortsFromQuery(query: string): string[] {
 	return found;
 }
 
+export interface MatchedResortEvent {
+	name: string;
+	summary: string;
+	sourceUrl?: string;
+	datesLabel?: string;
+}
+
+function monthInRange(month: number, startMonth: number, endMonth: number): boolean {
+	if (startMonth <= endMonth) return month >= startMonth && month <= endMonth;
+	return month >= startMonth || month <= endMonth;
+}
+
+export function pickMatchingEvents(
+	resort: AlpineResort,
+	startDate: string,
+	endDate: string,
+	lang: "es" | "en",
+): MatchedResortEvent[] {
+	const startMonth = Number.parseInt(startDate.slice(5, 7), 10);
+	const endMonth = Number.parseInt(endDate.slice(5, 7), 10);
+	const matched = resort.seasonalEvents.filter((ev) => {
+		if (ev.startDate && ev.endDate) {
+			return ev.startDate <= endDate && ev.endDate >= startDate;
+		}
+		return ev.months.some((m) => monthInRange(m, startMonth, endMonth));
+	});
+	if (matched.length > 0) {
+		return matched.map((ev) => ({
+			name: ev.name,
+			summary: ev.summary[lang],
+			sourceUrl: ev.sourceUrl || resort.eventsUrl,
+			datesLabel: ev.datesLabel?.[lang],
+		}));
+	}
+	if (resort.apresSkiSpots.length === 0) return [];
+	const spots = resort.apresSkiSpots.slice(0, 2).join(" · ");
+	return [
+		{
+			name: lang === "en" ? "Après-ski on these dates" : "Après-ski en estas fechas",
+			summary:
+				lang === "en"
+					? `No dated festival overlaps this trip. Daily après-ski is around ${spots}.`
+					: `Ningún festival fechado coincide con el viaje. El après-ski diario está en ${spots}.`,
+			sourceUrl: resort.eventsUrl,
+			datesLabel:
+				lang === "en"
+					? "Daily bars · no festival on these nights"
+					: "Bares diarios · sin festival esas noches",
+		},
+	];
+}
+
 export function slugifyResortId(name: string): string {
 	return normalizeText(name)
 		.replace(/[^a-z0-9]+/g, "-")
@@ -760,8 +946,12 @@ export function makeLiveResort(params: {
 		apresSkiSpots: [],
 		seasonalEvents: [],
 		pisteMapUrl: `https://www.google.com/search?q=${encodeURIComponent(`${params.name} piste map`)}`,
-		pistesVideoUrl: `https://www.youtube.com/results?search_query=${encodeURIComponent(`${params.name} ski pistes`)}`,
-		apresSkiVideoUrl: `https://www.youtube.com/results?search_query=${encodeURIComponent(`${params.name} apres ski`)}`,
+		pistesVideoUrl: "",
+		apresSkiVideoUrl: "",
+		pistesVideoId: "",
+		apresSkiVideoId: "",
+		webcamUrl: `https://www.google.com/search?q=${encodeURIComponent(`${params.name} official webcam`)}`,
+		eventsUrl: `https://www.google.com/search?q=${encodeURIComponent(`${params.name} events ${new Date().getUTCFullYear()}`)}`,
 		highlights: {
 			es: `Estación consultada en vivo en Alps2Alps desde ${params.airport.iata || params.airport.name}.`,
 			en: `Resort looked up live on Alps2Alps from ${params.airport.iata || params.airport.name}.`,

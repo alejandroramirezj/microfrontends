@@ -16,13 +16,25 @@ import {
 	Share2,
 	Snowflake,
 	Users,
+	Video,
 } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { cn } from "../lib/utils";
 import { formatEur, perPerson } from "../lib/money";
+import { extractYoutubeId } from "../lib/youtube";
 import type { QuoteApiResponse, StoredTripDossier, TripOptionCard } from "../types";
+import { SlopeMediaDialog, type SlopeMediaKind } from "./SlopeMediaDialog";
 import { SnowCanvas } from "./SnowCanvas";
 import { formatDateRange, formatDuration } from "./TripCard";
+
+function detectUiLang(saved?: "es" | "en" | null): "es" | "en" {
+	const params = new URLSearchParams(window.location.search);
+	const queryLang = params.get("lang");
+	if (queryLang?.toLowerCase().startsWith("en")) return "en";
+	if (queryLang?.toLowerCase().startsWith("es")) return "es";
+	if (saved === "en" || saved === "es") return saved;
+	return "es";
+}
 
 function formatCountdown(deadlineIso: string, isEn: boolean): string {
 	const diffMs = Date.parse(deadlineIso) - Date.now();
@@ -59,14 +71,17 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 	const [refreshing, setRefreshing] = useState(false);
 	const [copiedLink, setCopiedLink] = useState(false);
 	const [countdown, setCountdown] = useState("");
+	const [mediaKind, setMediaKind] = useState<SlopeMediaKind | null>(null);
+	const bootLang = useMemo(() => detectUiLang(null), []);
 
 	useEffect(() => {
 		let cancelled = false;
 		setLoading(true);
-		fetch(`/api/trips/${encodeURIComponent(tripId)}`)
+		const langHint = detectUiLang(null);
+		fetch(`/api/trips/${encodeURIComponent(tripId)}?lang=${langHint}`)
 			.then(async (res) => {
 				const data = (await res.json()) as StoredTripDossier & { error?: string };
-				if (!res.ok) throw new Error(data.error || "Not found");
+				if (!res.ok) throw new Error(data.error || (langHint === "en" ? "Not found" : "No encontrado"));
 				if (!cancelled) {
 					setDossier(data);
 					if (data.trips[0]?.groupSize) setPax(data.trips[0].groupSize);
@@ -74,7 +89,13 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 			})
 			.catch((err) => {
 				if (!cancelled) {
-					setError(err instanceof Error ? err.message : "Error cargando dossier");
+					setError(
+						err instanceof Error
+							? err.message
+							: langHint === "en"
+								? "Error loading dossier"
+								: "Error cargando dossier",
+					);
 				}
 			})
 			.finally(() => {
@@ -85,7 +106,8 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 		};
 	}, [tripId]);
 
-	const isEn = dossier?.lang === "en";
+	const uiLang = detectUiLang(dossier?.lang ?? bootLang);
+	const isEn = uiLang === "en";
 
 	useEffect(() => {
 		if (!dossier) return;
@@ -100,7 +122,11 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 			<main className="flex min-h-screen items-center justify-center bg-[#0b101b] text-white">
 				<div className="flex items-center gap-2.5 text-sm text-white/75">
 					<Loader2 className="h-4 w-4 animate-spin text-[#3185FA]" />
-					<span>Cargando dossier del viaje...</span>
+					<span>
+						{bootLang === "en"
+							? "Loading trip dossier..."
+							: "Cargando dossier del viaje..."}
+					</span>
 				</div>
 			</main>
 		);
@@ -109,22 +135,31 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 	if (error || !dossier || dossier.trips.length === 0) {
 		return (
 			<main className="flex min-h-screen flex-col items-center justify-center bg-[#0b101b] px-6 text-center text-white">
-				<h1 className="text-lg font-semibold">Dossier no encontrado</h1>
+				<h1 className="text-lg font-semibold">
+					{bootLang === "en" ? "Dossier not found" : "Dossier no encontrado"}
+				</h1>
 				<p className="mt-1.5 text-sm text-white/60">
-					{error || "Este enlace ha caducado o no existe."}
+					{error ||
+						(bootLang === "en"
+							? "This link has expired or does not exist."
+							: "Este enlace ha caducado o no existe.")}
 				</p>
 				<a
-					href="/"
+					href={bootLang === "en" ? "/?lang=en" : "/"}
 					className="mt-5 inline-flex items-center rounded-full bg-[#3185FA] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2756A0]"
 				>
-					Crear nueva escapada
+					{bootLang === "en" ? "Plan a new trip" : "Crear nueva escapada"}
 				</a>
 			</main>
 		);
 	}
 
 	const trip: TripOptionCard = dossier.trips[activeIdx] ?? dossier.trips[0];
-	const dateLabel = formatDateRange(trip.startDate, trip.endDate, dossier.lang);
+	const dateLabel = formatDateRange(trip.startDate, trip.endDate, uiLang);
+	const pistesVideoId =
+		trip.pistesVideoId || extractYoutubeId(trip.pistesVideoUrl) || "";
+	const apresVideoId =
+		trip.apresSkiVideoId || extractYoutubeId(trip.apresSkiVideoUrl) || "";
 	const durLabel = formatDuration(trip.transfer.durationMinutes);
 	const transferPp =
 		trip.transfer.totalPriceEur !== null
@@ -302,7 +337,14 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 									)}
 									{votesCount > 0 && (
 										<span className="ml-2 rounded-full bg-black/25 px-2 py-0.5 text-[11px]">
-											{votesCount} {votesCount === 1 ? "voto" : "votos"}
+											{votesCount}{" "}
+											{isEn
+												? votesCount === 1
+													? "vote"
+													: "votes"
+												: votesCount === 1
+													? "voto"
+													: "votos"}
 										</span>
 									)}
 								</button>
@@ -373,7 +415,7 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 
 							<div className="rounded-2xl border border-white/15 bg-[#0b101b]/80 px-4 py-3 text-right backdrop-blur-md">
 								<div className="text-2xl font-bold tabular-nums text-[#3185FA]">
-									{verifiedPp !== null ? formatEur(verifiedPp, dossier.lang) : "—"}
+									{verifiedPp !== null ? formatEur(verifiedPp, uiLang) : "—"}
 									<span className="text-sm font-medium text-white/75">/p</span>
 								</div>
 								<div className="text-[11px] text-white/60">
@@ -516,19 +558,45 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 									: "Pistas, fiestas y ambiente en esas fechas"}
 							</h2>
 
-							{trip.matchingEvent && (
-								<div className="flex items-start gap-2.5 rounded-xl border border-[#3185FA]/35 bg-[#3185FA]/12 p-3 text-xs">
-									<Music className="mt-0.5 h-4 w-4 shrink-0 text-[#3185FA]" />
-									<div>
-										<div className="font-semibold text-white">
-											{trip.matchingEvent.name}
-										</div>
-										<p className="mt-0.5 text-white/75">
-											{trip.matchingEvent.summary}
-										</p>
+							{trip.honestTradeoff && (
+								<div className="rounded-xl border border-[#FF6B4A]/35 bg-[#FF6B4A]/10 p-3 text-xs text-[#FFD2C8]">
+									<div className="font-semibold text-[#FF6B4A]">
+										{isEn ? "Honest trade-off" : "Pega real"}
 									</div>
+									<p className="mt-1">{trip.honestTradeoff}</p>
 								</div>
 							)}
+
+							{(trip.matchingEvents?.length
+								? trip.matchingEvents
+								: trip.matchingEvent
+									? [trip.matchingEvent]
+									: []
+							).map((ev) => (
+								<div
+									key={ev.name}
+									className="flex items-start gap-2.5 rounded-xl border border-[#3185FA]/35 bg-[#3185FA]/12 p-3 text-xs"
+								>
+									<Music className="mt-0.5 h-4 w-4 shrink-0 text-[#3185FA]" />
+									<div>
+										<div className="font-semibold text-white">{ev.name}</div>
+										{ev.datesLabel && (
+											<p className="mt-0.5 text-white/60">{ev.datesLabel}</p>
+										)}
+										<p className="mt-0.5 text-white/75">{ev.summary}</p>
+										{ev.sourceUrl && (
+											<a
+												href={ev.sourceUrl}
+												target="_blank"
+												rel="noreferrer"
+												className="mt-1 inline-flex text-[#93C5FD] hover:underline"
+											>
+												{isEn ? "Official source" : "Fuente oficial"}
+											</a>
+										)}
+									</div>
+								</div>
+							))}
 
 							{trip.apresSkiSpots && trip.apresSkiSpots.length > 0 && (
 								<div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -545,40 +613,42 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 							)}
 
 							<div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-								{trip.pistesVideoUrl && (
-									<a
-										href={trip.pistesVideoUrl}
-										target="_blank"
-										rel="noreferrer"
-										className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-white/5 px-3 py-2.5 text-xs font-medium text-white hover:border-[#3185FA]"
-									>
-										<Play className="h-3.5 w-3.5 text-[#3185FA]" />
-										<span>{isEn ? "Slope videos" : "Vídeos de pistas"}</span>
-									</a>
-								)}
-								{trip.apresSkiVideoUrl && (
-									<a
-										href={trip.apresSkiVideoUrl}
-										target="_blank"
-										rel="noreferrer"
-										className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-white/5 px-3 py-2.5 text-xs font-medium text-white hover:border-[#FF6B4A]"
-									>
-										<Play className="h-3.5 w-3.5 text-[#FF6B4A]" />
-										<span>{isEn ? "Après-ski videos" : "Vídeos après-ski"}</span>
-									</a>
-								)}
-								{trip.pisteMapUrl && (
-									<a
-										href={trip.pisteMapUrl}
-										target="_blank"
-										rel="noreferrer"
-										className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-white/5 px-3 py-2.5 text-xs font-medium text-white hover:border-[#3185FA]"
-									>
-										<MapPin className="h-3.5 w-3.5 text-[#3185FA]" />
-										<span>{isEn ? "Piste map" : "Mapa de pistas"}</span>
-									</a>
-								)}
+								<button
+									type="button"
+									onClick={() => setMediaKind("pistes")}
+									className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-white/5 px-3 py-2.5 text-xs font-medium text-white hover:border-[#3185FA]"
+								>
+									<Play className="h-3.5 w-3.5 text-[#3185FA]" />
+									<span>{isEn ? "Play slope video" : "Ver vídeo de pistas"}</span>
+								</button>
+								<button
+									type="button"
+									onClick={() => setMediaKind("apres")}
+									className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-white/5 px-3 py-2.5 text-xs font-medium text-white hover:border-[#FF6B4A]"
+								>
+									<Video className="h-3.5 w-3.5 text-[#FF6B4A]" />
+									<span>{isEn ? "Play après-ski video" : "Ver vídeo après-ski"}</span>
+								</button>
+								<button
+									type="button"
+									onClick={() => setMediaKind("webcam")}
+									className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-white/5 px-3 py-2.5 text-xs font-medium text-white hover:border-[#3185FA]"
+								>
+									<MapPin className="h-3.5 w-3.5 text-[#3185FA]" />
+									<span>{isEn ? "Live webcam" : "Webcam en vivo"}</span>
+								</button>
 							</div>
+							{trip.pisteMapUrl && (
+								<a
+									href={trip.pisteMapUrl}
+									target="_blank"
+									rel="noreferrer"
+									className="inline-flex items-center gap-1 text-xs font-medium text-[#93C5FD] hover:underline"
+								>
+									<MapPin className="h-3.5 w-3.5" />
+									<span>{isEn ? "Open piste map" : "Abrir mapa de pistas"}</span>
+								</a>
+							)}
 						</section>
 					</div>
 
@@ -598,7 +668,7 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 											onClick={() => {
 												setPax(n);
 												void fetch(
-													`/api/quote?from=${encodeURIComponent(trip.airportCode)}&to=${encodeURIComponent(trip.resortName)}&start=${trip.startDate}&end=${trip.endDate}&pax=${n}&lang=${dossier.lang}`,
+													`/api/quote?from=${encodeURIComponent(trip.airportCode)}&to=${encodeURIComponent(trip.resortName)}&start=${trip.startDate}&end=${trip.endDate}&pax=${n}&lang=${uiLang}`,
 												)
 													.then(async (res) => {
 														const data = (await res.json()) as QuoteApiResponse;
@@ -639,13 +709,13 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 										Transfer Alps2Alps{" "}
 										{trip.transfer.totalPriceEur !== null && (
 											<span className="text-white/50">
-												({formatEur(trip.transfer.totalPriceEur, dossier.lang)})
+												({formatEur(trip.transfer.totalPriceEur, uiLang)})
 											</span>
 										)}
 									</span>
 									<span className="font-semibold tabular-nums">
 										{transferPp !== null
-											? `${formatEur(transferPp, dossier.lang)}/p`
+											? `${formatEur(transferPp, uiLang)}/p`
 											: "—"}
 									</span>
 								</div>
@@ -656,7 +726,7 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 									</span>
 									<span className="font-semibold tabular-nums">
 										{rentalPp !== null
-											? `${formatEur(rentalPp, dossier.lang)}/p`
+											? `${formatEur(rentalPp, uiLang)}/p`
 											: "—"}
 									</span>
 								</div>
@@ -668,7 +738,7 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 										</span>
 									</span>
 									<span className="font-semibold tabular-nums">
-										~{formatEur(stayFlights, dossier.lang)}/p
+										~{formatEur(stayFlights, uiLang)}/p
 									</span>
 								</div>
 							</div>
@@ -836,6 +906,15 @@ export function TripDossierPage({ tripId }: { tripId: string }) {
 					</div>
 				</div>
 			</div>
+			<SlopeMediaDialog
+				open={mediaKind !== null}
+				kind={mediaKind ?? "pistes"}
+				title={trip.resortName}
+				videoId={mediaKind === "apres" ? apresVideoId : pistesVideoId}
+				webcamUrl={trip.webcamUrl}
+				lang={uiLang}
+				onClose={() => setMediaKind(null)}
+			/>
 		</div>
 	);
 }

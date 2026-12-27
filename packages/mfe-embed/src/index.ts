@@ -163,7 +163,7 @@ export class MfeWidgetElement extends HTMLElement {
 		const resolved = resolveSafeModuleUrl(name, src, baseUrl);
 
 		if (!resolved) {
-			root.innerHTML = `<div style="padding:16px;border-radius:20px;background:#fef2f2;color:#991b1b;font-family:system-ui,sans-serif;font-size:13px;border:1px solid #fecaca;">Origen de microfrontend no permitido o URL inválida.</div>`;
+			root.innerHTML = `<div style="padding:16px;border-radius:20px;background:#fef2f2;color:#991b1b;font-family:system-ui,sans-serif;font-size:13px;border:1px solid #fecaca;">Microfrontend origin not allowed or invalid URL.</div>`;
 			return;
 		}
 
@@ -245,7 +245,7 @@ export class MfeWidgetElement extends HTMLElement {
 			const mod = (await import(/* @vite-ignore */ resolved.moduleUrl)) as Partial<MfeModule>;
 			if (token !== this.loadToken) return;
 			if (typeof mod.mount !== "function") {
-				throw new Error("El módulo del microfrontend no exporta mount()");
+				throw new Error("Microfrontend module does not export mount()");
 			}
 			mountEl.innerHTML = "";
 			this.unmountFn = mod.mount(mountEl, {
@@ -260,7 +260,7 @@ export class MfeWidgetElement extends HTMLElement {
 			const box = document.createElement("div");
 			box.style.cssText =
 				"padding:16px;border-radius:20px;background:#fef2f2;color:#991b1b;font-family:system-ui,sans-serif;font-size:13px;border:1px solid #fecaca;";
-			box.textContent = `Error cargando microfrontend: ${msg}`;
+			box.textContent = `Error loading microfrontend: ${msg}`;
 			mountEl.appendChild(box);
 		}
 	}

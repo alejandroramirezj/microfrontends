@@ -3,11 +3,15 @@ import {
 	type ArrivalAirport,
 	buildGoogleFlightsUrl,
 	buildGoogleHotelsUrl,
+	extractYoutubeId,
 	findCatalogResort,
 	makeLiveResort,
+	pickMatchingEvents,
 	resolveArrivalAirport,
 	resolveOriginIata,
+	youtubeWatchUrl,
 } from "./resorts";
+import type { MatchedResortEvent } from "./resorts";
 import {
 	type ProgressFn,
 	emitProgress,
@@ -96,10 +100,16 @@ export interface TripOptionCard {
 	elevationM: number;
 	pisteKm: number;
 	apresSkiSpots: string[];
-	matchingEvent: { name: string; summary: string } | null;
+	matchingEvent: MatchedResortEvent | null;
+	matchingEvents: MatchedResortEvent[];
+	honestTradeoff?: string;
 	pisteMapUrl: string;
 	pistesVideoUrl: string;
 	apresSkiVideoUrl: string;
+	pistesVideoId: string;
+	apresSkiVideoId: string;
+	webcamUrl: string;
+	eventsUrl: string;
 	apresSkiScore: 1 | 2 | 3;
 	recommended?: boolean;
 	badgeLabel?: string;
@@ -1335,19 +1345,185 @@ async function scrapeSkiPassLive(
 	return null;
 }
 
+interface ResortEventsCacheRecord {
+	events: Array<{
+		name: string;
+		summary: string;
+		sourceUrl?: string;
+		datesLabel?: string;
+		startDate?: string;
+		endDate?: string;
+	}>;
+	fetchedAt: string;
+}
+
+function eventsKvKey(resortId: string): string {
+	return `events:v1:${resortId}`;
+}
+
+function mergeEvents(
+	curated: MatchedResortEvent[],
+	live: MatchedResortEvent[],
+): MatchedResortEvent[] {
+	const merged: MatchedResortEvent[] = [];
+	for (const ev of [...live, ...curated]) {
+		if (!merged.some((item) => item.name.toLowerCase() === ev.name.toLowerCase())) {
+			merged.push(ev);
+		}
+	}
+	return merged.slice(0, 4);
+}
+
+function eventOverlapsTrip(
+	event: { startDate?: string; endDate?: string },
+	startDate: string,
+	endDate: string,
+): boolean {
+	if (!event.startDate || !event.endDate) return true;
+	return event.startDate <= endDate && event.endDate >= startDate;
+}
+
+async function scrapeResortEventsLive(
+	resort: AlpineResort,
+	apiKey: string,
+	timeoutMs: number,
+): Promise<ResortEventsCacheRecord | null> {
+	const schema = {
+		type: "object",
+		properties: {
+			events: {
+				type: "array",
+				items: {
+					type: "object",
+					properties: {
+						name: { type: "string" },
+						summary: { type: "string" },
+						startDate: { type: "string" },
+						endDate: { type: "string" },
+						sourceUrl: { type: "string" },
+					},
+				},
+			},
+		},
+	};
+	const prompt = `Extract upcoming winter events, festivals and après-ski highlights for ${resort.name}. Prefer dated events. Return events as an array.`;
+	const scraped = await firecrawlFetchJson(
+		FIRECRAWL_SCRAPE,
+		apiKey,
+		{
+			url: resort.eventsUrl,
+			formats: ["json"],
+			onlyMainContent: true,
+			timeout: timeoutMs,
+			jsonOptions: { schema, prompt },
+		},
+		timeoutMs,
+	);
+	const nested =
+		scraped && typeof scraped === "object"
+			? ((scraped as { data?: { json?: unknown }; json?: unknown }).data?.json ??
+				(scraped as { json?: unknown }).json ??
+				scraped)
+			: null;
+	const list =
+		nested && typeof nested === "object" && Array.isArray((nested as { events?: unknown }).events)
+			? ((nested as { events: unknown[] }).events ?? [])
+			: [];
+	const events = list
+		.map((item) => {
+			if (!item || typeof item !== "object") return null;
+			const row = item as Record<string, unknown>;
+			if (typeof row.name !== "string" || !row.name.trim()) return null;
+			return {
+				name: row.name.trim().slice(0, 80),
+				summary:
+					typeof row.summary === "string"
+						? row.summary.trim().slice(0, 220)
+						: row.name.trim(),
+				sourceUrl:
+					typeof row.sourceUrl === "string" ? row.sourceUrl : resort.eventsUrl,
+				startDate: typeof row.startDate === "string" ? row.startDate : undefined,
+				endDate: typeof row.endDate === "string" ? row.endDate : undefined,
+				datesLabel:
+					typeof row.startDate === "string" && typeof row.endDate === "string"
+						? `${row.startDate} → ${row.endDate}`
+						: undefined,
+			};
+		})
+		.filter((item): item is NonNullable<typeof item> => Boolean(item));
+	if (events.length === 0) return null;
+	return { events, fetchedAt: new Date().toISOString() };
+}
+
+export async function fetchResortEvents(params: {
+	resort: AlpineResort;
+	startDate: string;
+	endDate: string;
+	lang: "es" | "en";
+	apiKey?: string;
+	kv?: KVNamespace;
+	ctx?: ExecutionContext;
+}): Promise<MatchedResortEvent[]> {
+	const { resort, startDate, endDate, lang, apiKey, kv, ctx } = params;
+	let record: ResortEventsCacheRecord | null = null;
+	if (kv) {
+		try {
+			const raw = await kv.get(eventsKvKey(resort.id));
+			if (raw) record = JSON.parse(raw) as ResortEventsCacheRecord;
+		} catch {
+			record = null;
+		}
+	}
+	if (
+		!record &&
+		apiKey?.trim() &&
+		resort.eventsUrl.startsWith("http") &&
+		!resort.eventsUrl.includes("google.com/search")
+	) {
+		record = await scrapeResortEventsLive(resort, apiKey.trim(), FIRECRAWL_TIMEOUT_MS);
+		if (record && kv) {
+			const write = kv.put(eventsKvKey(resort.id), JSON.stringify(record), {
+				expirationTtl: SKIPASS_TTL_SECONDS,
+			});
+			if (ctx) ctx.waitUntil(write);
+			else await write.catch(() => {});
+		} else if (!record && ctx && kv) {
+			ctx.waitUntil(
+				scrapeResortEventsLive(resort, apiKey.trim(), 12000).then(async (warm) => {
+					if (!warm) return;
+					await kv.put(eventsKvKey(resort.id), JSON.stringify(warm), {
+						expirationTtl: SKIPASS_TTL_SECONDS,
+					});
+				}),
+			);
+		}
+	}
+	if (!record) return [];
+	return record.events
+		.filter((ev) => eventOverlapsTrip(ev, startDate, endDate))
+		.map((ev) => ({
+			name: ev.name,
+			summary: ev.summary,
+			sourceUrl: ev.sourceUrl || resort.eventsUrl,
+			datesLabel:
+				ev.datesLabel ||
+				(lang === "en" ? "See official dates" : "Ver fechas oficiales"),
+		}));
+}
+
 export async function refreshSkiPassCache(params: {
 	resort: AlpineResort;
 	apiKey?: string;
 	kv?: KVNamespace;
 }): Promise<SkiPassQuote> {
 	const { resort, apiKey, kv } = params;
-	if (!apiKey?.trim() || !kv) return unavailableSkiPass("es");
+	if (!apiKey?.trim() || !kv) return unavailableSkiPass("en");
 	const live = await scrapeSkiPassLive(resort, apiKey.trim(), 12000);
-	if (!live) return unavailableSkiPass("es");
+	if (!live) return unavailableSkiPass("en");
 	await kv.put(skipassKvKey(resort.id), JSON.stringify(live), {
 		expirationTtl: SKIPASS_TTL_SECONDS,
 	});
-	return skiPassFromRecord(live, false, "es");
+	return skiPassFromRecord(live, false, "en");
 }
 
 export async function buildTripOptionCard(params: {
@@ -1387,7 +1563,7 @@ export async function buildTripOptionCard(params: {
 	const originInfo = resolveOriginIata(origin);
 	const airport = arrivalAirport ?? resolveArrivalAirport(resort.airportCode);
 
-	const [transfer, rental, snow, stayAndFlights, skiPass] = await Promise.all([
+	const [transfer, rental, snow, stayAndFlights, skiPass, liveEvents] = await Promise.all([
 		fetchTransferQuote({
 			resort,
 			startDate,
@@ -1427,32 +1603,51 @@ export async function buildTripOptionCard(params: {
 			ctx,
 			onProgress,
 		}),
+		fetchResortEvents({
+			resort,
+			startDate,
+			endDate,
+			lang,
+			apiKey: firecrawlApiKey,
+			kv,
+			ctx,
+		}),
 	]);
 
-	const startMonth = Number.parseInt(startDate.slice(5, 7), 10);
-	const matchedEv =
-		resort.seasonalEvents.find((ev) => ev.months.includes(startMonth)) ??
-		resort.seasonalEvents[0] ??
-		null;
+	const matchingEvents = pickMatchingEvents(resort, startDate, endDate, lang);
+	const mergedEvents = mergeEvents(matchingEvents, liveEvents);
+	const pistesVideoId =
+		resort.pistesVideoId || extractYoutubeId(resort.pistesVideoUrl) || "";
+	const apresSkiVideoId =
+		resort.apresSkiVideoId || extractYoutubeId(resort.apresSkiVideoUrl) || "";
 
 	const unavailable = !transfer.live || transfer.totalPriceEur === null;
+	const region =
+		lang === "en" && resort.region === "Lombardía" ? "Lombardy" : resort.region;
 
 	return {
 		resortId: resort.id,
 		resortName: resort.name,
 		country: resort.country[lang],
-		region: resort.region,
+		region,
 		highlight: resort.highlights[lang],
 		photoUrl: resort.photoUrl,
 		elevationM: resort.elevationM,
 		pisteKm: resort.pisteKm,
 		apresSkiSpots: resort.apresSkiSpots,
-		matchingEvent: matchedEv
-			? { name: matchedEv.name, summary: matchedEv.summary[lang] }
-			: null,
+		matchingEvent: mergedEvents[0] ?? null,
+		matchingEvents: mergedEvents,
 		pisteMapUrl: resort.pisteMapUrl,
-		pistesVideoUrl: resort.pistesVideoUrl,
-		apresSkiVideoUrl: resort.apresSkiVideoUrl,
+		pistesVideoUrl: pistesVideoId
+			? youtubeWatchUrl(pistesVideoId)
+			: resort.pistesVideoUrl,
+		apresSkiVideoUrl: apresSkiVideoId
+			? youtubeWatchUrl(apresSkiVideoId)
+			: resort.apresSkiVideoUrl,
+		pistesVideoId,
+		apresSkiVideoId,
+		webcamUrl: resort.webcamUrl,
+		eventsUrl: resort.eventsUrl,
 		apresSkiScore: resort.apresSki,
 		unavailable,
 		airportName: airport?.name || resort.airportName,

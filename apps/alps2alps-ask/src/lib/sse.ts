@@ -3,9 +3,11 @@ import type { ApiProgressEvent, ChatApiResponse } from "../types";
 export async function readChatSse(
 	response: Response,
 	onStatus: (event: ApiProgressEvent) => void,
+	lang: "es" | "en" = "es",
 ): Promise<ChatApiResponse> {
+	const isEn = lang === "en";
 	if (!response.body) {
-		throw new Error("SSE body missing");
+		throw new Error(isEn ? "Live stream body missing" : "Falta el cuerpo del streaming");
 	}
 	const reader = response.body.getReader();
 	const decoder = new TextDecoder();
@@ -32,7 +34,8 @@ export async function readChatSse(
 			result = payload as ChatApiResponse;
 		} else if (eventName === "error") {
 			streamError =
-				(payload as { error?: string }).error || "Error en streaming";
+				(payload as { error?: string }).error ||
+				(isEn ? "Streaming error" : "Error en streaming");
 		}
 	};
 
@@ -48,6 +51,12 @@ export async function readChatSse(
 	}
 	if (buffer.trim()) consumeBlock(buffer);
 	if (streamError) throw new Error(streamError);
-	if (!result) throw new Error("La consulta en streaming no devolvió resultado");
+	if (!result) {
+		throw new Error(
+			isEn
+				? "The live stream returned no result"
+				: "La consulta en streaming no devolvió resultado",
+		);
+	}
 	return result;
 }
