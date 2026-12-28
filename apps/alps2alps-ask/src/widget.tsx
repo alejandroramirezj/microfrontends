@@ -43,7 +43,6 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 			<TripPlanner
 				embedded
 				apiBaseUrl={ctx.apiBaseUrl}
-				origin={p.origin}
 				lang={p.lang}
 				prompt={p.prompt}
 			/>

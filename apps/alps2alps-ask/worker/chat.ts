@@ -13,23 +13,28 @@ import {
 	compareTransferDays,
 	lookupLiveResort,
 	resolveArrivalAirportLive,
+	searchBookingLocations,
 } from "./apis";
 import type { ProgressFn } from "./progress";
 import {
 	RESORTS_CATALOG,
 	findCatalogResort,
 	makeLiveResort,
-	resortsForArrivalAirport,
+	pickFallbackResorts,
 	resolveArrivalAirport,
 } from "./resorts";
+import {
+	airportForResort,
+	extractCountryPreferences,
+	extractNamedResortsFromCatalog,
+	liveResortFromCatalogHit,
+	loadLiveResortCatalog,
+	matchLiveCatalogResort,
+} from "./catalog.ts";
 import { apiError } from "./i18n";
 import { attachHonestTradeoffs } from "./tradeoffs";
-import {
-	extractSkillLevel,
-	gapFillQuestion,
-	nextMissingVariable,
-	rankTripOptions,
-} from "./ranking";
+import { extractSkillLevel, rankTripOptions } from "./ranking";
+import { extractGroupSizeFromQuery } from "./groupSize";
 
 export interface ChatSharePayload {
 	dossierId: string;
@@ -65,62 +70,166 @@ function daysBetween(startIso: string, endIso: string): number {
 	return Math.max(1, Math.min(14, Math.round((b - a) / 86400000)));
 }
 
+function stripChatUrls(text: string): string {
+	return text
+		.replace(/https?:\/\/\S+/gi, "")
+		.replace(/\b(?:booking|ski-rental)\.alps2alps\.com\S*/gi, "")
+		.replace(/\s{2,}/g, " ")
+		.replace(/\s+([.,!?])/g, "$1")
+		.trim();
+}
+
 async function resolveCandidateResorts(params: {
 	arrivalAirportCode?: string;
 	namedResorts: string[];
 	resortIds: string[];
 	priority: TripState["priority"];
+	skillLevel?: TripState["skillLevel"];
+	countries?: string[];
+	query: string;
 	ctx?: ExecutionContext;
+	kv?: KVNamespace;
 }) {
-	const airport = await resolveArrivalAirportLive(
-		params.arrivalAirportCode || "GVA",
-		params.ctx,
+	const liveCatalog = await loadLiveResortCatalog({
+		kv: params.kv,
+		ctx: params.ctx,
+	});
+	const namedFromCatalog = extractNamedResortsFromCatalog(
+		params.query,
+		liveCatalog,
 	);
+	const bookingNamed: string[] = [];
+	const skip = new Set([
+		"austria",
+		"switzerland",
+		"france",
+		"italy",
+		"march",
+		"february",
+		"january",
+		"april",
+		"december",
+		"couple",
+		"family",
+		"friends",
+		"monday",
+		"saturday",
+	]);
+	const leftover = Array.from(
+		params.query.matchAll(/\b[A-Z][A-Za-z'’-]{3,}\b/g),
+	)
+		.map((match) => match[0])
+		.filter((token) => !skip.has(token.toLowerCase()))
+		.slice(0, 4);
+	for (const token of leftover) {
+		if (
+			namedFromCatalog.some((name) =>
+				name.toLowerCase().includes(token.toLowerCase()),
+			)
+		) {
+			continue;
+		}
+		const hits = await searchBookingLocations(
+			token,
+			params.ctx,
+			"resort",
+			params.kv,
+		);
+		const resortHit = hits.find((item) => item.type === "resort");
+		if (
+			resortHit &&
+			resortHit.name.toLowerCase().includes(token.toLowerCase())
+		) {
+			bookingNamed.push(resortHit.name);
+		}
+	}
+	const namedResorts = Array.from(
+		new Set([...params.namedResorts, ...namedFromCatalog, ...bookingNamed]),
+	);
+	const userAirport = params.arrivalAirportCode
+		? await resolveArrivalAirportLive(params.arrivalAirportCode, params.ctx)
+		: null;
 	const resolved: ReturnType<typeof makeLiveResort>[] = [];
 
-	for (const name of params.namedResorts) {
-		const live = await lookupLiveResort(name, airport, params.ctx);
+	for (const name of namedResorts) {
+		const liveHit = matchLiveCatalogResort(name, liveCatalog);
+		const curated = findCatalogResort(name);
+		const airport =
+			userAirport ||
+			(curated
+				? airportForResort(curated)
+				: liveHit
+					? airportForResort({
+							airportCode: "",
+							lat: liveHit.latitude ?? 45.9,
+							lon: liveHit.longitude ?? 6.87,
+							country: {
+								es: liveHit.country || "Alpes",
+								en: liveHit.country || "Alps",
+							},
+						})
+					: resolveArrivalAirport("GVA")!);
+		const live = liveHit
+			? liveResortFromCatalogHit({ hit: liveHit, airport })
+			: await lookupLiveResort(
+					name,
+					userAirport || ({ iata: "", name: "", bookingQuery: "", aliases: [] } as typeof airport),
+					params.ctx,
+					params.kv,
+					liveCatalog,
+				);
 		if (live && !resolved.some((r) => r.id === live.id)) resolved.push(live);
 	}
 
-	if (resolved.length === 0) {
-		const byId = new Map(RESORTS_CATALOG.map((r) => [r.id, r]));
-		for (const id of params.resortIds) {
-			const catalog = byId.get(id);
-			if (catalog) {
-				resolved.push(
-					makeLiveResort({
-						name: catalog.name,
-						country: catalog.country.en,
-						lat: catalog.lat,
-						lon: catalog.lon,
-						airport,
-					}),
+	if (resolved.length < 3) {
+		const countries = params.countries ?? [];
+		const pool = RESORTS_CATALOG.filter((resort) => {
+			if (countries.length === 0) return true;
+			return countries.some(
+				(country) =>
+					resort.country.en.toLowerCase() === country.toLowerCase() ||
+					resort.country.es.toLowerCase() === country.toLowerCase(),
+			);
+		});
+		const ranked = pickFallbackResorts(
+			params.priority ?? "balanced",
+			resolved.map((r) => r.id),
+			pool.length >= 3 ? pool : RESORTS_CATALOG,
+			params.skillLevel,
+		);
+		const mixed: typeof ranked = [];
+		if (countries.length > 1) {
+			for (const country of countries) {
+				const hit = ranked.find(
+					(resort) =>
+						resort.country.en.toLowerCase() === country.toLowerCase() &&
+						!mixed.some((item) => item.id === resort.id),
 				);
+				if (hit) mixed.push(hit);
 			}
 		}
-	}
-
-	if (resolved.length < 3) {
-		const fromAirport = resortsForArrivalAirport(
-			airport,
-			params.priority ?? "balanced",
-		);
-		for (const resort of fromAirport) {
-			if (resolved.length >= 4) break;
-			if (!resolved.some((r) => r.id === resort.id)) resolved.push(resort);
+		for (const resort of [...mixed, ...ranked]) {
+			if (resolved.length >= 3) break;
+			if (resolved.some((r) => r.id === resort.id)) continue;
+			const airport = userAirport || airportForResort(resort);
+			resolved.push(
+				makeLiveResort({
+					name: resort.name,
+					country: resort.country.en,
+					lat: resort.lat,
+					lon: resort.lon,
+					airport,
+				}),
+			);
 		}
 	}
 
-	if (resolved.length < 3) {
-		for (const hint of ["Chamonix", "Morzine", "Verbier", "Megeve", "Flaine"]) {
-			if (resolved.length >= 4) break;
-			const live = await lookupLiveResort(hint, airport, params.ctx);
-			if (live && !resolved.some((r) => r.id === live.id)) resolved.push(live);
-		}
-	}
-
-	return { airport, resorts: resolved.slice(0, 4) };
+	const fallbackAirport =
+		userAirport ||
+		(resolved[0]
+			? airportForResort(resolved[0])
+			: resolveArrivalAirport("GVA")!);
+	return { airport: fallbackAirport, resorts: resolved.slice(0, 3), namedResorts };
 }
 
 export async function createTripDossier(params: {
@@ -171,8 +280,7 @@ export async function runChatPlanner(params: {
 	originBase: string;
 	onProgress?: ProgressFn;
 }): Promise<ChatResult> {
-	const { query, lang, sessionId, history, env, ctx, originBase, onProgress } =
-		params;
+	const { query, lang, sessionId, history, env, ctx, onProgress } = params;
 
 	const extraction = await runPlannerExtraction({
 		query,
@@ -181,24 +289,23 @@ export async function runChatPlanner(params: {
 		lang,
 		ai: env.AI,
 	});
+	const groupFromQuery = extractGroupSizeFromQuery(query);
+	if (groupFromQuery) extraction.tripState.groupSize = groupFromQuery;
 	const skillFromQuery = extractSkillLevel(query);
 	if (skillFromQuery) extraction.tripState.skillLevel = skillFromQuery;
-	else if (params.tripState.skillLevel) {
+	else if (query.trim().split(/\s+/).length <= 6 && params.tripState.skillLevel) {
 		extraction.tripState.skillLevel = params.tripState.skillLevel;
+	} else {
+		extraction.tripState.skillLevel = undefined;
 	}
 
 	if (extraction.action !== "quote") {
 		extraction.action = "quote";
 		extraction.tripState.arrivalAirport =
-			extraction.tripState.arrivalAirport || params.tripState.arrivalAirport || "GVA";
+			extraction.tripState.arrivalAirport || params.tripState.arrivalAirport;
 		extraction.tripState.groupSize =
 			extraction.tripState.groupSize || params.tripState.groupSize || 4;
 	}
-
-	const missingBeforeDefaults = nextMissingVariable({
-		...params.tripState,
-		...extraction.tripState,
-	});
 
 	const startDate = extraction.tripState.startDate || "2027-03-13";
 	const endDate = extraction.tripState.endDate || "2027-03-17";
@@ -210,14 +317,24 @@ export async function runChatPlanner(params: {
 	extraction.tripState.groupSize = groupSize;
 	extraction.tripState.nights = nights;
 
-	const { airport, resorts } = await resolveCandidateResorts({
+	const countries = extractCountryPreferences(query);
+	const { airport, resorts, namedResorts } = await resolveCandidateResorts({
 		arrivalAirportCode: extraction.tripState.arrivalAirport,
 		namedResorts: extraction.namedResorts,
 		resortIds: extraction.resortIds,
 		priority: extraction.tripState.priority,
+		skillLevel: extraction.tripState.skillLevel,
+		countries,
+		query,
 		ctx,
+		kv: env.ALPS2ALPS_TRIPS,
 	});
-	extraction.tripState.arrivalAirport = airport.iata || extraction.tripState.arrivalAirport;
+	extraction.namedResorts = namedResorts;
+	extraction.tripState.namedResorts = namedResorts;
+	if (extraction.tripState.arrivalAirport) {
+		extraction.tripState.arrivalAirport =
+			airport.iata || extraction.tripState.arrivalAirport;
+	}
 
 	if (extraction.intent === "compare_days") {
 		const named = extraction.namedResorts[0];
@@ -237,10 +354,11 @@ export async function runChatPlanner(params: {
 			return {
 				action: "quote",
 				intent: "compare_days",
-				message:
+				message: stripChatUrls(
 					lang === "en"
 						? "Tell me which resort to compare across days."
 						: "Dime qué estación comparar entre días.",
+				),
 				recommendedId: null,
 				tripState: extraction.tripState,
 				trips: [],
@@ -250,17 +368,26 @@ export async function runChatPlanner(params: {
 				sessionId,
 			};
 		}
+		const resortAirport =
+			(extraction.tripState.arrivalAirport
+				? airport
+				: resolveArrivalAirport(resort.airportCode)) || airport;
 		const liveResort =
-			(await lookupLiveResort(resort.name, airport, ctx)) ||
+			(await lookupLiveResort(
+				resort.name,
+				resortAirport,
+				ctx,
+				env.ALPS2ALPS_TRIPS,
+			)) ||
 			makeLiveResort({
 				name: resort.name,
-				airport,
+				airport: resortAirport,
 				lat: resort.lat,
 				lon: resort.lon,
 			});
 		const comparison = await compareTransferDays({
 			resort: liveResort,
-			arrivalAirport: airport,
+			arrivalAirport: resortAirport,
 			startDates:
 				extraction.compareDates.length > 0
 					? extraction.compareDates
@@ -281,8 +408,8 @@ export async function runChatPlanner(params: {
 		}
 		const card = await buildTripOptionCard({
 			resort: liveResort,
-			origin: extraction.tripState.origin,
-			arrivalAirport: airport,
+			origin: undefined,
+			arrivalAirport: resortAirport,
 			startDate: extraction.tripState.startDate || startDate,
 			endDate: extraction.tripState.endDate || endDate,
 			nights,
@@ -290,7 +417,6 @@ export async function runChatPlanner(params: {
 			groupSize,
 			sessionId,
 			lang,
-			serpApiKey: env.SERPAPI_API_KEY,
 			firecrawlApiKey: env.FIRECRAWL_API_KEY,
 			kv: env.ALPS2ALPS_TRIPS,
 			ctx,
@@ -302,7 +428,7 @@ export async function runChatPlanner(params: {
 		return {
 			action: "quote",
 			intent: "compare_days",
-			message: buildDayComparisonVerdict(comparison, lang),
+			message: stripChatUrls(buildDayComparisonVerdict(comparison, lang)),
 			recommendedId: card.transfer.live ? card.resortId : null,
 			tripState: extraction.tripState,
 			trips: dayCards,
@@ -314,11 +440,14 @@ export async function runChatPlanner(params: {
 	}
 
 	const settled = await Promise.allSettled(
-		resorts.map((resort) =>
-			buildTripOptionCard({
+		resorts.map((resort) => {
+			const resortAirport =
+				(extraction.tripState.arrivalAirport
+					? airport
+					: resolveArrivalAirport(resort.airportCode)) || airport;
+			return buildTripOptionCard({
 				resort,
-				origin: extraction.tripState.origin,
-				arrivalAirport: airport,
+				arrivalAirport: resortAirport,
 				startDate,
 				endDate,
 				nights,
@@ -326,15 +455,14 @@ export async function runChatPlanner(params: {
 				groupSize,
 				sessionId,
 				lang,
-				serpApiKey: env.SERPAPI_API_KEY,
 				firecrawlApiKey: env.FIRECRAWL_API_KEY,
 				kv: env.ALPS2ALPS_TRIPS,
 				ctx,
 				ai: env.AI,
 				onProgress,
 				skillLevel: extraction.tripState.skillLevel,
-			}),
-		),
+			});
+		}),
 	);
 	const rawTrips = settled
 		.filter(
@@ -357,65 +485,29 @@ export async function runChatPlanner(params: {
 		skillLevel: extraction.tripState.skillLevel,
 		priority: extraction.tripState.priority,
 		previousOrder: params.tripState.lastResortIds,
+		namedResorts: extraction.namedResorts,
 		lang,
 	});
 	ranked.recommendedId = ranked.rankedTrips[0]?.resortId ?? ranked.recommendedId;
 	const top = ranked.rankedTrips[0];
 	const runner = ranked.rankedTrips[1];
+	const third = ranked.rankedTrips[2];
 	if (top) {
 		ranked.verdict =
 			lang === "en"
-				? `I'd start with **${top.resortName}**${runner ? ` and keep ${runner.resortName} as the backup` : ""}. ${top.rankReason || ""}`.trim()
-				: `Yo empezaría por **${top.resortName}**${runner ? ` y dejaría ${runner.resortName} como plan B` : ""}. ${top.rankReason || ""}`.trim();
+				? `**${top.resortName}** fits this group best${top.rankReason ? ` — ${top.rankReason}` : ""}. ${
+						runner
+							? `${runner.resortName} is the stronger alternative${third ? `, and ${third.resortName} is the third option` : ""}.`
+							: ""
+					}`.trim()
+				: `**${top.resortName}** encaja mejor con este grupo${top.rankReason ? ` — ${top.rankReason}` : ""}. ${
+						runner
+							? `${runner.resortName} es la alternativa más clara${third ? ` y ${third.resortName} queda como tercera opción` : ""}.`
+							: ""
+					}`.trim();
 	}
-	if (missingBeforeDefaults) {
-		const ask = gapFillQuestion(missingBeforeDefaults, lang);
-		if (ask && !ranked.verdict.includes(ask)) {
-			ranked.verdict = `${ranked.verdict} ${ask}`.trim();
-		}
-	}
-
-	let share: ChatSharePayload | null = null;
-	let message = ranked.verdict;
-	if (extraction.intent === "group_share") {
-		if (!env.ALPS2ALPS_TRIPS) {
-			message =
-				lang === "en"
-					? `${ranked.verdict} Open a resort card to book the transfer or ski rental on Alps2Alps.`
-					: `${ranked.verdict} Abre una tarjeta de estación para reservar el transfer o el alquiler en Alps2Alps.`;
-		} else {
-			try {
-				const shareTrips = ranked.rankedTrips.filter((t) => !t.unavailable);
-				const created = await createTripDossier({
-					kv: env.ALPS2ALPS_TRIPS,
-					originBase,
-					mode: shareTrips.length > 1 ? "compare" : "single",
-					lang,
-					verdict: ranked.verdict,
-					trips: (shareTrips.length > 0 ? shareTrips : ranked.rankedTrips).slice(0, 3),
-				});
-				const quoteUrl =
-					ranked.rankedTrips.find((t) => t.recommended)?.transfer.quoteUrl ||
-					ranked.rankedTrips[0]?.transfer.quoteUrl ||
-					null;
-				share = {
-					dossierId: created.id,
-					dossierUrl: created.url,
-					quoteUrl,
-					whatsappUrl: "",
-				};
-				message =
-					lang === "en"
-						? `${ranked.verdict}${quoteUrl ? ` Direct Alps2Alps quote: ${quoteUrl}` : " Open a resort card to book on Alps2Alps."}`
-						: `${ranked.verdict}${quoteUrl ? ` Cotización directa Alps2Alps: ${quoteUrl}` : " Abre una tarjeta de estación para reservar en Alps2Alps."}`;
-			} catch {
-				message =
-					lang === "en"
-						? `${ranked.verdict} Open a resort card to book on Alps2Alps.`
-						: `${ranked.verdict} Abre una tarjeta de estación para reservar en Alps2Alps.`;
-			}
-		}
-	}
+	const share: ChatSharePayload | null = null;
+	const message = stripChatUrls(ranked.verdict);
 
 	return {
 		action: "quote",
@@ -443,16 +535,15 @@ export async function runDefaultPlan(params: {
 	return runChatPlanner({
 		query:
 			params.lang === "en"
-				? "4 friends from Geneva, 4 days"
-				: "4 amigos desde Ginebra, 4 días",
+				? "Family of 4 in March, easy slopes, short transfer"
+				: "Familia de 4 en marzo, pistas fáciles, transfer corto",
 		lang: params.lang,
 		sessionId: "default-plan",
 		history: [],
 		tripState: {
-			arrivalAirport: "GVA",
 			groupSize: 4,
 			nights: 4,
-			priority: "balanced",
+			priority: "short-transfer",
 		},
 		env: params.env,
 		ctx: params.ctx,

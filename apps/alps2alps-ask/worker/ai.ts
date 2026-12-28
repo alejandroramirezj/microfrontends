@@ -19,6 +19,7 @@ import {
 	extractExplicitTripDates,
 	queryHasExplicitDatesOrDuration,
 } from "./tripDates";
+import { extractGroupSizeFromQuery } from "./groupSize";
 
 export type PlannerIntent =
 	| "compare_resorts"
@@ -162,15 +163,8 @@ function deterministicFallbackParse(
 	const namedResorts = extractNamedResortsFromQuery(query);
 	if (namedResorts.length > 0) nextState.namedResorts = namedResorts;
 
-	const paxMatch =
-		norm.match(/\b(\d{1,2})\s*(?:amigos|personas|pax|esquiadores|friends|people)\b/) ||
-		norm.match(/\bsomos\s*(\d{1,2})\b/) ||
-		norm.match(/\bwe are\s*(\d{1,2})\b/) ||
-		norm.match(/\bgroup of\s*(\d{1,2})\b/);
-	if (paxMatch) {
-		const n = Number.parseInt(paxMatch[1], 10);
-		if (n >= 1 && n <= 16) nextState.groupSize = n;
-	}
+	const parsedGroupSize = extractGroupSizeFromQuery(query);
+	if (parsedGroupSize) nextState.groupSize = parsedGroupSize;
 
 	const daysMatch = norm.match(/\b(\d{1,2})\s*(?:dias|noches|days|nights)\b/);
 	if (daysMatch) {
@@ -407,8 +401,8 @@ ${RESORT_SUMMARY_LINE}
 Rules:
 - Detect intent: compare_resorts (where to ski), compare_days (which day is cheapest), group_share (group trip planning).
 - arrivalAirport is the ARRIVAL airport in the Alps (GVA, GNB, LYS, INN, SZG, BGY, MXP...). If the user says "from Geneva/Ginebra/saliendo desde Ginebra", that is the arrival airport, NEVER a Spanish departure city.
-- origin is OPTIONAL departure city for flights (Madrid, Barcelona...). NEVER invent Madrid if the user did not say it.
-- If the user names resorts outside the catalog (Verbier, Zermatt, Val Thorens), put those names in namedResorts.
+- Do NOT ask for a departure city or flights. Rank resorts from group, dates, skill, vibe, country and snow.
+- If the user names ANY Alps2Alps resort (Zermatt, Laax, Ischgl, Cortina...), put those names in namedResorts.
 - If the user pastes several date options, pick the most mentioned window and explain in pollNote (${lang === "en" ? "English" : "Spanish"}).
 - Choose action="quote" whenever airport, dates, group size, named resorts, or a starter mode is present.
 - ONLY choose action="clarify" on bare greetings or when the user is about to paste a poll without including it.

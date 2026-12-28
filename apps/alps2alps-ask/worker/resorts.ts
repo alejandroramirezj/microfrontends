@@ -77,6 +77,64 @@ export function extractYoutubeId(url?: string | null): string | null {
 	return short?.[1] ?? null;
 }
 
+function curatedResort(input: {
+	id: string;
+	name: string;
+	countryEs: string;
+	countryEn: string;
+	region: string;
+	bookingQuery?: string;
+	rentalQuery?: string;
+	airportName: string;
+	airportCode: string;
+	airportBookingQuery: string;
+	lat: number;
+	lon: number;
+	elevationM: number;
+	pisteKm: number;
+	approxTransferMin: number;
+	apresSki: 1 | 2 | 3;
+	budgetTier: 1 | 2 | 3;
+	photoUrl: string;
+	apresSkiSpots: string[];
+	highlights: { es: string; en: string };
+	skiPassUrl?: string;
+}): AlpineResort {
+	return {
+		id: input.id,
+		name: input.name,
+		country: { es: input.countryEs, en: input.countryEn },
+		region: input.region,
+		bookingQuery: input.bookingQuery || input.name,
+		rentalQuery: input.rentalQuery || input.name,
+		airportName: input.airportName,
+		airportCode: input.airportCode,
+		airportBookingQuery: input.airportBookingQuery,
+		gsfSlug: input.id,
+		lat: input.lat,
+		lon: input.lon,
+		elevationM: input.elevationM,
+		pisteKm: input.pisteKm,
+		approxTransferMin: input.approxTransferMin,
+		apresSki: input.apresSki,
+		budgetTier: input.budgetTier,
+		estHotelPerNightPerPersonEur: 70,
+		estFlightFromSpainEur: 140,
+		photoUrl: input.photoUrl,
+		apresSkiSpots: input.apresSkiSpots,
+		seasonalEvents: [],
+		pisteMapUrl: `https://www.google.com/search?q=${encodeURIComponent(`${input.name} piste map`)}`,
+		pistesVideoUrl: "",
+		apresSkiVideoUrl: "",
+		pistesVideoId: "",
+		apresSkiVideoId: "",
+		webcamUrl: `https://www.google.com/search?q=${encodeURIComponent(`${input.name} official webcam`)}`,
+		eventsUrl: `https://www.google.com/search?q=${encodeURIComponent(`${input.name} events`)}`,
+		highlights: input.highlights,
+		skiPassUrl: input.skiPassUrl,
+	};
+}
+
 export const RESORTS_CATALOG: AlpineResort[] = [
 	{
 		id: "val-thorens",
@@ -607,6 +665,301 @@ export const RESORTS_CATALOG: AlpineResort[] = [
 		webcamUrl: "https://www.livigno.eu/en/webcam",
 		eventsUrl: "https://www.livigno.eu/en/events",
 	},
+	curatedResort({
+		id: "alpe-dhuez",
+		name: "Alpe d'Huez",
+		countryEs: "Francia",
+		countryEn: "France",
+		region: "Oisans",
+		airportName: "Grenoble Airport",
+		airportCode: "GNB",
+		airportBookingQuery: "Grenoble Airport",
+		lat: 45.0917,
+		lon: 6.063,
+		elevationM: 3330,
+		pisteKm: 250,
+		approxTransferMin: 110,
+		apresSki: 2,
+		budgetTier: 2,
+		photoUrl:
+			"https://images.unsplash.com/photo-1483921020237-2ff51e8e4b22?auto=format&fit=crop&w=1000&q=80",
+		apresSkiSpots: ["Smithy's", "The Underground", "Vin"],
+		highlights: {
+			es: "Gran dominio soleado, bajada Sarenne y buen acceso desde Grenoble.",
+			en: "Big sunny ski area, the Sarenne run and easy Grenoble access.",
+		},
+		skiPassUrl: "https://www.alpedhuez.com/en/winter/ski-pass/",
+	}),
+	curatedResort({
+		id: "meribel",
+		name: "Méribel",
+		countryEs: "Francia",
+		countryEn: "France",
+		region: "Les 3 Vallées",
+		bookingQuery: "Meribel",
+		rentalQuery: "Méribel",
+		airportName: "Chambery Airport",
+		airportCode: "CMF",
+		airportBookingQuery: "Chambery Airport",
+		lat: 45.3969,
+		lon: 6.565,
+		elevationM: 2952,
+		pisteKm: 600,
+		approxTransferMin: 105,
+		apresSki: 2,
+		budgetTier: 2,
+		photoUrl:
+			"https://images.unsplash.com/photo-1551524559-8af4e6624178?auto=format&fit=crop&w=1000&q=80",
+		apresSkiSpots: ["Rond Point", "Jack's", "Le Pub"],
+		highlights: {
+			es: "Corazón de Les 3 Vallées, muy equilibrada para grupos mixtos.",
+			en: "Heart of Les 3 Vallées, balanced for mixed-ability groups.",
+		},
+		skiPassUrl: "https://www.meribel.net/en/ski-pass/",
+	}),
+	curatedResort({
+		id: "courchevel",
+		name: "Courchevel",
+		countryEs: "Francia",
+		countryEn: "France",
+		region: "Les 3 Vallées",
+		bookingQuery: "Courchevel",
+		rentalQuery: "Courchevel",
+		airportName: "Chambery Airport",
+		airportCode: "CMF",
+		airportBookingQuery: "Chambery Airport",
+		lat: 45.415,
+		lon: 6.634,
+		elevationM: 2738,
+		pisteKm: 600,
+		approxTransferMin: 110,
+		apresSki: 2,
+		budgetTier: 3,
+		photoUrl:
+			"https://images.unsplash.com/photo-1517299321609-52687d1bc55a?auto=format&fit=crop&w=1000&q=80",
+		apresSkiSpots: ["Le Tremplin", "La Mangeoire", "Courcheneige"],
+		highlights: {
+			es: "Estación premium de Les 3 Vallées, pistas cuidadas y ambiente alto.",
+			en: "Premium Les 3 Vallées resort with polished pistes and upscale evenings.",
+		},
+		skiPassUrl: "https://www.courchevel.com/en/ski-pass.html",
+	}),
+	curatedResort({
+		id: "la-plagne",
+		name: "La Plagne",
+		countryEs: "Francia",
+		countryEn: "France",
+		region: "Paradiski",
+		bookingQuery: "La Plagne",
+		rentalQuery: "La Plagne",
+		airportName: "Chambery Airport",
+		airportCode: "CMF",
+		airportBookingQuery: "Chambery Airport",
+		lat: 45.506,
+		lon: 6.677,
+		elevationM: 3250,
+		pisteKm: 425,
+		approxTransferMin: 130,
+		apresSki: 2,
+		budgetTier: 1,
+		photoUrl:
+			"https://images.unsplash.com/photo-1548777123-e216912df7d8?auto=format&fit=crop&w=1000&q=80",
+		apresSkiSpots: ["Melting Pot", "Cafe Metro", "La Scierie"],
+		highlights: {
+			es: "Paradiski amplio y más asequible, glaciar y muchas pistas azules.",
+			en: "Wide, better-value Paradiski area with glacier snow and lots of blues.",
+		},
+		skiPassUrl: "https://www.la-plagne.com/en/ski-pass",
+	}),
+	curatedResort({
+		id: "les-arcs",
+		name: "Les Arcs",
+		countryEs: "Francia",
+		countryEn: "France",
+		region: "Paradiski",
+		bookingQuery: "Les Arcs",
+		rentalQuery: "Les Arcs",
+		airportName: "Chambery Airport",
+		airportCode: "CMF",
+		airportBookingQuery: "Chambery Airport",
+		lat: 45.572,
+		lon: 6.806,
+		elevationM: 3226,
+		pisteKm: 425,
+		approxTransferMin: 135,
+		apresSki: 2,
+		budgetTier: 2,
+		photoUrl:
+			"https://images.unsplash.com/photo-1605540436563-5bca919ae766?auto=format&fit=crop&w=1000&q=80",
+		apresSkiSpots: ["Red Hot Saloon", "Bananas", "Mille 8"],
+		highlights: {
+			es: "Vistas a Mont Blanc, funicular desde Bourg y dominio Paradiski.",
+			en: "Mont Blanc views, funicular from Bourg and the Paradiski ski area.",
+		},
+		skiPassUrl: "https://www.lesarcs.com/en/ski-pass.html",
+	}),
+	curatedResort({
+		id: "zermatt",
+		name: "Zermatt",
+		countryEs: "Suiza",
+		countryEn: "Switzerland",
+		region: "Valais",
+		bookingQuery: "Zermatt",
+		rentalQuery: "Zermatt",
+		airportName: "Geneva Airport",
+		airportCode: "GVA",
+		airportBookingQuery: "Geneva Airport",
+		lat: 46.0207,
+		lon: 7.7491,
+		elevationM: 3883,
+		pisteKm: 360,
+		approxTransferMin: 230,
+		apresSki: 2,
+		budgetTier: 3,
+		photoUrl:
+			"https://images.unsplash.com/photo-1516912481808-3406841bd33c?auto=format&fit=crop&w=1000&q=80",
+		apresSkiSpots: ["Hennu Stall", "Papperla Pub", "Broken Bar Disco"],
+		highlights: {
+			es: "Nieve de glaciar junto al Matterhorn, cota muy alta y pueblo sin coches.",
+			en: "Glacier snow under the Matterhorn, very high altitude and a car-free village.",
+		},
+		skiPassUrl: "https://www.matterhornparadise.ch/en/book/tickets/ski-passes",
+	}),
+	curatedResort({
+		id: "verbier",
+		name: "Verbier",
+		countryEs: "Suiza",
+		countryEn: "Switzerland",
+		region: "4 Vallées",
+		bookingQuery: "Verbier",
+		rentalQuery: "Verbier",
+		airportName: "Geneva Airport",
+		airportCode: "GVA",
+		airportBookingQuery: "Geneva Airport",
+		lat: 46.096,
+		lon: 7.228,
+		elevationM: 3330,
+		pisteKm: 410,
+		approxTransferMin: 140,
+		apresSki: 3,
+		budgetTier: 3,
+		photoUrl:
+			"https://images.unsplash.com/photo-1454496522488-7a8e488e8606?auto=format&fit=crop&w=1000&q=80",
+		apresSkiSpots: ["Farinet", "Pub Mont Fort", "Le Rouge"],
+		highlights: {
+			es: "Freeride suizo, 4 Vallées y après-ski intenso cerca de Ginebra.",
+			en: "Swiss freeride, the 4 Vallées and lively après-ski near Geneva.",
+		},
+		skiPassUrl: "https://www.verbier.ch/en/winter/ski/ski-pass/",
+	}),
+	curatedResort({
+		id: "ischgl",
+		name: "Ischgl",
+		countryEs: "Austria",
+		countryEn: "Austria",
+		region: "Paznaun",
+		bookingQuery: "Ischgl",
+		rentalQuery: "Ischgl",
+		airportName: "Innsbruck Airport",
+		airportCode: "INN",
+		airportBookingQuery: "Innsbruck Airport",
+		lat: 47.012,
+		lon: 10.292,
+		elevationM: 2872,
+		pisteKm: 239,
+		approxTransferMin: 100,
+		apresSki: 3,
+		budgetTier: 3,
+		photoUrl:
+			"https://images.unsplash.com/photo-1551698618-1dfe5d97d256?auto=format&fit=crop&w=1000&q=80",
+		apresSkiSpots: ["Kuhstall", "Trofana Alm", "Pacha Ischgl"],
+		highlights: {
+			es: "Fiesta alpina de primer nivel y nieve fiable en el Paznaun.",
+			en: "Top-tier alpine nightlife and reliable Paznaun snow.",
+		},
+		skiPassUrl: "https://www.ischgl.com/en/Active/Winter/Ski-pass",
+	}),
+	curatedResort({
+		id: "kitzbuhel",
+		name: "Kitzbühel",
+		countryEs: "Austria",
+		countryEn: "Austria",
+		region: "Tirol",
+		bookingQuery: "Kitzbuhel",
+		rentalQuery: "Kitzbühel",
+		airportName: "Innsbruck Airport",
+		airportCode: "INN",
+		airportBookingQuery: "Innsbruck Airport",
+		lat: 47.446,
+		lon: 12.392,
+		elevationM: 2000,
+		pisteKm: 233,
+		approxTransferMin: 90,
+		apresSki: 3,
+		budgetTier: 3,
+		photoUrl:
+			"https://images.unsplash.com/photo-1491002052546-bf38f186af56?auto=format&fit=crop&w=1000&q=80",
+		apresSkiSpots: ["Londoner", "Take Five", "The Golden Egg"],
+		highlights: {
+			es: "Pueblo tirolés con ambiente, Hahnenkamm y transfer corto desde Innsbruck.",
+			en: "Tyrolean town vibe, the Hahnenkamm and a short Innsbruck transfer.",
+		},
+		skiPassUrl: "https://www.kitzbuehel.com/en/winter/ski-pass",
+	}),
+	curatedResort({
+		id: "cervinia",
+		name: "Cervinia",
+		countryEs: "Italia",
+		countryEn: "Italy",
+		region: "Valle d'Aosta",
+		bookingQuery: "Cervinia",
+		rentalQuery: "Cervinia",
+		airportName: "Milano Malpensa Airport",
+		airportCode: "MXP",
+		airportBookingQuery: "Malpensa",
+		lat: 45.9344,
+		lon: 7.6301,
+		elevationM: 3480,
+		pisteKm: 350,
+		approxTransferMin: 150,
+		apresSki: 2,
+		budgetTier: 2,
+		photoUrl:
+			"https://images.unsplash.com/photo-1483921020237-2ff51e8e4b22?auto=format&fit=crop&w=1000&q=80",
+		apresSkiSpots: ["Chalet del Lago", "Cielo Alto", "Matterhorn Bar"],
+		highlights: {
+			es: "Nieve alta italo-suiza bajo el Cervino, dominio amplio y soleado.",
+			en: "High Italian-Swiss snow under the Matterhorn, wide sunny slopes.",
+		},
+		skiPassUrl: "https://www.cervinia.it/en/ski-pass",
+	}),
+	curatedResort({
+		id: "cortina",
+		name: "Cortina d'Ampezzo",
+		countryEs: "Italia",
+		countryEn: "Italy",
+		region: "Dolomitas",
+		bookingQuery: "Cortina",
+		rentalQuery: "Cortina d'Ampezzo",
+		airportName: "Venice Airport",
+		airportCode: "VCE",
+		airportBookingQuery: "Venice Airport",
+		lat: 46.538,
+		lon: 12.135,
+		elevationM: 2932,
+		pisteKm: 120,
+		approxTransferMin: 150,
+		apresSki: 2,
+		budgetTier: 3,
+		photoUrl:
+			"https://images.unsplash.com/photo-1517299321609-52687d1bc55a?auto=format&fit=crop&w=1000&q=80",
+		apresSkiSpots: ["Vip Club", "Corto Maltese", "Il Meloncino"],
+		highlights: {
+			es: "Dolomitas icónicas, pueblo elegante y nieve de alta montaña.",
+			en: "Iconic Dolomites, elegant town and high-mountain snow.",
+		},
+		skiPassUrl: "https://www.dolomitisuperski.com/en/experience/ski-pass",
+	}),
 ];
 
 export const ORIGIN_IATA_MAP: Record<string, { iata: string; label: string }> = {
@@ -712,6 +1065,18 @@ export const ARRIVAL_AIRPORTS: ArrivalAirport[] = [
 		bookingQuery: "Chambery Airport",
 		aliases: ["cmf", "chambery", "chambery airport"],
 	},
+	{
+		iata: "MUC",
+		name: "Munich Airport",
+		bookingQuery: "Munich Airport",
+		aliases: ["muc", "munich", "munchen", "múnich"],
+	},
+	{
+		iata: "VCE",
+		name: "Venice Airport",
+		bookingQuery: "Venice Airport",
+		aliases: ["vce", "venice", "venezia", "venecia"],
+	},
 ];
 
 export const AIRPORT_RESORT_HINTS: Record<string, string[]> = {
@@ -804,8 +1169,11 @@ export function findCatalogResort(query: string): AlpineResort | null {
 	);
 }
 
-export function extractNamedResortsFromQuery(query: string): string[] {
-	const norm = normalizeText(query);
+export function extractNamedResortsFromQuery(
+	query: string,
+	extraNames: string[] = [],
+): string[] {
+	const norm = ` ${normalizeText(query).replace(/['’]/g, "")} `;
 	const found: string[] = [];
 	const extras = [
 		"verbier",
@@ -827,16 +1195,46 @@ export function extractNamedResortsFromQuery(query: string): string[] {
 		"courmayeur",
 		"bormio",
 		"sestriere",
+		"la plagne",
+		"les arcs",
+		"kitzbuhel",
+		"kitzbühel",
+		"cortina",
+		"cortina d'ampezzo",
+		"laax",
+		"saas fee",
+		"saas-fee",
+		"crans montana",
+		"crans-montana",
+		"andermatt",
+		...extraNames,
 	];
-	for (const resort of RESORTS_CATALOG) {
-		const names = [resort.name, resort.bookingQuery, resort.id.replace(/-/g, " ")];
-		if (names.some((n) => norm.includes(normalizeText(n)))) {
-			found.push(resort.name);
-		}
-	}
-	for (const extra of extras) {
-		if (norm.includes(normalizeText(extra)) && !found.some((f) => normalizeText(f).includes(normalizeText(extra)))) {
-			found.push(extra.replace(/\b\w/g, (c) => c.toUpperCase()));
+	const candidates = [
+		...RESORTS_CATALOG.flatMap((resort) => [
+			resort.name,
+			resort.bookingQuery,
+			resort.rentalQuery,
+			resort.id.replace(/-/g, " "),
+		]),
+		...extras,
+	]
+		.map((name) => ({
+			raw: name,
+			norm: normalizeText(name).replace(/['’]/g, ""),
+		}))
+		.filter((row) => row.norm.length >= 4)
+		.sort((a, b) => b.norm.length - a.norm.length);
+
+	for (const row of candidates) {
+		if (!norm.includes(` ${row.norm} `) && !norm.includes(row.norm)) continue;
+		const label =
+			RESORTS_CATALOG.find((resort) =>
+				[resort.name, resort.bookingQuery, resort.rentalQuery]
+					.map((n) => normalizeText(n).replace(/['’]/g, ""))
+					.includes(row.norm),
+			)?.name || row.raw.replace(/\b\w/g, (c) => c.toUpperCase());
+		if (!found.some((item) => normalizeText(item) === normalizeText(label))) {
+			found.push(label);
 		}
 	}
 	return found;
@@ -1078,10 +1476,12 @@ export function buildGoogleHotelsUrl(
 export function pickFallbackResorts(
 	priority: TripPriority,
 	excludeIds: string[] = [],
+	source: AlpineResort[] = RESORTS_CATALOG,
+	skillLevel?: "beginner" | "intermediate" | "advanced" | "mixed",
 ): AlpineResort[] {
 	const excluded = new Set(excludeIds);
-	const pool = RESORTS_CATALOG.filter((r) => !excluded.has(r.id));
-	const candidates = pool.length >= 3 ? pool : RESORTS_CATALOG;
+	const pool = source.filter((r) => !excluded.has(r.id));
+	const candidates = pool.length >= 3 ? pool : source;
 
 	const scored = candidates.map((r) => {
 		let score = 0;
@@ -1097,11 +1497,20 @@ export function pickFallbackResorts(
 			score +=
 				r.apresSki * 18 +
 				(220 - r.approxTransferMin) * 0.4 +
-				(4 - r.budgetTier) * 15;
+				(4 - r.budgetTier) * 15 +
+				r.elevationM / 80;
 		}
+		if (skillLevel === "beginner") {
+			if (r.apresSki <= 2) score += 12;
+			if (r.pisteKm >= 200) score += 18;
+			if (r.id === "chamonix" || r.id === "zermatt" || r.id === "verbier") {
+				score -= 40;
+			}
+		}
+		if (skillLevel === "advanced") score += r.elevationM / 60;
 		return { r, score };
 	});
 
 	scored.sort((a, b) => b.score - a.score);
-	return scored.slice(0, 3).map((x) => x.r);
+	return scored.slice(0, 6).map((x) => x.r);
 }

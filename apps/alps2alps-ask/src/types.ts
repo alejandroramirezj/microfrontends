@@ -90,6 +90,7 @@ export interface SkiPassQuote {
 	passName: string | null;
 	sourceUrl: string | null;
 	label: string;
+	dataset?: "firecrawl" | "escapor-2026-27";
 }
 
 export interface FlightsQuote {
@@ -105,19 +106,22 @@ export interface AccommodationHit {
 	id: number;
 	name: string;
 	address: string;
+	latitude?: number;
+	longitude?: number;
 }
 
 export interface RentalShopHit {
 	id: number;
 	name: string;
 	address: string;
+	latitude?: number;
+	longitude?: number;
 }
 
 export interface CostToggles {
 	transfer: boolean;
 	rental: boolean;
 	skiPass: boolean;
-	flights: boolean;
 }
 
 export interface TripOptionCard {
