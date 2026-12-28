@@ -201,7 +201,6 @@ describe("live ranking", () => {
 		assert.equal(
 			nextMissingVariable({
 				groupSize: 5,
-				origin: "Malaga",
 				startDate: "2027-02-06",
 				endDate: "2027-02-09",
 			}),

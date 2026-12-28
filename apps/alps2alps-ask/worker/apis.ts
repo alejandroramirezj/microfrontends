@@ -10,6 +10,11 @@ import {
 	resolveOriginIata,
 	youtubeWatchUrl,
 } from "./resorts";
+import {
+	liveResortFromCatalogHit,
+	matchLiveCatalogResort,
+	nearestGatewayAirport,
+} from "./catalog.ts";
 import { slopeProfileFor } from "./slopes";
 import {
 	type ProgressFn,
@@ -113,12 +118,16 @@ export interface AccommodationHit {
 	id: number;
 	name: string;
 	address: string;
+	latitude?: number;
+	longitude?: number;
 }
 
 export interface RentalShopHit {
 	id: number;
 	name: string;
 	address: string;
+	latitude?: number;
+	longitude?: number;
 }
 
 export interface TripOptionCard {
@@ -290,23 +299,48 @@ export interface BookingLocation {
 export async function searchBookingLocations(
 	query: string,
 	ctx?: ExecutionContext,
+	type?: "airport" | "resort",
+	kv?: KVNamespace,
 ): Promise<BookingLocation[]> {
-	const url = `${BOOKING_BASE}/locations/search?q=${encodeURIComponent(query)}`;
+	const params = new URLSearchParams({ q: query });
+	if (type) params.set("type", type);
+	const url = `${BOOKING_BASE}/locations/search?${params.toString()}`;
+	const kvKey = `loc:v1:${type || "any"}:${query.toLowerCase().slice(0, 80)}`;
+	if (kv) {
+		try {
+			const cached = await kv.get(kvKey);
+			if (cached) {
+				const parsed = JSON.parse(cached) as BookingLocation[];
+				if (Array.isArray(parsed)) return parsed;
+			}
+		} catch {
+			// ignore KV read errors
+		}
+	}
 	const { data } = await cachedFetchJson<BookingLocation[]>(
 		url,
 		86400,
-		"a2a-loc-v1",
+		"a2a-loc-v2",
 		ctx,
 	);
-	return Array.isArray(data) ? data : [];
+	const list = Array.isArray(data) ? data : [];
+	if (kv && list.length > 0) {
+		const write = kv.put(kvKey, JSON.stringify(list), {
+			expirationTtl: 7 * 24 * 3600,
+		});
+		if (ctx) ctx.waitUntil(write);
+		else await write.catch(() => {});
+	}
+	return list;
 }
 
 async function resolveBookingCode(
 	query: string,
 	preferredType: "airport" | "resort",
 	ctx?: ExecutionContext,
+	kv?: KVNamespace,
 ): Promise<string | null> {
-	const list = await searchBookingLocations(query, ctx);
+	const list = await searchBookingLocations(query, ctx, preferredType, kv);
 	if (list.length === 0) return null;
 	const exact = list.find((item) => item.type === preferredType);
 	return (exact ?? list[0])?.code ?? null;
@@ -317,7 +351,11 @@ export async function resolveArrivalAirportLive(
 	ctx?: ExecutionContext,
 ): Promise<ArrivalAirport> {
 	const resolved = resolveArrivalAirport(input) ?? resolveArrivalAirport("GVA")!;
-	const list = await searchBookingLocations(resolved.bookingQuery, ctx);
+	const list = await searchBookingLocations(
+		resolved.bookingQuery,
+		ctx,
+		"airport",
+	);
 	const airportHit = list.find((item) => item.type === "airport");
 	if (airportHit) {
 		return {
@@ -341,6 +379,14 @@ export async function lookupLiveResort(
 	name: string,
 	airport: ArrivalAirport,
 	ctx?: ExecutionContext,
+	kv?: KVNamespace,
+	liveCatalog?: Array<{
+		id: number;
+		name: string;
+		country?: string;
+		latitude?: number;
+		longitude?: number;
+	}>,
 ): Promise<AlpineResort | null> {
 	const catalog = findCatalogResort(name);
 	if (catalog) {
@@ -349,12 +395,19 @@ export async function lookupLiveResort(
 			country: catalog.country.en,
 			lat: catalog.lat,
 			lon: catalog.lon,
-			airport,
+			airport: airport.iata ? airport : resolveArrivalAirport(catalog.airportCode)!,
 		});
 	}
 
+	const catalogHit = liveCatalog
+		? matchLiveCatalogResort(name, liveCatalog)
+		: null;
+	if (catalogHit) {
+		return liveResortFromCatalogHit({ hit: catalogHit, airport });
+	}
+
 	const [bookingHits, rentalHits] = await Promise.all([
-		searchBookingLocations(name, ctx),
+		searchBookingLocations(name, ctx, "resort", kv),
 		cachedFetchJson<RentalResortItem[]>(
 			`${RENTAL_BASE}/resorts/search?q=${encodeURIComponent(name)}`,
 			86400,
@@ -365,12 +418,32 @@ export async function lookupLiveResort(
 	const bookingResort = bookingHits.find((item) => item.type === "resort");
 	const rentalResort = Array.isArray(rentalHits.data) ? rentalHits.data[0] : null;
 	if (!bookingResort && !rentalResort) return null;
+	let lat = rentalResort?.latitude;
+	let lon = rentalResort?.longitude;
+	const bookingId = bookingResortIdFromCode(bookingResort?.code);
+	if ((lat == null || lon == null) && bookingId) {
+		const stays = await fetchAccommodations({
+			resortId: bookingId,
+			query: "Hotel",
+			ctx,
+		});
+		lat = stays.find((item) => typeof item.latitude === "number")?.latitude ?? lat;
+		lon =
+			stays.find((item) => typeof item.longitude === "number")?.longitude ?? lon;
+	}
+	const resolvedAirport = airport.iata
+		? airport
+		: nearestGatewayAirport(
+				lat,
+				lon,
+				bookingResort?.country || rentalResort?.country,
+			);
 	return makeLiveResort({
 		name: bookingResort?.name || rentalResort?.name || name,
 		country: bookingResort?.country || rentalResort?.country,
-		lat: rentalResort?.latitude,
-		lon: rentalResort?.longitude,
-		airport,
+		lat,
+		lon,
+		airport: resolvedAirport,
 	});
 }
 
@@ -755,6 +828,8 @@ export async function fetchRentalQuote(params: {
 				id: shop.id,
 				name: shop.name,
 				address: (shop as { address?: string }).address || "",
+				latitude: (shop as { latitude?: number }).latitude,
+				longitude: (shop as { longitude?: number }).longitude,
 			}))
 		: [];
 
@@ -913,8 +988,12 @@ async function fetchSnowData(params: {
 	lang: "es" | "en";
 	ctx?: ExecutionContext;
 	onProgress?: ProgressFn;
+	lat?: number;
+	lon?: number;
 }): Promise<SnowData> {
 	const { resort, lang, ctx, onProgress } = params;
+	const lat = params.lat ?? resort.lat;
+	const lon = params.lon ?? resort.lon;
 	const started = Date.now();
 	await emitProgress(onProgress, {
 		provider: "snow",
@@ -926,7 +1005,7 @@ async function fetchSnowData(params: {
 				: "Consultando nieve en Open-Meteo…",
 	});
 
-	const meteoUrl = `${OPEN_METEO_BASE}?latitude=${resort.lat}&longitude=${resort.lon}&daily=snowfall_sum,temperature_2m_max,temperature_2m_min&forecast_days=14&timezone=Europe%2FZurich`;
+	const meteoUrl = `${OPEN_METEO_BASE}?latitude=${lat}&longitude=${lon}&daily=snowfall_sum,temperature_2m_max,temperature_2m_min&forecast_days=14&timezone=Europe%2FZurich`;
 	const omHit = await cachedFetchJson<OpenMeteoResponse>(
 		meteoUrl,
 		10800,
@@ -1194,13 +1273,21 @@ export async function fetchAccommodations(params: {
 	if (q.length < 2) return [];
 	const url = `${BOOKING_BASE}/accommodations?resort_id=${params.resortId}&q=${encodeURIComponent(q)}&limit=8`;
 	const { data } = await cachedFetchJson<{
-		data?: Array<{ id: number; name: string; address?: string }>;
+		data?: Array<{
+			id: number;
+			name: string;
+			address?: string;
+			latitude?: number;
+			longitude?: number;
+		}>;
 	}>(url, 3600, "a2a-stays-v1", params.ctx);
 	return Array.isArray(data?.data)
 		? data.data.slice(0, 8).map((item) => ({
 				id: item.id,
 				name: item.name.trim(),
 				address: (item.address || "").trim(),
+				latitude: item.latitude,
+				longitude: item.longitude,
 			}))
 		: [];
 }
@@ -1221,6 +1308,8 @@ export async function fetchRentalShops(params: {
 				id: shop.id,
 				name: shop.name,
 				address: shop.address || "",
+				latitude: (shop as { latitude?: number }).latitude,
+				longitude: (shop as { longitude?: number }).longitude,
 			}))
 		: [];
 	return {
@@ -1680,7 +1769,7 @@ export async function buildTripOptionCard(params: {
 	const airport = arrivalAirport ?? resolveArrivalAirport(resort.airportCode);
 	const slopes = slopeProfileFor(resort.id, resort.elevationM, resort.pisteKm);
 
-	const [transfer, rental, snow, flightsBundle, skiPass] = await Promise.all([
+	const [transfer, rental, skiPass] = await Promise.all([
 		fetchTransferQuote({
 			resort,
 			startDate,
@@ -1701,20 +1790,6 @@ export async function buildTripOptionCard(params: {
 			ctx,
 			onProgress,
 		}),
-		fetchSnowData({ resort, lang, ctx, onProgress }),
-		fetchStayAndFlights(
-			resort,
-			originInfo.iata,
-			startDate,
-			endDate,
-			nights,
-			groupSize,
-			lang,
-			serpApiKey,
-			ctx,
-			kv,
-			onProgress,
-		),
 		fetchSkiPassPrice({
 			resort,
 			lang,
@@ -1734,6 +1809,40 @@ export async function buildTripOptionCard(params: {
 				ctx,
 			})
 		: [];
+	const stayLat = accommodations.find((item) => typeof item.latitude === "number")
+		?.latitude;
+	const stayLon = accommodations.find((item) => typeof item.longitude === "number")
+		?.longitude;
+	const shopLat = rental.shops.find((item) => typeof item.latitude === "number")
+		?.latitude;
+	const shopLon = rental.shops.find((item) => typeof item.longitude === "number")
+		?.longitude;
+	const snow = await fetchSnowData({
+		resort,
+		lang,
+		ctx,
+		onProgress,
+		lat: stayLat ?? shopLat,
+		lon: stayLon ?? shopLon,
+	});
+	const flightsBundle = {
+		flights: {
+			available: false,
+			cached: false,
+			pricePerPersonEur: null,
+			priceLevel: null,
+			flightsUrl: "",
+			label: "",
+		} satisfies FlightsQuote,
+		stayAndFlights: {
+			source: "estimate" as const,
+			flightPerPersonEur: 0,
+			hotelTotalPerPersonEur: 0,
+			flightsUrl: "",
+			hotelsUrl: "",
+			label: "",
+		},
+	};
 
 	const pistesVideoId =
 		resort.pistesVideoId || extractYoutubeId(resort.pistesVideoUrl) || "";

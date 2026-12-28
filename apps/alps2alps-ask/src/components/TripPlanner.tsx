@@ -14,6 +14,7 @@ import { computeLiveCost, DEFAULT_COST_TOGGLES } from "../lib/cost";
 import { freshSnowForecastStat } from "../lib/snowStat";
 import { readChatSse } from "../lib/sse";
 import { formatEur } from "../lib/money";
+import { stripRawUrls } from "../lib/sanitize";
 import { youtubeEmbedUrl } from "../lib/youtube";
 import type {
 	AccommodationHit,
@@ -27,7 +28,6 @@ import type {
 export interface TripPlannerProps {
 	apiBaseUrl?: string;
 	embedded?: boolean;
-	origin?: string;
 	lang?: string;
 	prompt?: string;
 	className?: string;
@@ -61,7 +61,6 @@ function transferFit(minutes: number): 1 | 2 | 3 {
 
 export function TripPlanner({
 	apiBaseUrl = "",
-	origin,
 	lang,
 	prompt,
 	className,
@@ -78,9 +77,7 @@ export function TripPlanner({
 	const [messages, setMessages] = useState<ChatMessage[]>([]);
 	const [trips, setTrips] = useState<TripOptionCard[]>([]);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
-	const [tripState, setTripState] = useState<TripState>(() =>
-		origin ? { origin } : {},
-	);
+	const [tripState, setTripState] = useState<TripState>({});
 	const [sessionId, setSessionId] = useState(() =>
 		typeof crypto !== "undefined" && crypto.randomUUID
 			? crypto.randomUUID().slice(0, 12)
@@ -161,7 +158,6 @@ export function TripPlanner({
 					body: JSON.stringify({
 						query: q,
 						lang: locale,
-						origin: tripStateRef.current.origin || origin,
 						sessionId,
 						history: messages
 							.filter((m) => !m.loading && !m.error)
@@ -185,7 +181,7 @@ export function TripPlanner({
 				setMessages((prev) =>
 					prev.map((m) =>
 						m.id === assistantId
-							? { ...m, content: data.message, loading: false }
+							? { ...m, content: stripRawUrls(data.message), loading: false }
 							: m,
 					),
 				);
@@ -201,7 +197,7 @@ export function TripPlanner({
 				setLoading(false);
 			}
 		},
-		[base, loading, locale, messages, origin, sessionId, t.error],
+		[base, loading, locale, messages, sessionId, t.error],
 	);
 
 	useEffect(() => {
@@ -253,12 +249,14 @@ export function TripPlanner({
 			)
 		: 1;
 
-	const rankingAndGrid = (
+	const rankingAndGrid = (showRankingHeading: boolean) => (
 		<div className="flex min-h-0 flex-1 flex-col gap-3">
 			<div>
+				{showRankingHeading && (
 				<p className="mb-2 text-[11px] font-semibold tracking-[0.08em] text-[#64748B]">
 					{t.ranking}
 				</p>
+				)}
 				<div className="grid grid-cols-3 gap-2">
 					{trips.slice(0, 3).map((trip, idx) => {
 						const active = selected?.resortId === trip.resortId;
@@ -336,93 +334,76 @@ export function TripPlanner({
 							{t.cost}
 						</p>
 						<p className="mt-2 text-[28px] font-semibold leading-none text-[#0F172A]">
-							{cost?.groupTotalEur !== null && cost?.groupTotalEur !== undefined
-								? formatEur(cost.groupTotalEur, locale)
+							{cost?.perPersonEur !== null && cost?.perPersonEur !== undefined
+								? `${formatEur(cost.perPersonEur, locale)} ${t.perPerson}`
 								: "—"}
 						</p>
 						<p className="mt-1 text-[13px] text-[#64748B]">
-							{cost?.perPersonEur !== null && cost?.perPersonEur !== undefined
-								? `${formatEur(cost.perPersonEur, locale)} ${t.perPerson}`
+							{cost?.groupTotalEur !== null && cost?.groupTotalEur !== undefined
+								? locale === "en"
+									? `${t.groupTotal} ${selected.groupSize} ${t.people}: ${formatEur(cost.groupTotalEur, locale)}`
+									: `${t.groupTotal} (${selected.groupSize} ${t.people}): ${formatEur(cost.groupTotalEur, locale)}`
 								: ""}
 						</p>
 						<div className="mt-3 space-y-1.5 text-[12px] text-[#0F172A]">
-							<label className="flex items-center gap-2">
-								<input
-									type="checkbox"
-									checked={toggles.transfer}
-									onChange={() =>
-										setToggles((prev) => ({ ...prev, transfer: !prev.transfer }))
-									}
-								/>
-								<span>{t.transfer}</span>
-							</label>
-							<label className="flex items-center gap-2">
-								<input
-									type="checkbox"
-									checked={toggles.rental}
-									onChange={() =>
-										setToggles((prev) => ({ ...prev, rental: !prev.rental }))
-									}
-								/>
-								<span>
-									{t.rental}
-									{selected.rental.packName ? ` · ${selected.rental.packName}` : ""}
+							<label className="flex items-center justify-between gap-2">
+								<span className="flex items-center gap-2">
+									<input
+										type="checkbox"
+										checked={toggles.transfer}
+										onChange={() =>
+											setToggles((prev) => ({ ...prev, transfer: !prev.transfer }))
+										}
+									/>
+									<span>{t.transfer}</span>
+								</span>
+								<span className="tabular-nums text-[#64748B]">
+									{cost?.transferPerPersonEur !== null &&
+									cost?.transferPerPersonEur !== undefined
+										? `${formatEur(cost.transferPerPersonEur, locale)}/p`
+										: "—"}
 								</span>
 							</label>
-							<label className="flex items-center gap-2">
-								<input
-									type="checkbox"
-									checked={toggles.skiPass}
-									onChange={() =>
-										setToggles((prev) => ({ ...prev, skiPass: !prev.skiPass }))
-									}
-								/>
-								<span>
-									{t.skiPass}
-									{selected.skiPass?.available && selected.skiPass.pricePerDayEur
-										? ` · ${formatEur(selected.skiPass.pricePerDayEur, locale)}/d`
-										: locale === "en"
-											? " · unavailable"
-											: " · no disponible"}
+							<label className="flex items-center justify-between gap-2">
+								<span className="flex items-center gap-2">
+									<input
+										type="checkbox"
+										checked={toggles.rental}
+										onChange={() =>
+											setToggles((prev) => ({ ...prev, rental: !prev.rental }))
+										}
+									/>
+									<span>
+										{t.rental}
+										{selected.rental.packName ? ` (${selected.rental.packName})` : ""}
+									</span>
+								</span>
+								<span className="tabular-nums text-[#64748B]">
+									{cost?.rentalPerPersonEur !== null &&
+									cost?.rentalPerPersonEur !== undefined
+										? `${formatEur(cost.rentalPerPersonEur, locale)}/p`
+										: "—"}
 								</span>
 							</label>
-							<label className="flex items-center gap-2">
-								<input
-									type="checkbox"
-									checked={toggles.flights}
-									onChange={() =>
-										setToggles((prev) => ({ ...prev, flights: !prev.flights }))
-									}
-								/>
-								<span>
-									{t.flights}
-									{selected.flights?.available &&
-									selected.flights.pricePerPersonEur !== null
-										? ` · ${formatEur(selected.flights.pricePerPersonEur, locale)}/p`
-										: ""}
-								</span>
-							</label>
+							{selected.skiPass?.available &&
+								cost?.skiPassPerPersonEur != null && (
+								<label className="flex items-center justify-between gap-2">
+									<span className="flex items-center gap-2">
+										<input
+											type="checkbox"
+											checked={toggles.skiPass}
+											onChange={() =>
+												setToggles((prev) => ({ ...prev, skiPass: !prev.skiPass }))
+											}
+										/>
+										<span>{t.skiPass}</span>
+									</span>
+									<span className="tabular-nums text-[#64748B]">
+										{`${formatEur(cost.skiPassPerPersonEur, locale)}/p`}
+									</span>
+								</label>
+							)}
 						</div>
-						{selected.originIata && selected.flights && (
-							<p className="mt-2 text-[12px] text-[#64748B]">
-								{selected.flights.available &&
-								selected.flights.pricePerPersonEur !== null
-									? `${formatEur(selected.flights.pricePerPersonEur, locale)}/p`
-									: t.directFlights}
-								{selected.flights.priceLevel
-									? ` · ${selected.flights.priceLevel}`
-									: ""}
-								{" · "}
-								<a
-									href={selected.flights.flightsUrl}
-									target="_blank"
-									rel="noreferrer"
-									className="text-[#3185FA]"
-								>
-									{t.directFlights}
-								</a>
-							</p>
-						)}
 						<div className="mt-3 flex flex-wrap gap-2">
 							<a
 								href={selected.transfer.bookingUrl}
@@ -570,6 +551,7 @@ export function TripPlanner({
 						</button>
 					</div>
 					<div className="alps-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-3">
+						<p className="text-[13.5px] leading-relaxed">{t.welcome}</p>
 						{defaultLoading && trips.length === 0 && (
 							<p className="text-[13px] text-[#64748B]">{t.loadingDefault}</p>
 						)}
@@ -657,7 +639,7 @@ export function TripPlanner({
 				</div>
 
 				<div className="hidden h-full flex-1 overflow-y-auto p-4 min-[960px]:block">
-					{rankingAndGrid}
+					{rankingAndGrid(true)}
 				</div>
 			</div>
 
@@ -676,7 +658,7 @@ export function TripPlanner({
 						<button className="text-[12px] text-[#64748B]">{t.close}</button>
 					</form>
 				</div>
-				{sheetOpen && rankingAndGrid}
+				{sheetOpen && rankingAndGrid(false)}
 			</dialog>
 
 			<dialog

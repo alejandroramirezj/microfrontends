@@ -7,6 +7,7 @@ export interface RankContext {
 	skillLevel?: SkillLevel;
 	priority?: "balanced" | "budget" | "short-transfer" | "apres-ski" | "powder";
 	previousOrder?: string[];
+	namedResorts?: string[];
 	lang: "es" | "en";
 }
 
@@ -24,12 +25,6 @@ export function livePerPersonTotal(trip: TripOptionCard): number | null {
 	}
 	if (trip.skiPass?.available && trip.skiPass.pricePerDayEur !== null) {
 		parts.push(trip.skiPass.pricePerDayEur * Math.max(1, trip.skiDays));
-	}
-	if (
-		trip.flights?.available &&
-		typeof trip.flights.pricePerPersonEur === "number"
-	) {
-		parts.push(trip.flights.pricePerPersonEur);
 	}
 	if (parts.length === 0) return null;
 	return money(parts.reduce((acc, n) => acc + n, 0));
@@ -66,6 +61,18 @@ function scoreTrip(trip: TripOptionCard, ctx: RankContext): number {
 	if (ctx.priority === "powder") score += Math.min(50, snow) * 2.2 + (trip.elevationM || 0) / 40;
 	if (ctx.priority === "budget") score -= price * 0.08;
 	if (trip.unavailable) score -= 400;
+	const named = (ctx.namedResorts ?? []).map((name) =>
+		name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""),
+	);
+	if (
+		named.some(
+			(name) =>
+				trip.resortName.toLowerCase().includes(name) ||
+				trip.resortId.includes(name.replace(/\s+/g, "-")),
+		)
+	) {
+		score += 220;
+	}
 	return score;
 }
 
@@ -104,16 +111,26 @@ function rankReason(
 	if (movedUp && (trip.transfer.durationMinutes || 999) <= 90) {
 		return isEn ? `Up: ${duration}` : `Sube: ${duration}`;
 	}
-	if (movedDown && ctx.skillLevel === "beginner") {
+	if (movedDown && ctx.skillLevel === "beginner" && profile.beginnerScore <= 1) {
 		return isEn ? "Down: tougher for beginners" : "Baja: más exigente para principiantes";
 	}
 	if (ctx.priority === "apres-ski" && (trip.apresSkiScore ?? 0) >= 3) {
 		return isEn ? "Strong après-ski and late snow" : "Après-ski fuerte y nieve tardía";
 	}
+	if (ctx.skillLevel === "beginner" && profile.beginnerScore >= 3) {
+		return isEn
+			? `Easy slopes for beginners · ${duration}`
+			: `Pistas fáciles para principiantes · ${duration}`;
+	}
+	if ((trip.elevationM || 0) >= 3000) {
+		return isEn
+			? `High-altitude snow · ${duration}`
+			: `Nieve de alta cota · ${duration}`;
+	}
 	if ((trip.transfer.durationMinutes || 999) <= 90) {
 		return isEn
-			? `Wide beginner runs + ${duration}`
-			: `Pistas cómodas + ${duration}`;
+			? `Short ${duration}`
+			: `${duration} corto`;
 	}
 	if ((trip.snow.snow7dCm ?? 0) > 0) {
 		return isEn
@@ -171,6 +188,9 @@ export function extractSkillLevel(query: string): SkillLevel | undefined {
 		if (mixed || (beginner && advanced)) return "mixed";
 	}
 	if (beginner) return "beginner";
+	if (/\b(easy slopes|pistas faciles|pistas fáciles|gentle slopes)\b/.test(norm)) {
+		return "beginner";
+	}
 	if (advanced) return "advanced";
 	if (/\b(intermediate|intermedio|intermedios)\b/.test(norm)) return "intermediate";
 	return undefined;
@@ -184,11 +204,10 @@ export function nextMissingVariable(state: {
 	arrivalAirport?: string;
 	startDate?: string;
 	endDate?: string;
-}): "group" | "skill" | "priority" | "origin" | "dates" | null {
+}): "group" | "skill" | "priority" | "dates" | null {
 	if (!state.groupSize) return "group";
 	if (!state.skillLevel) return "skill";
 	if (!state.startDate || !state.endDate) return "dates";
-	if (!state.origin) return "origin";
 	if (!state.priority || state.priority === "balanced") return "priority";
 	return null;
 }
@@ -202,11 +221,6 @@ export function gapFillQuestion(
 		return isEn
 			? "What is the group skill level — beginner, intermediate, advanced, or mixed?"
 			: "¿Cuál es el nivel del grupo: principiante, intermedio, avanzado o mixto?";
-	}
-	if (missing === "origin") {
-		return isEn
-			? "Which city or airport are you flying from?"
-			: "¿Desde qué ciudad o aeropuerto voláis?";
 	}
 	if (missing === "dates") {
 		return isEn
