@@ -34,6 +34,7 @@ import {
 import { apiError } from "./i18n";
 import { attachHonestTradeoffs } from "./tradeoffs";
 import { extractSkillLevel, rankTripOptions } from "./ranking";
+import { extractGroupSizeFromQuery } from "./groupSize";
 
 export interface ChatSharePayload {
 	dossierId: string;
@@ -288,6 +289,8 @@ export async function runChatPlanner(params: {
 		lang,
 		ai: env.AI,
 	});
+	const groupFromQuery = extractGroupSizeFromQuery(query);
+	if (groupFromQuery) extraction.tripState.groupSize = groupFromQuery;
 	const skillFromQuery = extractSkillLevel(query);
 	if (skillFromQuery) extraction.tripState.skillLevel = skillFromQuery;
 	else if (query.trim().split(/\s+/).length <= 6 && params.tripState.skillLevel) {

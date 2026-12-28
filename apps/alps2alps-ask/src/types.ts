@@ -90,6 +90,7 @@ export interface SkiPassQuote {
 	passName: string | null;
 	sourceUrl: string | null;
 	label: string;
+	dataset?: "firecrawl" | "escapor-2026-27";
 }
 
 export interface FlightsQuote {

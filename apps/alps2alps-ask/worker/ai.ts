@@ -19,6 +19,7 @@ import {
 	extractExplicitTripDates,
 	queryHasExplicitDatesOrDuration,
 } from "./tripDates";
+import { extractGroupSizeFromQuery } from "./groupSize";
 
 export type PlannerIntent =
 	| "compare_resorts"
@@ -162,15 +163,8 @@ function deterministicFallbackParse(
 	const namedResorts = extractNamedResortsFromQuery(query);
 	if (namedResorts.length > 0) nextState.namedResorts = namedResorts;
 
-	const paxMatch =
-		norm.match(/\b(\d{1,2})\s*(?:amigos|personas|pax|esquiadores|friends|people)\b/) ||
-		norm.match(/\bsomos\s*(\d{1,2})\b/) ||
-		norm.match(/\bwe are\s*(\d{1,2})\b/) ||
-		norm.match(/\bgroup of\s*(\d{1,2})\b/);
-	if (paxMatch) {
-		const n = Number.parseInt(paxMatch[1], 10);
-		if (n >= 1 && n <= 16) nextState.groupSize = n;
-	}
+	const parsedGroupSize = extractGroupSizeFromQuery(query);
+	if (parsedGroupSize) nextState.groupSize = parsedGroupSize;
 
 	const daysMatch = norm.match(/\b(\d{1,2})\s*(?:dias|noches|days|nights)\b/);
 	if (daysMatch) {

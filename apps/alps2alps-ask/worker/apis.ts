@@ -17,6 +17,10 @@ import {
 } from "./catalog.ts";
 import { slopeProfileFor } from "./slopes";
 import {
+	ESCAPOR_SKIPASS_SOURCE_URL,
+	lookupEscaporDayRate,
+} from "./skipassDataset";
+import {
 	type ProgressFn,
 	emitProgress,
 	formatEur,
@@ -103,6 +107,7 @@ export interface SkiPassQuote {
 	passName: string | null;
 	sourceUrl: string | null;
 	label: string;
+	dataset?: "firecrawl" | "escapor-2026-27";
 }
 
 export interface FlightsQuote {
@@ -1395,6 +1400,27 @@ function skiPassFromRecord(
 			lang === "en"
 				? `Ski pass (via Firecrawl${cached ? " · cache" : ""})`
 				: `Forfait (vía Firecrawl${cached ? " · caché" : ""})`,
+		dataset: "firecrawl",
+	};
+}
+
+function skiPassFromEscapor(
+	resort: AlpineResort,
+	lang: "es" | "en",
+): SkiPassQuote | null {
+	const hit = lookupEscaporDayRate(resort.id, resort.name);
+	if (!hit) return null;
+	return {
+		available: true,
+		cached: false,
+		pricePerDayEur: hit.pricePerDayEur,
+		passName: hit.passName,
+		sourceUrl: ESCAPOR_SKIPASS_SOURCE_URL,
+		label:
+			lang === "en"
+				? "Ski pass (Escapor 2026/27 day rate)"
+				: "Forfait (tarifa diaria Escapor 2026/27)",
+		dataset: "escapor-2026-27",
 	};
 }
 
@@ -1479,6 +1505,18 @@ export async function fetchSkiPassPrice(params: {
 		);
 	}
 
+	const escapor = skiPassFromEscapor(resort, lang);
+	if (escapor) {
+		await emitProgress(onProgress, {
+			provider: "firecrawl_skipass",
+			status: "done",
+			latencyMs: Date.now() - started,
+			resortId: resort.id,
+			message: `✓ ${formatEur(escapor.pricePerDayEur ?? 0, lang)}/${lang === "en" ? "day" : "día"} (Escapor 2026/27)`,
+		});
+		return escapor;
+	}
+
 	await emitProgress(onProgress, {
 		provider: "firecrawl_skipass",
 		status: apiKey?.trim() ? "cached" : "done",
@@ -1488,10 +1526,10 @@ export async function fetchSkiPassPrice(params: {
 			lang === "en"
 				? apiKey?.trim()
 					? "Ski-pass cache miss · refreshing in background"
-					: "Firecrawl key not set · ski pass skipped"
+					: "No verified 2026/27 ski-pass day rate"
 				: apiKey?.trim()
 					? "Forfait no cacheado · actualizando en segundo plano"
-					: "Sin clave Firecrawl · forfait omitido",
+					: "Sin tarifa verificada de forfait 2026/27",
 	});
 	return unavailableSkiPass(lang);
 }
