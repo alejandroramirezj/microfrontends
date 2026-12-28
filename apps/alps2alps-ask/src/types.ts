@@ -1,10 +1,14 @@
 export type PlannerIntent = "compare_resorts" | "compare_days" | "group_share";
 
+export type SkillLevel = "beginner" | "intermediate" | "advanced" | "mixed";
+
 export type ApiProvider =
 	| "alps2alps_booking"
 	| "alps2alps_rental"
 	| "snow"
-	| "firecrawl_skipass";
+	| "firecrawl_skipass"
+	| "flights"
+	| "stays";
 
 export type ApiStatus = "running" | "done" | "cached" | "error";
 
@@ -88,6 +92,34 @@ export interface SkiPassQuote {
 	label: string;
 }
 
+export interface FlightsQuote {
+	available: boolean;
+	cached: boolean;
+	pricePerPersonEur: number | null;
+	priceLevel: string | null;
+	flightsUrl: string;
+	label: string;
+}
+
+export interface AccommodationHit {
+	id: number;
+	name: string;
+	address: string;
+}
+
+export interface RentalShopHit {
+	id: number;
+	name: string;
+	address: string;
+}
+
+export interface CostToggles {
+	transfer: boolean;
+	rental: boolean;
+	skiPass: boolean;
+	flights: boolean;
+}
+
 export interface TripOptionCard {
 	resortId: string;
 	resortName: string;
@@ -96,7 +128,24 @@ export interface TripOptionCard {
 	highlight: string;
 	photoUrl?: string;
 	elevationM?: number;
+	minElevationM?: number;
+	maxElevationM?: number;
 	pisteKm?: number;
+	lifts?: number;
+	slopes?: {
+		greenKm: number;
+		blueKm: number;
+		redKm: number;
+		blackKm: number;
+	};
+	beginnerScore?: 1 | 2 | 3;
+	rank?: number;
+	rankReason?: string;
+	perPersonTotalEur?: number | null;
+	bookingResortId?: number | null;
+	rentalResortId?: number | null;
+	accommodations?: AccommodationHit[];
+	shops?: RentalShopHit[];
 	apresSkiSpots?: string[];
 	matchingEvent?: {
 		name: string;
@@ -144,6 +193,7 @@ export interface TripOptionCard {
 	snow: SnowData;
 	skiPass?: SkiPassQuote;
 	stayAndFlights: StayAndFlightsQuote;
+	flights?: FlightsQuote;
 	earlyFlightWarning: EarlyFlightWarning | null;
 }
 
@@ -190,6 +240,7 @@ export interface TripState {
 	nights?: number;
 	groupSize?: number;
 	priority?: "balanced" | "budget" | "short-transfer" | "apres-ski" | "powder";
+	skillLevel?: SkillLevel;
 	intent?: PlannerIntent;
 	namedResorts?: string[];
 	lastResortIds?: string[];

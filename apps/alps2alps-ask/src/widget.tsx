@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { Alps2AlpsAskWidget } from "./components/Alps2AlpsAskWidget";
+import { TripPlanner } from "./components/TripPlanner";
 import styles from "./index.css?inline";
 
 export interface MfeMountContext {
@@ -32,7 +32,7 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 	if (host) {
 		host.style.aspectRatio = "auto";
 		host.style.height = "auto";
-		host.style.maxHeight = "620px";
+		host.style.maxHeight = "none";
 	}
 
 	const p = ctx.props ?? {};
@@ -40,11 +40,10 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 	const root = createRoot(container);
 	root.render(
 		<StrictMode>
-			<Alps2AlpsAskWidget
+			<TripPlanner
 				embedded
 				apiBaseUrl={ctx.apiBaseUrl}
 				origin={p.origin}
-				theme={p.theme}
 				lang={p.lang}
 				prompt={p.prompt}
 			/>

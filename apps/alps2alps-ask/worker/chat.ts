@@ -24,6 +24,12 @@ import {
 } from "./resorts";
 import { apiError } from "./i18n";
 import { attachHonestTradeoffs } from "./tradeoffs";
+import {
+	extractSkillLevel,
+	gapFillQuestion,
+	nextMissingVariable,
+	rankTripOptions,
+} from "./ranking";
 
 export interface ChatSharePayload {
 	dossierId: string;
@@ -175,27 +181,30 @@ export async function runChatPlanner(params: {
 		lang,
 		ai: env.AI,
 	});
+	const skillFromQuery = extractSkillLevel(query);
+	if (skillFromQuery) extraction.tripState.skillLevel = skillFromQuery;
+	else if (params.tripState.skillLevel) {
+		extraction.tripState.skillLevel = params.tripState.skillLevel;
+	}
 
 	if (extraction.action !== "quote") {
-		return {
-			action: "clarify",
-			intent: extraction.intent,
-			message: extraction.clarifyReply,
-			recommendedId: null,
-			tripState: extraction.tripState,
-			trips: [],
-			dayComparison: null,
-			share: null,
-			quickReplies: extraction.quickReplies,
-			sessionId,
-		};
+		extraction.action = "quote";
+		extraction.tripState.arrivalAirport =
+			extraction.tripState.arrivalAirport || params.tripState.arrivalAirport || "GVA";
+		extraction.tripState.groupSize =
+			extraction.tripState.groupSize || params.tripState.groupSize || 4;
 	}
+
+	const missingBeforeDefaults = nextMissingVariable({
+		...params.tripState,
+		...extraction.tripState,
+	});
 
 	const startDate = extraction.tripState.startDate || "2027-03-13";
 	const endDate = extraction.tripState.endDate || "2027-03-17";
 	const nights = daysBetween(startDate, endDate);
 	const skiDays = Math.max(1, nights);
-	const groupSize = extraction.tripState.groupSize || 5;
+	const groupSize = extraction.tripState.groupSize || 4;
 	extraction.tripState.startDate = startDate;
 	extraction.tripState.endDate = endDate;
 	extraction.tripState.groupSize = groupSize;
@@ -287,6 +296,7 @@ export async function runChatPlanner(params: {
 			ctx,
 			ai: env.AI,
 			onProgress,
+			skillLevel: extraction.tripState.skillLevel,
 		});
 		const dayCards = attachHonestTradeoffs([card], lang);
 		return {
@@ -322,6 +332,7 @@ export async function runChatPlanner(params: {
 				ctx,
 				ai: env.AI,
 				onProgress,
+				skillLevel: extraction.tripState.skillLevel,
 			}),
 		),
 	);
@@ -342,6 +353,27 @@ export async function runChatPlanner(params: {
 		lang,
 		ai: env.AI,
 	});
+	ranked.rankedTrips = rankTripOptions(ranked.rankedTrips, {
+		skillLevel: extraction.tripState.skillLevel,
+		priority: extraction.tripState.priority,
+		previousOrder: params.tripState.lastResortIds,
+		lang,
+	});
+	ranked.recommendedId = ranked.rankedTrips[0]?.resortId ?? ranked.recommendedId;
+	const top = ranked.rankedTrips[0];
+	const runner = ranked.rankedTrips[1];
+	if (top) {
+		ranked.verdict =
+			lang === "en"
+				? `I'd start with **${top.resortName}**${runner ? ` and keep ${runner.resortName} as the backup` : ""}. ${top.rankReason || ""}`.trim()
+				: `Yo empezaría por **${top.resortName}**${runner ? ` y dejaría ${runner.resortName} como plan B` : ""}. ${top.rankReason || ""}`.trim();
+	}
+	if (missingBeforeDefaults) {
+		const ask = gapFillQuestion(missingBeforeDefaults, lang);
+		if (ask && !ranked.verdict.includes(ask)) {
+			ranked.verdict = `${ranked.verdict} ${ask}`.trim();
+		}
+	}
 
 	let share: ChatSharePayload | null = null;
 	let message = ranked.verdict;
@@ -396,10 +428,37 @@ export async function runChatPlanner(params: {
 		},
 		trips: ranked.rankedTrips,
 		dayComparison: null,
-		share,
+		share: null,
 		quickReplies: extraction.quickReplies,
 		sessionId,
 	};
+}
+
+export async function runDefaultPlan(params: {
+	lang: "es" | "en";
+	env: ChatEnv;
+	ctx: ExecutionContext;
+	onProgress?: ProgressFn;
+}): Promise<ChatResult> {
+	return runChatPlanner({
+		query:
+			params.lang === "en"
+				? "4 friends from Geneva, 4 days"
+				: "4 amigos desde Ginebra, 4 días",
+		lang: params.lang,
+		sessionId: "default-plan",
+		history: [],
+		tripState: {
+			arrivalAirport: "GVA",
+			groupSize: 4,
+			nights: 4,
+			priority: "balanced",
+		},
+		env: params.env,
+		ctx: params.ctx,
+		originBase: "",
+		onProgress: params.onProgress,
+	});
 }
 
 export function parseChatBody(body: {

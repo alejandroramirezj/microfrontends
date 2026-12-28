@@ -8,7 +8,7 @@
     "build": "vite build && vite build --config vite.widget.config.ts",
     "deploy": "npm run build && wrangler deploy",
     "types": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test worker/firecrawl.test.ts src/lib/disclosure.test.ts src/lib/snowStat.test.ts"
+    "test": "node --experimental-strip-types --test worker/firecrawl.test.ts worker/ranking.test.ts src/lib/disclosure.test.ts src/lib/snowStat.test.ts src/lib/cost.test.ts"
   },
   "dependencies": {
     "clsx": "^2.1.1",

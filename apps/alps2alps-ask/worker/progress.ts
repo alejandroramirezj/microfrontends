@@ -2,7 +2,9 @@ export type ApiProvider =
 	| "alps2alps_booking"
 	| "alps2alps_rental"
 	| "snow"
-	| "firecrawl_skipass";
+	| "firecrawl_skipass"
+	| "flights"
+	| "stays";
 
 export type ApiStatus = "running" | "done" | "cached" | "error";
 

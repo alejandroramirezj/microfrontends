@@ -1,9 +1,7 @@
-# Opcional: si configuras SERPAPI_API_KEY (o via `wrangler secret put SERPAPI_API_KEY`),
-# el Worker consulta vuelos y hoteles reales en Google Flights / Google Hotels con caché de 24h.
-# Si se deja vacío, muestra una estimación orientativa etiquetada + enlaces directos pre-rellenados.
+# Optional: SERPAPI_API_KEY (or `wrangler secret put SERPAPI_API_KEY`) enables
+# Google Flights quotes cached 24h in KV under flights:v1:{origin}:{dest}:{start}:{end}.
+# If the key is missing or SerpApi errors, the UI keeps a pre-filled Google Flights link.
 SERPAPI_API_KEY=
 
-# Opcional: FIRECRAWL_API_KEY (wrangler secret put FIRECRAWL_API_KEY) activa el scrape
-# v2 de precios de forfait y eventos, cacheados 7 días en KV. El chat lee solo KV y
-# nunca espera a Firecrawl. Un cron semanal (lunes 04:00 UTC) recalienta el catálogo.
+# Optional: FIRECRAWL_API_KEY is used only for ski-pass prices, cached in KV skipass:v1:*.
 FIRECRAWL_API_KEY=
