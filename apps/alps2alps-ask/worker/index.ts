@@ -10,11 +10,14 @@ import {
 	refreshResortEventsCache,
 	refreshSkiPassCache,
 	resolveArrivalAirportLive,
+	fetchAccommodations,
+	fetchRentalShops,
 } from "./apis";
 import {
 	createTripDossier,
 	parseChatBody,
 	runChatPlanner,
+	runDefaultPlan,
 } from "./chat";
 import type { ApiProgressEvent } from "./progress";
 import { RESORTS_CATALOG, findCatalogResort } from "./resorts";
@@ -129,6 +132,49 @@ export default {
 				},
 				{ headers: CORS_HEADERS },
 			);
+		}
+
+		if (pathname === "/api/plan/default" && request.method === "GET") {
+			const lang = langFromRequest(request, url);
+			const result = await runDefaultPlan({ lang, env, ctx });
+			return Response.json(result, {
+				headers: { ...CORS_HEADERS, "Cache-Control": "no-store" },
+			});
+		}
+
+		if (pathname === "/api/accommodations" && request.method === "GET") {
+			const resortId = Number.parseInt(url.searchParams.get("resort_id") || "", 10);
+			const q = (url.searchParams.get("q") || "Hotel").trim();
+			const lang = langFromRequest(request, url);
+			if (!Number.isFinite(resortId) || resortId <= 0 || q.length < 2) {
+				return Response.json(
+					{ error: apiError(lang, "missingQuoteParams") },
+					{ status: 400, headers: CORS_HEADERS },
+				);
+			}
+			const data = await fetchAccommodations({ resortId, query: q, ctx });
+			return Response.json(
+				{ data, total: data.length },
+				{ headers: { ...CORS_HEADERS, "Cache-Control": "no-store" } },
+			);
+		}
+
+		if (pathname === "/api/shops" && request.method === "GET") {
+			const rentalResortId = Number.parseInt(
+				url.searchParams.get("resort_id") || "",
+				10,
+			);
+			const lang = langFromRequest(request, url);
+			if (!Number.isFinite(rentalResortId) || rentalResortId <= 0) {
+				return Response.json(
+					{ error: apiError(lang, "missingQuoteParams") },
+					{ status: 400, headers: CORS_HEADERS },
+				);
+			}
+			const shops = await fetchRentalShops({ rentalResortId, ctx });
+			return Response.json(shops, {
+				headers: { ...CORS_HEADERS, "Cache-Control": "no-store" },
+			});
 		}
 
 		if (pathname === "/api/chat" && request.method === "POST") {
@@ -322,11 +368,6 @@ export default {
 					ok: refreshed.ok,
 					status: refreshed.status,
 					error: refreshed.error,
-					events: {
-						ok: refreshed.events?.ok ?? false,
-						count: refreshed.events?.count ?? 0,
-						error: refreshed.events?.error ?? null,
-					},
 				},
 				{
 					status: refreshed.ok ? 200 : refreshed.status >= 400 ? refreshed.status : 502,

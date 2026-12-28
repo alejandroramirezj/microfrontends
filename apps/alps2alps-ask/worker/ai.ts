@@ -38,6 +38,7 @@ export interface TripState {
 	nights?: number;
 	groupSize?: number;
 	priority?: TripPriority;
+	skillLevel?: "beginner" | "intermediate" | "advanced" | "mixed";
 	intent?: PlannerIntent;
 	namedResorts?: string[];
 	lastResortIds?: string[];
