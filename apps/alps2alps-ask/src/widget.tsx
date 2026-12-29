@@ -22,15 +22,24 @@ function hoistPropertyRules() {
 	document.head.appendChild(tag);
 }
 
+const WIDGET_STYLE_ATTR = "data-mfe-alps2alps-ask-css";
+
 export function mount(container: HTMLElement, ctx: MfeMountContext) {
 	hoistPropertyRules();
 
-	const styleTag = document.createElement("style");
-	styleTag.textContent = styles;
-	ctx.shadowRoot.appendChild(styleTag);
+	const shadowRoot = ctx.shadowRoot;
+	let styleTag = shadowRoot.querySelector(
+		`style[${WIDGET_STYLE_ATTR}]`,
+	) as HTMLStyleElement | null;
+	if (!styleTag) {
+		styleTag = document.createElement("style");
+		styleTag.setAttribute(WIDGET_STYLE_ATTR, "1");
+		styleTag.textContent = styles;
+		shadowRoot.appendChild(styleTag);
+	}
 	ensureMaplibreCss(container);
 
-	const host = ctx.shadowRoot.host as HTMLElement | null;
+	const host = shadowRoot.host as HTMLElement | null;
 	if (host) {
 		host.style.aspectRatio = "auto";
 		host.style.height = "auto";
@@ -51,8 +60,15 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 		</StrictMode>,
 	);
 
+	let unmounted = false;
 	return () => {
-		root.unmount();
-		styleTag.remove();
+		if (unmounted) return;
+		unmounted = true;
+		try {
+			root.unmount();
+		} catch {
+			// ignore double-unmount during rapid remounts
+		}
+		styleTag?.remove();
 	};
 }

@@ -1,5 +1,6 @@
 import { Map, setWorkerUrl } from "maplibre-gl";
 import maplibreCss from "maplibre-gl/dist/maplibre-gl.css?inline";
+import { ensureMaplibreWorkerWith } from "./mapWorker";
 
 export const OPENFREEMAP_STYLE = "https://tiles.openfreemap.org/styles/bright";
 export const TERRARIUM_TILES =
@@ -10,7 +11,6 @@ export const OPENSNOWMAP_ATTRIBUTION =
 	"© OpenSnowMap / OpenStreetMap";
 
 const CSS_ATTR = "data-alps-maplibre-css";
-let workerReady: Promise<void> | null = null;
 
 export function ensureMaplibreCss(node: Element) {
 	const root = node.getRootNode();
@@ -29,17 +29,11 @@ export function ensureMaplibreCss(node: Element) {
 	document.head.appendChild(style);
 }
 
-export function ensureMaplibreWorker(): Promise<void> {
-	if (!workerReady) {
-		workerReady = (async () => {
-			const moduleUrl = new URL(import.meta.url);
-			const workerHref = moduleUrl.pathname.includes("/assets/")
-				? new URL("../maplibre-gl-worker.mjs", moduleUrl).toString()
-				: new URL("./maplibre-gl-worker.mjs", moduleUrl).toString();
-			setWorkerUrl(workerHref);
-		})();
-	}
-	return workerReady;
+export function ensureMaplibreWorker(): Promise<string> {
+	return ensureMaplibreWorkerWith({
+		moduleHref: import.meta.url,
+		setWorkerUrl,
+	});
 }
 
 export function addAlpineTerrain(map: Map, exaggeration: number) {
