@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { TripPlanner } from "./components/TripPlanner";
 import styles from "./index.css?inline";
+import { ensureMaplibreCss } from "./lib/mapRuntime";
 
 export interface MfeMountContext {
 	apiBaseUrl: string;
@@ -27,6 +28,7 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 	const styleTag = document.createElement("style");
 	styleTag.textContent = styles;
 	ctx.shadowRoot.appendChild(styleTag);
+	ensureMaplibreCss(container);
 
 	const host = ctx.shadowRoot.host as HTMLElement | null;
 	if (host) {

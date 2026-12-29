@@ -22,6 +22,7 @@ import {
 import type { ApiProgressEvent } from "./progress";
 import { RESORTS_CATALOG, findCatalogResort } from "./resorts";
 import { apiError, langFromRequest, parseLang } from "./i18n";
+import { parseOptionalNumber, resolveTransferRoute } from "./route";
 import { attachHonestTradeoffs } from "./tradeoffs";
 
 export interface Env {
@@ -132,6 +133,44 @@ export default {
 				},
 				{ headers: CORS_HEADERS },
 			);
+		}
+
+		if (pathname === "/api/route" && request.method === "GET") {
+			const lang = langFromRequest(request, url);
+			const airport = (url.searchParams.get("airport") || "").trim();
+			const resort = (url.searchParams.get("resort") || "").trim();
+			if (!airport || !resort) {
+				return Response.json(
+					{ error: apiError(lang, "missingQuoteParams") },
+					{ status: 400, headers: CORS_HEADERS },
+				);
+			}
+			const route = await resolveTransferRoute({
+				airport,
+				resort,
+				airportLat: parseOptionalNumber(url.searchParams.get("airportLat")),
+				airportLon: parseOptionalNumber(url.searchParams.get("airportLon")),
+				resortLat: parseOptionalNumber(url.searchParams.get("resortLat")),
+				resortLon: parseOptionalNumber(url.searchParams.get("resortLon")),
+				durationMinutes: parseOptionalNumber(url.searchParams.get("duration")),
+				distanceKm: parseOptionalNumber(url.searchParams.get("distance")),
+				kv: env.ALPS2ALPS_TRIPS,
+				ctx,
+			});
+			if (!route) {
+				return Response.json(
+					{ error: apiError(lang, "resortNotFound") },
+					{ status: 404, headers: CORS_HEADERS },
+				);
+			}
+			return Response.json(route, {
+				headers: {
+					...CORS_HEADERS,
+					"Cache-Control": route.cached
+						? "public, max-age=86400"
+						: "public, max-age=300",
+				},
+			});
 		}
 
 		if (pathname === "/api/plan/default" && request.method === "GET") {

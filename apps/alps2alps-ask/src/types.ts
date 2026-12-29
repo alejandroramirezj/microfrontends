@@ -185,6 +185,10 @@ export interface TripOptionCard {
 	unavailable?: boolean;
 	airportName: string;
 	airportCode: string;
+	lat?: number;
+	lon?: number;
+	airportLat?: number;
+	airportLon?: number;
 	originLabel: string;
 	originIata: string;
 	startDate: string;

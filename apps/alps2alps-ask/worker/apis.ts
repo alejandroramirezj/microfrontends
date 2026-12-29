@@ -11,6 +11,7 @@ import {
 	youtubeWatchUrl,
 } from "./resorts";
 import {
+	gatewayAirportCoords,
 	liveResortFromCatalogHit,
 	matchLiveCatalogResort,
 	nearestGatewayAirport,
@@ -194,6 +195,10 @@ export interface TripOptionCard {
 	unavailable?: boolean;
 	airportName: string;
 	airportCode: string;
+	lat: number;
+	lon: number;
+	airportLat: number;
+	airportLon: number;
 	originLabel: string;
 	originIata: string;
 	startDate: string;
@@ -1933,6 +1938,12 @@ export async function buildTripOptionCard(params: {
 		unavailable,
 		airportName: airport?.name || resort.airportName,
 		airportCode: airport?.iata || resort.airportCode,
+		lat: resort.lat,
+		lon: resort.lon,
+		airportLat:
+			gatewayAirportCoords(airport?.iata || resort.airportCode)?.lat ?? 46.2381,
+		airportLon:
+			gatewayAirportCoords(airport?.iata || resort.airportCode)?.lon ?? 6.109,
 		originLabel: originInfo.label,
 		originIata: originInfo.iata,
 		startDate,

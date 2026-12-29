@@ -5,14 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port 5185",
-    "build": "vite build && vite build --config vite.widget.config.ts",
+    "build": "vite build && vite build --config vite.widget.config.ts && cp ../../node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs dist/maplibre-gl-worker.mjs",
     "deploy": "npm run build && wrangler deploy",
     "types": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test worker/firecrawl.test.ts worker/ranking.test.ts worker/catalog.test.ts worker/skipassDataset.test.ts worker/groupSize.test.ts src/lib/disclosure.test.ts src/lib/snowStat.test.ts src/lib/cost.test.ts src/lib/sanitize.test.ts"
+    "test": "node --experimental-strip-types --test worker/firecrawl.test.ts worker/ranking.test.ts worker/catalog.test.ts worker/skipassDataset.test.ts worker/groupSize.test.ts worker/route.test.ts src/lib/disclosure.test.ts src/lib/snowStat.test.ts src/lib/cost.test.ts src/lib/sanitize.test.ts"
   },
   "dependencies": {
     "clsx": "^2.1.1",
     "lucide-react": "^0.511.0",
+    "maplibre-gl": "^6.23.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "tailwind-merge": "^3.3.0"

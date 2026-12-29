@@ -23,6 +23,8 @@ import type {
 	TripOptionCard,
 	TripState,
 } from "../types";
+import { PistesMapCard } from "./PistesMapCard";
+import { TransferMapCard } from "./TransferMapCard";
 
 export interface TripPlannerProps {
 	apiBaseUrl?: string;
@@ -46,16 +48,20 @@ function renderBold(text: string): ReactNode {
 	});
 }
 
-function fitLabel(score: number, lang: "es" | "en"): string {
-	if (score >= 3) return lang === "en" ? "Strong" : "Alto";
-	if (score >= 2) return lang === "en" ? "Good" : "Bueno";
-	return lang === "en" ? "Limited" : "Limitado";
-}
-
-function transferFit(minutes: number): 1 | 2 | 3 {
-	if (minutes <= 90) return 3;
-	if (minutes <= 150) return 2;
-	return 1;
+function useWideLayout() {
+	const [wide, setWide] = useState(() =>
+		typeof window !== "undefined"
+			? window.matchMedia("(min-width: 960px)").matches
+			: true,
+	);
+	useEffect(() => {
+		const media = window.matchMedia("(min-width: 960px)");
+		const sync = () => setWide(media.matches);
+		sync();
+		media.addEventListener("change", sync);
+		return () => media.removeEventListener("change", sync);
+	}, []);
+	return wide;
 }
 
 export function TripPlanner({
@@ -92,6 +98,7 @@ export function TripPlanner({
 	const tripStateRef = useRef(tripState);
 	tripStateRef.current = tripState;
 	const initialPromptSentRef = useRef<string | null>(null);
+	const wideLayout = useWideLayout();
 
 	const selected = useMemo(
 		() => trips.find((trip) => trip.resortId === selectedId) || trips[0] || null,
@@ -221,17 +228,8 @@ export function TripPlanner({
 	const snowStat = selected
 		? freshSnowForecastStat(selected.snow.snow7dCm, locale)
 		: null;
-	const slopeMax = selected?.slopes
-		? Math.max(
-				selected.slopes.greenKm,
-				selected.slopes.blueKm,
-				selected.slopes.redKm,
-				selected.slopes.blackKm,
-				1,
-			)
-		: 1;
 
-	const rankingAndGrid = (showRankingHeading: boolean) => (
+	const rankingAndGrid = (showRankingHeading: boolean, mountMaps: boolean) => (
 		<div className="flex min-h-0 flex-1 flex-col gap-3">
 			<div>
 				{showRankingHeading && (
@@ -275,7 +273,7 @@ export function TripPlanner({
 			</div>
 
 			{selected && (
-				<div className="grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-2">
+				<div className="grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-2 md:grid-rows-2">
 					<section className="flex h-full flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white">
 						<p className="px-3 pt-3 text-[11px] font-semibold tracking-[0.08em] text-[#64748B]">
 							{t.resort}
@@ -283,7 +281,7 @@ export function TripPlanner({
 						<img
 							src={selected.photoUrl}
 							alt=""
-							className="mt-2 h-36 w-full object-cover"
+							className="mt-2 h-24 w-full object-cover"
 						/>
 						<div className="space-y-1 p-3">
 							<p className="text-[16px] font-semibold text-[#0F172A]">
@@ -426,66 +424,32 @@ export function TripPlanner({
 							)}
 					</section>
 
-					<section className="rounded-2xl border border-[#E2E8F0] bg-white p-3 md:col-span-2">
-						<p className="text-[11px] font-semibold tracking-[0.08em] text-[#64748B]">
-							{t.slopes}
-						</p>
-						<p className="mt-2 text-[13px] text-[#0F172A]">
-							{selected.pisteKm} {t.km}
-							{selected.lifts ? ` · ${selected.lifts} ${t.lifts}` : ""}
-						</p>
-						<div className="mt-3 space-y-2">
-							{(
-								[
-									[t.green, selected.slopes?.greenKm ?? 0, "#22C55E"],
-									[t.blue, selected.slopes?.blueKm ?? 0, "#3185FA"],
-									[t.red, selected.slopes?.redKm ?? 0, "#EF4444"],
-									[t.black, selected.slopes?.blackKm ?? 0, "#0F172A"],
-								] as const
-							).map(([label, km, color]) => (
-								<div key={label}>
-									<div className="mb-1 flex justify-between text-[11px] text-[#64748B]">
-										<span>{label}</span>
-										<span>
-											{km} {t.km}
-										</span>
-									</div>
-									<div className="h-2 rounded-full bg-[#F1F5F9]">
-										<div
-											className="h-2 rounded-full"
-											style={{
-												width: `${Math.max(6, (km / slopeMax) * 100)}%`,
-												background: color,
-											}}
-										/>
-									</div>
-								</div>
-							))}
-						</div>
-						<div className="mt-3 grid grid-cols-3 gap-2 text-center text-[11px]">
-							<div className="rounded-xl bg-[#F8FAFC] p-2">
-								<p className="text-[#64748B]">{t.beginners}</p>
-								<p className="font-semibold text-[#0F172A]">
-									{fitLabel(selected.beginnerScore ?? 2, locale)}
-								</p>
-							</div>
-							<div className="rounded-xl bg-[#F8FAFC] p-2">
-								<p className="text-[#64748B]">{t.apres}</p>
-								<p className="font-semibold text-[#0F172A]">
-									{fitLabel(selected.apresSkiScore ?? 2, locale)}
-								</p>
-							</div>
-							<div className="rounded-xl bg-[#F8FAFC] p-2">
-								<p className="text-[#64748B]">{t.transferFit}</p>
-								<p className="font-semibold text-[#0F172A]">
-									{fitLabel(
-										transferFit(selected.transfer.durationMinutes),
-										locale,
-									)}
-								</p>
-							</div>
-						</div>
-					</section>
+					{mountMaps && (
+						<TransferMapCard
+							trip={selected}
+							apiBaseUrl={base}
+							title={t.transferMap}
+							minutesLabel={t.minutes}
+							kmLabel={t.km}
+							loadingLabel={t.routeLoading}
+						/>
+					)}
+					{mountMaps && (
+						<PistesMapCard
+							trip={selected}
+							lang={locale}
+							title={t.pistesMap}
+							kmLabel={t.km}
+							liftsLabel={t.lifts}
+							green={t.green}
+							blue={t.blue}
+							red={t.red}
+							black={t.black}
+							beginners={t.beginners}
+							apres={t.apres}
+							transferFitLabel={t.transferFit}
+						/>
+					)}
 				</div>
 			)}
 		</div>
@@ -595,8 +559,8 @@ export function TripPlanner({
 					</form>
 				</div>
 
-				<div className="hidden h-full flex-1 overflow-y-auto p-4 min-[960px]:block">
-					{rankingAndGrid(true)}
+				<div className="hidden h-full flex-1 flex-col overflow-hidden p-4 min-[960px]:flex">
+					{rankingAndGrid(true, wideLayout)}
 				</div>
 			</div>
 
@@ -604,7 +568,7 @@ export function TripPlanner({
 				ref={sheetRef}
 				aria-labelledby="sheet-title"
 				closedby="any"
-				className="m-0 mt-auto w-full max-w-none rounded-t-3xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 min-[960px]:hidden"
+				className="m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-3xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 min-[960px]:hidden"
 				onClose={() => setSheetOpen(false)}
 			>
 				<div className="mb-3 flex items-center justify-between">
@@ -615,7 +579,7 @@ export function TripPlanner({
 						<button className="text-[12px] text-[#64748B]">{t.close}</button>
 					</form>
 				</div>
-				{sheetOpen && rankingAndGrid(false)}
+				{sheetOpen && rankingAndGrid(false, !wideLayout)}
 			</dialog>
 
 			<dialog
