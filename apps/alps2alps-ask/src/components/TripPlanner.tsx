@@ -24,6 +24,7 @@ import type {
 	TripState,
 } from "../types";
 import { PistesMapCard } from "./PistesMapCard";
+import { ResortGalleryCard } from "./ResortGalleryCard";
 import { TransferMapCard } from "./TransferMapCard";
 
 export interface TripPlannerProps {
@@ -274,40 +275,22 @@ export function TripPlanner({
 
 			{selected && (
 				<div className="grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-2 md:grid-rows-2">
-					<section className="flex h-full flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white">
-						<p className="px-3 pt-3 text-[11px] font-semibold tracking-[0.08em] text-[#64748B]">
-							{t.resort}
-						</p>
-						<img
-							src={selected.photoUrl}
-							alt=""
-							className="mt-2 h-24 w-full object-cover"
-						/>
-						<div className="space-y-1 p-3">
-							<p className="text-[16px] font-semibold text-[#0F172A]">
-								{selected.resortName}
-							</p>
-							<p className="text-[12px] text-[#64748B]">
-								{selected.minElevationM}–{selected.maxElevationM} m
-							</p>
-							<p className="text-[12px] text-[#0F172A]">
-								{selected.transfer.distanceKm
-									? `${Math.round(selected.transfer.distanceKm)} km · `
-									: ""}
-								{selected.transfer.durationMinutes} min · {selected.airportCode}
-							</p>
-							{snowStat && (
-								<p className="text-[12px] text-[#0F172A]">{snowStat}</p>
-							)}
-							<button
-								type="button"
-								onClick={openMedia}
-								className="mt-2 h-9 rounded-full border border-[#E2E8F0] px-3 text-[12px] font-medium text-[#0F172A]"
-							>
-								{t.viewVideo}
-							</button>
-						</div>
-					</section>
+					<ResortGalleryCard
+						trip={selected}
+						title={t.resort}
+						snowStat={snowStat}
+						labels={{
+							prev: t.galleryPrev,
+							next: t.galleryNext,
+							resort: t.slideResort,
+							pistes: t.slidePistes,
+							apres: t.slideApres,
+							webcam: t.slideWebcam,
+							liveView: t.liveView,
+							playVideo: t.playVideo,
+							km: t.km,
+						}}
+					/>
 
 					<section className="rounded-2xl border border-[#E2E8F0] bg-white p-3">
 						<p className="text-[11px] font-semibold tracking-[0.08em] text-[#64748B]">
@@ -432,6 +415,7 @@ export function TripPlanner({
 							minutesLabel={t.minutes}
 							kmLabel={t.km}
 							loadingLabel={t.routeLoading}
+							fromAirportLabel={t.fromAirport}
 						/>
 					)}
 					{mountMaps && (

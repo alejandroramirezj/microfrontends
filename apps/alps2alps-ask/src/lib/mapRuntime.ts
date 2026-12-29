@@ -1,7 +1,7 @@
 import { Map, setWorkerUrl } from "maplibre-gl";
 import maplibreCss from "maplibre-gl/dist/maplibre-gl.css?inline";
 
-export const OPENFREEMAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
+export const OPENFREEMAP_STYLE = "https://tiles.openfreemap.org/styles/bright";
 export const TERRARIUM_TILES =
 	"https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
 export const OPENSNOWMAP_TILES =

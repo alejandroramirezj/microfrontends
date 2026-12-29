@@ -1,4 +1,4 @@
-import { Map, Marker } from "maplibre-gl";
+import { LngLatBounds, Map, Marker } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import {
 	OPENFREEMAP_STYLE,
@@ -71,10 +71,10 @@ export function PistesMapCard({
 				container: containerRef.current,
 				style: OPENFREEMAP_STYLE,
 				center: [trip.lon ?? 6.87, trip.lat ?? 45.92],
-				zoom: 13,
-				pitch: 52,
-				bearing: -22,
-				attributionControl: { compact: true },
+				zoom: 12.1,
+				pitch: 47,
+				bearing: -16,
+				attributionControl: false,
 				canvasContextAttributes: { preserveDrawingBuffer: true },
 			});
 			mapRef.current = map;
@@ -93,7 +93,7 @@ export function PistesMapCard({
 					id: "opensnow-pistes",
 					type: "raster",
 					source: "opensnow-pistes",
-					paint: { "raster-opacity": 0.96 },
+					paint: { "raster-opacity": 1 },
 				});
 				setReady(true);
 				map.resize();
@@ -124,14 +124,17 @@ export function PistesMapCard({
 		})
 			.setLngLat([lon, lat])
 			.addTo(map);
-		map.flyTo({
-			center: [lon, lat],
-			zoom: 13,
-			pitch: 52,
-			bearing: -22,
-			duration: 1100,
-			essential: true,
-		});
+		const span = 0.034;
+		map.fitBounds(
+			new LngLatBounds([lon - span, lat - span], [lon + span, lat + span]),
+			{
+				padding: 18,
+				pitch: 48,
+				bearing: -16,
+				duration: 1100,
+				maxZoom: 12.2,
+			},
+		);
 		map.resize();
 	}, [ready, trip.lat, trip.lon, trip.resortName]);
 
@@ -158,7 +161,7 @@ export function PistesMapCard({
 			<p className="px-3 pt-3 text-[11px] font-semibold tracking-[0.08em] text-[#64748B]">
 				{title}
 			</p>
-			<div className="relative mt-2 min-h-[132px] flex-1">
+			<div className="relative mt-2 min-h-[168px] flex-[1_1_46%]">
 				<div ref={containerRef} className="absolute inset-0 h-full w-full" />
 			</div>
 			<div className="shrink-0 space-y-1.5 p-3">

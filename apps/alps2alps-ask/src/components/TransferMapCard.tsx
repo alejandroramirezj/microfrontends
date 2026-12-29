@@ -8,6 +8,7 @@ import {
 	makePin,
 	observeMapResize,
 } from "../lib/mapRuntime";
+import { formatTravelDuration, shortAirportName } from "../lib/duration";
 import type { TripOptionCard } from "../types";
 
 interface TransferRoutePayload {
@@ -26,6 +27,7 @@ export interface TransferMapCardProps {
 	minutesLabel: string;
 	kmLabel: string;
 	loadingLabel: string;
+	fromAirportLabel: string;
 }
 
 export function TransferMapCard({
@@ -35,6 +37,7 @@ export function TransferMapCard({
 	minutesLabel,
 	kmLabel,
 	loadingLabel,
+	fromAirportLabel,
 }: TransferMapCardProps) {
 	const containerRef = useRef<HTMLDivElement | null>(null);
 	const mapRef = useRef<Map | null>(null);
@@ -59,7 +62,7 @@ export function TransferMapCard({
 				zoom: 8.2,
 				pitch: 45,
 				bearing: -18,
-				attributionControl: { compact: true },
+				attributionControl: false,
 				cooperativeGestures: false,
 				canvasContextAttributes: { preserveDrawingBuffer: true },
 			});
@@ -197,7 +200,7 @@ export function TransferMapCard({
 			),
 		);
 		map.fitBounds(bounds, {
-			padding: 42,
+			padding: { top: 44, bottom: 44, left: 72, right: 64 },
 			pitch: 45,
 			duration: 900,
 			maxZoom: 10.4,
@@ -207,7 +210,9 @@ export function TransferMapCard({
 
 	const minutes = route?.durationMinutes ?? trip.transfer.durationMinutes;
 	const km = route?.distanceKm ?? trip.transfer.distanceKm;
-	const airportLabel = `${trip.airportCode} · ${trip.airportName.replace(/ Airport$/i, "")}`;
+	const airportPlace = shortAirportName(trip.airportName) || trip.airportCode;
+	const durationText =
+		typeof minutes === "number" ? formatTravelDuration(minutes) : "";
 
 	return (
 		<section
@@ -223,9 +228,9 @@ export function TransferMapCard({
 					<div className="rounded-full border border-white/15 bg-black/65 px-3 py-1.5 text-[11px] font-medium text-white backdrop-blur-md">
 						{route || minutes ? (
 							<>
-								{minutes} {minutesLabel}
+								{durationText || `${minutes} ${minutesLabel}`}
 								{km ? ` · ${Math.round(km)} ${kmLabel}` : ""}
-								{` · ${airportLabel}`}
+								{` · ${fromAirportLabel} ${airportPlace}`}
 							</>
 						) : (
 							loadingLabel
