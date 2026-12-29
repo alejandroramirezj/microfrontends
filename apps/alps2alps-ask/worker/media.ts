@@ -1,11 +1,12 @@
 const WIKIMEDIA_UA = "Alps2AlpsAsk/1.0 (https://alps2alps.com)";
 const MEDIA_TTL_SECONDS = 14 * 24 * 3600;
 const MIN_WIDTH = 600;
+const MAX_ASPECT_RATIO = 2.6;
 const TARGET_PHOTO_COUNT = 4;
 
 const ALLOWED_MIMES = new Set(["image/jpeg", "image/webp"]);
 
-const EXCLUDED_FILENAME_TOKENS = [
+const EXCLUDED_NON_PHOTO_TOKENS = [
 	"map",
 	"logo",
 	"coat",
@@ -21,6 +22,80 @@ const EXCLUDED_FILENAME_TOKENS = [
 	"karte",
 	"pos",
 	"carte",
+] as const;
+
+const EXCLUDED_SUMMER_OR_URBAN_TOKENS = [
+	"sommer",
+	"summer",
+	"herbst",
+	"autumn",
+	"frühling",
+	"fruehling",
+	"spring",
+	"blumen",
+	"flowers",
+	"wiese",
+	"meadow",
+	"wandern",
+	"hiking",
+	"radweg",
+	"bike",
+	"haus",
+	"house",
+	"kirche",
+	"church",
+	"kapelle",
+	"chapel",
+	"bahnhof",
+	"rathaus",
+	"museum",
+	"friedhof",
+	"cemetery",
+	"denkmal",
+	"statue",
+	"plaque",
+	"schild",
+	"fassade",
+	"facade",
+	"taxis",
+	"strasse",
+	"straße",
+] as const;
+
+const STRONG_WINTER_SKI_TOKENS = [
+	"ski",
+	"piste",
+	"snow",
+	"schnee",
+	"neige",
+	"winter",
+	"hiver",
+	"skigebiet",
+	"skifahren",
+	"glacier",
+	"gletscher",
+	"powder",
+	"snowboard",
+] as const;
+
+const ALPINE_LIFT_TOKENS = [
+	"gondola",
+	"seilbahn",
+	"sesselbahn",
+	"chairlift",
+	"telecabine",
+	"télécabine",
+	"bergbahn",
+	"cablecar",
+	"lift",
+	"panorama",
+	"alps",
+	"alpen",
+	"alpes",
+	"gipfel",
+	"summit",
+	"peak",
+	"mont",
 ] as const;
 
 export interface ResortPhoto {
@@ -85,10 +160,10 @@ export function slugifyMediaKey(input: string): string {
 }
 
 export function mediaCacheKey(slug: string): string {
-	return `media:v1:${slugifyMediaKey(slug) || "resort"}`;
+	return `media:v2:${slugifyMediaKey(slug) || "resort"}`;
 }
 
-export function hasExcludedFilenameToken(filenameOrUrl: string): boolean {
+function decodeBaseName(filenameOrUrl: string): string {
 	const decoded = (() => {
 		try {
 			return decodeURIComponent(filenameOrUrl);
@@ -96,16 +171,53 @@ export function hasExcludedFilenameToken(filenameOrUrl: string): boolean {
 			return filenameOrUrl;
 		}
 	})().toLowerCase();
+	return decoded.split("?")[0].split("/").pop() || decoded;
+}
 
-	// Split on non-alphanumeric boundaries AND also check substring for obvious tokens
-	const base = decoded.split("/").pop() || decoded;
-	return EXCLUDED_FILENAME_TOKENS.some((token) => {
-		if (token === "pos" || token === "plan" || token === "map") {
-			// Match as token or separated by _, -, ., space, or digits (e.g. map_, _pos, locator_map, piste_plan)
-			return new RegExp(`(^|[^a-z])${token}([^a-z]|$)`).test(base) || base.includes(`${token}.`);
+export function hasExcludedFilenameToken(filenameOrUrl: string): boolean {
+	const base = decodeBaseName(filenameOrUrl);
+	const boundaryOnly = new Set(["pos", "plan", "map", "haus", "house", "bike"]);
+
+	for (const token of [
+		...EXCLUDED_NON_PHOTO_TOKENS,
+		...EXCLUDED_SUMMER_OR_URBAN_TOKENS,
+	]) {
+		if (boundaryOnly.has(token)) {
+			if (
+				new RegExp(`(^|[^a-z])${token}([^a-z]|$)`).test(base) ||
+				base.includes(`${token}.`)
+			) {
+				return true;
+			}
+			continue;
 		}
-		return base.includes(token);
-	});
+		if (base.includes(token)) return true;
+	}
+	return false;
+}
+
+export function scoreWinterSkiPhoto(photo: {
+	url: string;
+	title?: string;
+	width: number;
+	height: number;
+	source?: "wikipedia" | "wikimedia";
+}): number {
+	const haystack = `${decodeBaseName(photo.url)} ${(photo.title || "").toLowerCase()}`;
+	let score = 0;
+
+	for (const token of STRONG_WINTER_SKI_TOKENS) {
+		if (haystack.includes(token)) score += 5;
+	}
+	for (const token of ALPINE_LIFT_TOKENS) {
+		if (haystack.includes(token)) score += 3;
+	}
+
+	const ratio = photo.height > 0 ? photo.width / photo.height : 0;
+	if (ratio >= 1.2 && ratio <= 2.0) score += 2;
+	if (photo.width >= 1000) score += 1;
+
+	return score;
 }
 
 export function inferMimeFromUrl(url: string): string | null {
@@ -136,6 +248,7 @@ export function isValidResortPhoto(candidate: {
 	if (!Number.isFinite(width) || !Number.isFinite(height)) return false;
 	if (width < MIN_WIDTH || height <= 0) return false;
 	if (width < height) return false;
+	if (width / height > MAX_ASPECT_RATIO) return false;
 
 	if (hasExcludedFilenameToken(url)) return false;
 	if (candidate.title && hasExcludedFilenameToken(candidate.title)) return false;
@@ -222,7 +335,7 @@ async function fetchWikipediaSummaryPhoto(
 	resort: string,
 	fetchImpl: typeof fetch,
 ): Promise<ResortPhoto | null> {
-	const titles = [resort, `${resort} (ski resort)`];
+	const titles = [`${resort} (ski resort)`, resort];
 	for (const title of titles) {
 		try {
 			const res = await fetchImpl(
@@ -254,7 +367,7 @@ async function fetchCommonsSearchPhotos(
 		generator: "search",
 		gsrsearch: query,
 		gsrnamespace: "6",
-		gsrlimit: "20",
+		gsrlimit: "24",
 		prop: "imageinfo",
 		iiprop: "url|size|mime",
 		iiurlwidth: "1000",
@@ -280,7 +393,6 @@ async function fetchCommonsSearchPhotos(
 }
 
 function normalizePhotoDedupeKey(url: string): string {
-	// Normalize Wikimedia thumb URLs and original URLs to their underlying filename
 	const match = url.match(/\/([^/?#]+\.(?:jpe?g|webp))(?:\?|$)/i);
 	if (match) {
 		return decodeURIComponent(match[1])
@@ -324,54 +436,58 @@ export async function resolveResortMedia(params: {
 		}
 	}
 
-	const photos: ResortPhoto[] = [];
+	const candidates: ResortPhoto[] = [];
 	const seen = new Set<string>();
-	const addPhotos = (items: ResortPhoto[]) => {
+	const collect = (items: ResortPhoto[]) => {
 		for (const item of items) {
-			if (photos.length >= TARGET_PHOTO_COUNT) break;
 			const key = normalizePhotoDedupeKey(item.url);
 			if (seen.has(key)) continue;
 			seen.add(key);
-			photos.push(item);
+			candidates.push(item);
 		}
 	};
 
-	// Query Wikipedia summary and primary Wikimedia Commons search in parallel
-	const [wikiPhoto, skiPhotos] = await Promise.all([
+	const [winterSkiPhotos, snowPistePhotos, wikiPhoto] = await Promise.all([
+		fetchCommonsSearchPhotos(`${resort} ski winter`, fetchImpl),
+		fetchCommonsSearchPhotos(`${resort} ski piste snow`, fetchImpl),
 		fetchWikipediaSummaryPhoto(resort, fetchImpl),
-		fetchCommonsSearchPhotos(`${resort} ski`, fetchImpl),
 	]);
 
-	if (wikiPhoto) addPhotos([wikiPhoto]);
-	addPhotos(skiPhotos);
+	collect(winterSkiPhotos);
+	collect(snowPistePhotos);
+	if (wikiPhoto) collect([wikiPhoto]);
 
-	// Fallback queries if we still have fewer than 3 distinct photos
-	if (photos.length < 3) {
-		const alpsPhotos = await fetchCommonsSearchPhotos(
-			`${resort} Alps`,
+	if (candidates.length < 3) {
+		const fallbackAlps = await fetchCommonsSearchPhotos(
+			`${resort} winter Alps`,
 			fetchImpl,
 		);
-		addPhotos(alpsPhotos);
+		collect(fallbackAlps);
 	}
 
-	if (photos.length < 3 && country) {
-		const countryPhotos = await fetchCommonsSearchPhotos(
-			`${resort} ${country}`,
+	if (candidates.length < 3) {
+		const fallbackSki = await fetchCommonsSearchPhotos(
+			`${resort} ski`,
 			fetchImpl,
 		);
-		addPhotos(countryPhotos);
+		collect(fallbackSki);
 	}
 
-	if (photos.length < 3) {
-		const plainPhotos = await fetchCommonsSearchPhotos(resort, fetchImpl);
-		addPhotos(plainPhotos);
+	if (candidates.length < 3 && country) {
+		const fallbackCountry = await fetchCommonsSearchPhotos(
+			`${resort} ${country} winter`,
+			fetchImpl,
+		);
+		collect(fallbackCountry);
 	}
+
+	candidates.sort((a, b) => scoreWinterSkiPhoto(b) - scoreWinterSkiPhoto(a));
 
 	const payload: ResortMediaPayload = {
 		slug,
 		resort,
 		country,
-		photos: photos.slice(0, TARGET_PHOTO_COUNT),
+		photos: candidates.slice(0, TARGET_PHOTO_COUNT),
 		cached: false,
 	};
 

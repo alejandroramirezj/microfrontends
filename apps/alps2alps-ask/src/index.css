@@ -50,8 +50,13 @@ dialog::backdrop {
 
 .alps-gallery {
 	overscroll-behavior-x: contain;
-	scrollbar-width: thin;
+	scrollbar-width: none;
+	-ms-overflow-style: none;
 	touch-action: manipulation;
+}
+
+.alps-gallery::-webkit-scrollbar {
+	display: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -74,6 +79,7 @@ dialog::backdrop {
 	border-radius: 9999px;
 	border: 2px solid #ffffff;
 	background: #3185fa;
+	box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
 }
 
 .alps-map-pin[data-tone="airport"] .alps-map-pin-dot {
@@ -88,17 +94,18 @@ dialog::backdrop {
 }
 
 .alps-map-pin-label {
-	max-width: 148px;
+	max-width: 156px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	border-radius: 9999px;
-	background: rgba(15, 23, 42, 0.82);
-	padding: 2px 7px;
+	background: rgba(15, 23, 42, 0.88);
+	padding: 2px 8px;
 	color: #ffffff;
 	font-size: 10px;
 	font-weight: 600;
-	line-height: 1.3;
+	line-height: 1.35;
+	box-shadow: 0 2px 8px rgba(15, 23, 42, 0.2);
 }
 
 .maplibregl-ctrl-attrib {
@@ -107,11 +114,4 @@ dialog::backdrop {
 
 .maplibregl-canvas {
 	outline: none;
-}
-
-@media (prefers-color-scheme: dark) {
-	.alps-map-pin-label {
-		background: rgba(248, 250, 252, 0.9);
-		color: #0f172a;
-	}
 }

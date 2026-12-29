@@ -1,5 +1,7 @@
-import { ChevronLeft, ChevronRight, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight, Play, Snowflake } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { formatCountryBadge } from "../lib/country";
+import { formatTravelDuration } from "../lib/duration";
 import {
 	fetchResortPhotos,
 	galleryPhotoSet,
@@ -8,7 +10,7 @@ import {
 import { youtubeEmbedUrl, youtubeThumbUrl } from "../lib/youtube";
 import type { TripOptionCard } from "../types";
 
-type SlideKind = "resort" | "pistes" | "apres" | "webcam";
+type SlideKind = "resort" | "pistes" | "apres";
 
 interface GallerySlide {
 	id: string;
@@ -20,7 +22,6 @@ interface GallerySlide {
 export interface ResortGalleryCardProps {
 	trip: TripOptionCard;
 	apiBaseUrl: string;
-	title: string;
 	snowStat: string | null;
 	labels: {
 		prev: string;
@@ -28,24 +29,22 @@ export interface ResortGalleryCardProps {
 		resort: string;
 		pistes: string;
 		apres: string;
-		webcam: string;
-		liveView: string;
 		playVideo: string;
 		km: string;
+		pistesLabel: string;
+		fromAirport: string;
 	};
 }
 
 function kindLabel(kind: SlideKind, labels: ResortGalleryCardProps["labels"]) {
 	if (kind === "pistes") return labels.pistes;
 	if (kind === "apres") return labels.apres;
-	if (kind === "webcam") return labels.webcam;
 	return labels.resort;
 }
 
 export function ResortGalleryCard({
 	trip,
 	apiBaseUrl,
-	title,
 	snowStat,
 	labels,
 }: ResortGalleryCardProps) {
@@ -116,13 +115,6 @@ export function ResortGalleryCard({
 				videoId,
 			});
 		}
-		if (photos.length > 0) {
-			next.push({
-				id: `${trip.resortId}-webcam`,
-				kind: "webcam",
-				image: photos[photos.length - 1] || photos[0],
-			});
-		}
 		return next;
 	}, [
 		failedUrls,
@@ -139,7 +131,11 @@ export function ResortGalleryCard({
 		if (!track || slides.length === 0) return;
 		const clamped = (nextIndex + slides.length) % slides.length;
 		const slide = track.children[clamped] as HTMLElement | undefined;
-		slide?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
+		slide?.scrollIntoView({
+			behavior: "smooth",
+			inline: "start",
+			block: "nearest",
+		});
 		setIndex(clamped);
 		setPlaying(false);
 	}
@@ -156,20 +152,27 @@ export function ResortGalleryCard({
 	}
 
 	const active = slides[index] || slides[0];
+	const countryBadge = formatCountryBadge(trip.country);
+	const totalPisteKm =
+		trip.pisteKm ||
+		(trip.slopes
+			? trip.slopes.greenKm +
+				trip.slopes.blueKm +
+				trip.slopes.redKm +
+				trip.slopes.blackKm
+			: 0);
+	const transferDuration = formatTravelDuration(trip.transfer.durationMinutes);
 
 	return (
 		<section
 			data-mf="resort-gallery"
 			data-resort-id={trip.resortId}
-			className="flex h-full min-h-[280px] flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white"
+			className="flex h-full min-h-[290px] flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
 		>
-			<p className="px-3 pt-3 text-[11px] font-semibold tracking-[0.08em] text-[#64748B]">
-				{title}
-			</p>
-			<div className="relative mt-2 min-h-0 flex-[1_1_68%] bg-[#F1F5F9]">
+			<div className="relative min-h-[190px] flex-1 bg-[#F1F5F9]">
 				{slides.length === 0 ? (
-					<div className="flex h-full w-full items-center justify-center bg-[linear-gradient(135deg,#E2E8F0,#F8FAFC)] text-[12px] text-[#64748B]">
-						{loadingPhotos ? trip.resortName : trip.resortName}
+					<div className="flex h-full w-full animate-pulse items-center justify-center bg-[linear-gradient(135deg,#E2E8F0,#F8FAFC)] text-[12px] font-medium text-[#64748B]">
+						{trip.resortName}
 					</div>
 				) : (
 					<>
@@ -214,19 +217,18 @@ export function ResortGalleryCard({
 												}}
 											/>
 										)}
-										<div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-[linear-gradient(to_top,rgba(15,23,42,0.55),transparent)]" />
-										<span className="absolute left-3 top-3 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-md">
+										<div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-[linear-gradient(to_top,rgba(15,23,42,0.58),transparent)]" />
+										<span className="absolute left-3 top-3 rounded-full border border-white/15 bg-black/60 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-md">
 											{kindLabel(slide.kind, labels)}
-											{slide.kind === "webcam" ? ` · ${labels.liveView}` : ""}
 										</span>
 										{slide.videoId && !showPlayer && (
 											<button
 												type="button"
 												aria-label={labels.playVideo}
 												onClick={() => setPlaying(true)}
-												className="absolute left-1/2 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-black"
+												className="absolute left-1/2 top-1/2 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-[#0F172A] shadow-lg transition-transform hover:scale-105"
 											>
-												<Play className="h-4 w-4 fill-current" />
+												<Play className="ml-0.5 h-5 w-5 fill-current" />
 											</button>
 										)}
 									</div>
@@ -239,7 +241,7 @@ export function ResortGalleryCard({
 									type="button"
 									aria-label={labels.prev}
 									onClick={() => goTo(index - 1)}
-									className="absolute left-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#0F172A]"
+									className="absolute left-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-white/85 text-[#0F172A] shadow-sm backdrop-blur-md transition-colors hover:bg-white"
 								>
 									<ChevronLeft className="h-4 w-4" />
 								</button>
@@ -247,11 +249,11 @@ export function ResortGalleryCard({
 									type="button"
 									aria-label={labels.next}
 									onClick={() => goTo(index + 1)}
-									className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#0F172A]"
+									className="absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-white/85 text-[#0F172A] shadow-sm backdrop-blur-md transition-colors hover:bg-white"
 								>
 									<ChevronRight className="h-4 w-4" />
 								</button>
-								<div className="absolute bottom-2 left-0 right-0 flex justify-center gap-1.5">
+								<div className="absolute bottom-2.5 left-0 right-0 flex justify-center gap-1.5">
 									{slides.map((slide, slideIndex) => (
 										<button
 											key={slide.id}
@@ -259,15 +261,13 @@ export function ResortGalleryCard({
 											aria-label={`${slideIndex + 1} / ${slides.length}`}
 											aria-current={slideIndex === index ? "true" : undefined}
 											onClick={() => goTo(slideIndex)}
-											className={`flex h-6 min-w-6 items-center justify-center rounded-full ${
-												slideIndex === index ? "bg-white/20" : ""
-											}`}
+											className="flex h-5 min-w-5 items-center justify-center rounded-full"
 										>
 											<span
-												className={`block rounded-full ${
+												className={`block rounded-full transition-all ${
 													slideIndex === index
-														? "h-2 w-4 bg-white"
-														: "h-2 w-2 bg-white/70"
+														? "h-1.5 w-5 bg-white shadow-sm"
+														: "h-1.5 w-1.5 bg-white/65"
 												}`}
 											/>
 										</button>
@@ -278,18 +278,30 @@ export function ResortGalleryCard({
 					</>
 				)}
 			</div>
-			<div className="shrink-0 space-y-0.5 px-3 py-2.5">
-				<p className="text-[15px] font-semibold text-[#0F172A]">
-					{trip.resortName}
-				</p>
-				<p className="text-[12px] text-[#64748B]">
+			<div className="shrink-0 space-y-1 px-3.5 py-3">
+				<div className="flex items-center justify-between gap-2">
+					<p className="truncate text-[16px] font-semibold tracking-tight text-[#0F172A]">
+						{trip.resortName}
+					</p>
+					{countryBadge && (
+						<span className="shrink-0 rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-medium text-[#334155]">
+							{countryBadge}
+						</span>
+					)}
+				</div>
+				<p className="text-[12px] text-[#475569] tabular-nums">
 					{trip.minElevationM}–{trip.maxElevationM} m
-					{trip.transfer.distanceKm
-						? ` · ${Math.round(trip.transfer.distanceKm)} ${labels.km}`
+					{totalPisteKm > 0
+						? ` · ${totalPisteKm} ${labels.km} ${labels.pistesLabel}`
 						: ""}
-					{` · ${trip.transfer.durationMinutes} min · ${trip.airportCode}`}
+					{` · ${transferDuration} ${labels.fromAirport} ${trip.airportCode}`}
 				</p>
-				{snowStat && <p className="text-[12px] text-[#0F172A]">{snowStat}</p>}
+				{snowStat && (
+					<p className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#0F172A]">
+						<Snowflake className="h-3.5 w-3.5 text-[#3185FA]" />
+						<span>{snowStat}</span>
+					</p>
+				)}
 				<p className="sr-only" role="status" aria-live="polite">
 					{active ? kindLabel(active.kind, labels) : ""}
 				</p>
