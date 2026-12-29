@@ -40,6 +40,16 @@ const EXCLUDED_SUMMER_OR_URBAN_TOKENS = [
 	"hiking",
 	"radweg",
 	"bike",
+	"cycling",
+	"lake",
+	"bergsee",
+	"stausee",
+	"see",
+	"river",
+	"june",
+	"july",
+	"august",
+	"september",
 	"haus",
 	"house",
 	"kirche",
@@ -76,15 +86,17 @@ const STRONG_WINTER_SKI_TOKENS = [
 	"gletscher",
 	"powder",
 	"snowboard",
-] as const;
-
-const ALPINE_LIFT_TOKENS = [
+	"chairlift",
 	"gondola",
 	"seilbahn",
 	"sesselbahn",
-	"chairlift",
-	"telecabine",
 	"télécabine",
+	"telecabine",
+	"télésiège",
+	"skilift",
+] as const;
+
+const ALPINE_BOOST_TOKENS = [
 	"bergbahn",
 	"cablecar",
 	"lift",
@@ -104,6 +116,7 @@ export interface ResortPhoto {
 	width: number;
 	height: number;
 	source: "wikipedia" | "wikimedia";
+	metadataText?: string;
 }
 
 export interface ResortMediaPayload {
@@ -122,10 +135,16 @@ interface CommonsImageInfo {
 	thumbwidth?: number;
 	thumbheight?: number;
 	mime?: string;
+	extmetadata?: {
+		ImageDescription?: { value?: string };
+		Categories?: { value?: string };
+		ObjectName?: { value?: string };
+	};
 }
 
 interface CommonsPage {
 	title?: string;
+	categories?: Array<{ title?: string }>;
 	imageinfo?: CommonsImageInfo[];
 }
 
@@ -137,6 +156,7 @@ interface CommonsResponse {
 
 interface WikipediaSummaryResponse {
 	title?: string;
+	description?: string;
 	originalimage?: {
 		source?: string;
 		width?: number;
@@ -160,7 +180,7 @@ export function slugifyMediaKey(input: string): string {
 }
 
 export function mediaCacheKey(slug: string): string {
-	return `media:v2:${slugifyMediaKey(slug) || "resort"}`;
+	return `media:v3:${slugifyMediaKey(slug) || "resort"}`;
 }
 
 function decodeBaseName(filenameOrUrl: string): string {
@@ -174,43 +194,112 @@ function decodeBaseName(filenameOrUrl: string): string {
 	return decoded.split("?")[0].split("/").pop() || decoded;
 }
 
-export function hasExcludedFilenameToken(filenameOrUrl: string): boolean {
-	const base = decodeBaseName(filenameOrUrl);
-	const boundaryOnly = new Set(["pos", "plan", "map", "haus", "house", "bike"]);
+function stripHtml(input?: string): string {
+	if (!input) return "";
+	return input.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+const EXCLUDED_SUMMER_METADATA_TOKENS = [
+	"sommer",
+	"summer",
+	"herbst",
+	"autumn",
+	"blumen",
+	"flowers",
+	"wiese",
+	"meadow",
+	"wandern",
+	"hiking",
+	"mountainbike",
+	"cycling",
+	"lake",
+	"lakes",
+	"bergsee",
+	"stausee",
+	"mercedes",
+	"sprinter",
+	"taxis",
+] as const;
+
+export function hasSummerMetadata(text: string): boolean {
+	const lower = text.toLowerCase();
+	return EXCLUDED_SUMMER_METADATA_TOKENS.some((token) => {
+		if (token === "lake" || token === "lakes") {
+			return new RegExp(`(^|[^a-z])${token}([^a-z]|$)`).test(lower);
+		}
+		return lower.includes(token);
+	});
+}
+
+export function hasExcludedFilenameToken(text: string): boolean {
+	const normalized = (() => {
+		try {
+			return decodeURIComponent(text);
+		} catch {
+			return text;
+		}
+	})().toLowerCase();
+
+	const boundaryOnly = new Set([
+		"pos",
+		"plan",
+		"map",
+		"haus",
+		"house",
+		"bike",
+		"see",
+		"lake",
+		"river",
+		"spring",
+		"bus",
+	]);
 
 	for (const token of [
 		...EXCLUDED_NON_PHOTO_TOKENS,
 		...EXCLUDED_SUMMER_OR_URBAN_TOKENS,
+		"bus",
 	]) {
 		if (boundaryOnly.has(token)) {
 			if (
-				new RegExp(`(^|[^a-z])${token}([^a-z]|$)`).test(base) ||
-				base.includes(`${token}.`)
+				new RegExp(`(^|[^a-z])${token}([^a-z]|$)`).test(normalized) ||
+				normalized.includes(`${token}.`)
 			) {
 				return true;
 			}
 			continue;
 		}
-		if (base.includes(token)) return true;
+		if (normalized.includes(token)) return true;
 	}
 	return false;
+}
+
+export function hasWinterSkiSignal(text: string): boolean {
+	const lower = (() => {
+		try {
+			return decodeURIComponent(text);
+		} catch {
+			return text;
+		}
+	})().toLowerCase();
+	return STRONG_WINTER_SKI_TOKENS.some((token) => lower.includes(token));
 }
 
 export function scoreWinterSkiPhoto(photo: {
 	url: string;
 	title?: string;
+	metadataText?: string;
 	width: number;
 	height: number;
 	source?: "wikipedia" | "wikimedia";
 }): number {
-	const haystack = `${decodeBaseName(photo.url)} ${(photo.title || "").toLowerCase()}`;
+	const haystack = `${decodeBaseName(photo.url)} ${(photo.title || "").toLowerCase()} ${(photo.metadataText || "").toLowerCase()}`;
 	let score = 0;
 
 	for (const token of STRONG_WINTER_SKI_TOKENS) {
 		if (haystack.includes(token)) score += 5;
 	}
-	for (const token of ALPINE_LIFT_TOKENS) {
-		if (haystack.includes(token)) score += 3;
+	for (const token of ALPINE_BOOST_TOKENS) {
+		if (haystack.includes(token)) score += 2;
 	}
 
 	const ratio = photo.height > 0 ? photo.width / photo.height : 0;
@@ -233,9 +322,11 @@ export function inferMimeFromUrl(url: string): string | null {
 export function isValidResortPhoto(candidate: {
 	url?: string;
 	title?: string;
+	metadataText?: string;
 	width?: number;
 	height?: number;
 	mime?: string | null;
+	requireWinterSignal?: boolean;
 }): boolean {
 	const url = candidate.url?.trim();
 	if (!url || !/^https?:\/\//i.test(url)) return false;
@@ -250,8 +341,18 @@ export function isValidResortPhoto(candidate: {
 	if (width < height) return false;
 	if (width / height > MAX_ASPECT_RATIO) return false;
 
-	if (hasExcludedFilenameToken(url)) return false;
+	const baseName = decodeBaseName(url);
+	const fullContext = `${baseName} ${candidate.title || ""} ${candidate.metadataText || ""}`;
+
+	if (hasExcludedFilenameToken(baseName)) return false;
 	if (candidate.title && hasExcludedFilenameToken(candidate.title)) return false;
+	if (candidate.metadataText && hasSummerMetadata(candidate.metadataText)) {
+		return false;
+	}
+
+	if (candidate.requireWinterSignal !== false && !hasWinterSkiSignal(fullContext)) {
+		return false;
+	}
 
 	return true;
 }
@@ -268,13 +369,24 @@ export function extractCommonsPhotos(data: CommonsResponse): ResortPhoto[] {
 		const origWidth = info.width ?? info.thumbwidth ?? 0;
 		const origHeight = info.height ?? info.thumbheight ?? 0;
 
+		const categoriesText = [
+			...(page.categories?.map((c) => c.title || "") ?? []),
+			stripHtml(info.extmetadata?.Categories?.value),
+			stripHtml(info.extmetadata?.ImageDescription?.value),
+			stripHtml(info.extmetadata?.ObjectName?.value),
+		]
+			.filter(Boolean)
+			.join(" ");
+
 		if (
 			!isValidResortPhoto({
 				url: displayUrl,
 				title: page.title,
+				metadataText: categoriesText,
 				width: origWidth,
 				height: origHeight,
 				mime: info.mime,
+				requireWinterSignal: true,
 			})
 		) {
 			continue;
@@ -290,6 +402,7 @@ export function extractCommonsPhotos(data: CommonsResponse): ResortPhoto[] {
 			width: origWidth,
 			height: origHeight,
 			source: "wikimedia",
+			metadataText: categoriesText,
 		});
 	}
 
@@ -314,9 +427,11 @@ export function extractWikipediaPhoto(
 		!isValidResortPhoto({
 			url,
 			title: data.title,
+			metadataText: data.description,
 			width,
 			height,
 			mime: inferMimeFromUrl(orig.source) || inferMimeFromUrl(url),
+			requireWinterSignal: true,
 		})
 	) {
 		return null;
@@ -358,18 +473,18 @@ async function fetchWikipediaSummaryPhoto(
 	return null;
 }
 
-async function fetchCommonsSearchPhotos(
-	query: string,
+async function fetchCommonsCategoryPhotos(
+	categoryTitle: string,
 	fetchImpl: typeof fetch,
 ): Promise<ResortPhoto[]> {
 	const params = new URLSearchParams({
 		action: "query",
-		generator: "search",
-		gsrsearch: query,
-		gsrnamespace: "6",
-		gsrlimit: "24",
+		generator: "categorymembers",
+		gcmtitle: `Category:${categoryTitle}`,
+		gcmtype: "file",
+		gcmlimit: "25",
 		prop: "imageinfo",
-		iiprop: "url|size|mime",
+		iiprop: "url|size|mime|extmetadata",
 		iiurlwidth: "1000",
 		format: "json",
 		origin: "*",
@@ -390,6 +505,47 @@ async function fetchCommonsSearchPhotos(
 	} catch {
 		return [];
 	}
+}
+
+async function fetchCommonsSearchPhotos(
+	query: string,
+	fetchImpl: typeof fetch,
+): Promise<ResortPhoto[]> {
+	const params = new URLSearchParams({
+		action: "query",
+		generator: "search",
+		gsrsearch: query,
+		gsrnamespace: "6",
+		gsrlimit: "20",
+		prop: "imageinfo",
+		iiprop: "url|size|mime|extmetadata",
+		iiurlwidth: "1000",
+		format: "json",
+		origin: "*",
+	});
+	const url = `https://commons.wikimedia.org/w/api.php?${params.toString()}`;
+	for (let attempt = 0; attempt < 2; attempt++) {
+		try {
+			const res = await fetchImpl(url, {
+				headers: {
+					Accept: "application/json",
+					"User-Agent": WIKIMEDIA_UA,
+				},
+			});
+			if (!res.ok) return [];
+			const json = (await res.json()) as CommonsResponse & {
+				error?: { code?: string };
+			};
+			if (json.error?.code === "cirrussearch-too-busy-error" && attempt === 0) {
+				await new Promise((r) => setTimeout(r, 400));
+				continue;
+			}
+			return extractCommonsPhotos(json);
+		} catch {
+			return [];
+		}
+	}
+	return [];
 }
 
 function normalizePhotoDedupeKey(url: string): string {
@@ -447,35 +603,38 @@ export async function resolveResortMedia(params: {
 		}
 	};
 
-	const [winterSkiPhotos, snowPistePhotos, wikiPhoto] = await Promise.all([
-		fetchCommonsSearchPhotos(`${resort} ski winter`, fetchImpl),
-		fetchCommonsSearchPhotos(`${resort} ski piste snow`, fetchImpl),
+	const [skiPhotos, wikiPhoto] = await Promise.all([
+		fetchCommonsSearchPhotos(`${resort} ski`, fetchImpl),
 		fetchWikipediaSummaryPhoto(resort, fetchImpl),
 	]);
 
-	collect(winterSkiPhotos);
-	collect(snowPistePhotos);
+	collect(skiPhotos);
 	if (wikiPhoto) collect([wikiPhoto]);
 
 	if (candidates.length < 3) {
-		const fallbackAlps = await fetchCommonsSearchPhotos(
-			`${resort} winter Alps`,
+		const catSkiPhotos = await fetchCommonsCategoryPhotos(
+			`Skiing in ${resort}`,
 			fetchImpl,
 		);
-		collect(fallbackAlps);
+		collect(catSkiPhotos);
 	}
 
 	if (candidates.length < 3) {
-		const fallbackSki = await fetchCommonsSearchPhotos(
-			`${resort} ski`,
+		const catResortPhotos = await fetchCommonsCategoryPhotos(resort, fetchImpl);
+		collect(catResortPhotos);
+	}
+
+	if (candidates.length < 3) {
+		const fallbackWinter = await fetchCommonsSearchPhotos(
+			`${resort} winter`,
 			fetchImpl,
 		);
-		collect(fallbackSki);
+		collect(fallbackWinter);
 	}
 
 	if (candidates.length < 3 && country) {
 		const fallbackCountry = await fetchCommonsSearchPhotos(
-			`${resort} ${country} winter`,
+			`${resort} ${country} ski`,
 			fetchImpl,
 		);
 		collect(fallbackCountry);
@@ -487,7 +646,9 @@ export async function resolveResortMedia(params: {
 		slug,
 		resort,
 		country,
-		photos: candidates.slice(0, TARGET_PHOTO_COUNT),
+		photos: candidates
+			.slice(0, TARGET_PHOTO_COUNT)
+			.map(({ metadataText: _meta, ...rest }) => rest),
 		cached: false,
 	};
 
