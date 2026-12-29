@@ -6,17 +6,18 @@ import {
 	isValidResortPhoto,
 	mediaCacheKey,
 	resolveResortMedia,
+	scoreWinterSkiPhoto,
 } from "./media.ts";
 import { RESORTS_CATALOG } from "./resorts.ts";
 
 describe("resort media Wikimedia filter and KV cache", () => {
-	it("builds stable KV cache keys under media:v1:<slug>", () => {
-		assert.equal(mediaCacheKey("Val Thorens"), "media:v1:val-thorens");
-		assert.equal(mediaCacheKey("Méribel"), "media:v1:meribel");
-		assert.equal(mediaCacheKey("Alpe d'Huez"), "media:v1:alpe-d-huez");
+	it("builds stable KV cache keys under media:v2:<slug>", () => {
+		assert.equal(mediaCacheKey("Val Thorens"), "media:v2:val-thorens");
+		assert.equal(mediaCacheKey("Méribel"), "media:v2:meribel");
+		assert.equal(mediaCacheKey("Alpe d'Huez"), "media:v2:alpe-d-huez");
 	});
 
-	it("excludes maps, logos, coats of arms, flags, icons, and diagrams", () => {
+	it("excludes maps, logos, coats of arms, flags, summer scenes, and urban buildings", () => {
 		for (const bad of [
 			"Chamonix_locator_map.jpg",
 			"Val_Thorens_logo.jpg",
@@ -28,6 +29,9 @@ describe("resort media Wikimedia filter and KV cache", () => {
 			"Carte_des_pistes.jpg",
 			"Coat_of_arms_Zermatt.jpg",
 			"Diagram_lift.jpg",
+			"St_Anton_am_Arlberg_Thöni_Haus-4.jpg",
+			"Mayrhofen_Sommer_2022.jpg",
+			"Avoriaz_taxis.jpg",
 		]) {
 			assert.equal(
 				hasExcludedFilenameToken(bad),
@@ -36,12 +40,12 @@ describe("resort media Wikimedia filter and KV cache", () => {
 			);
 		}
 		assert.equal(
-			hasExcludedFilenameToken("Val_Thorens_ski_slopes_panorama.jpg"),
+			hasExcludedFilenameToken("Val_Thorens_ski_slopes_winter_panorama.jpg"),
 			false,
 		);
 	});
 
-	it("enforces jpeg/webp, landscape orientation, and width >= 600", () => {
+	it("enforces jpeg/webp, landscape orientation, reasonable aspect ratio, and width >= 600", () => {
 		assert.equal(
 			isValidResortPhoto({
 				url: "https://upload.wikimedia.org/wikipedia/commons/a/ab/Chamonix_pistes.jpg",
@@ -56,6 +60,15 @@ describe("resort media Wikimedia filter and KV cache", () => {
 				url: "https://upload.wikimedia.org/wikipedia/commons/a/ab/Chamonix_portrait.jpg",
 				width: 800,
 				height: 1200,
+				mime: "image/jpeg",
+			}),
+			false,
+		);
+		assert.equal(
+			isValidResortPhoto({
+				url: "https://upload.wikimedia.org/wikipedia/commons/a/ab/Ultra_thin_panorama.jpg",
+				width: 1280,
+				height: 174,
 				mime: "image/jpeg",
 			}),
 			false,
@@ -80,6 +93,22 @@ describe("resort media Wikimedia filter and KV cache", () => {
 		);
 	});
 
+	it("ranks winter ski/piste photos above generic town photos", () => {
+		const skiScore = scoreWinterSkiPhoto({
+			url: "https://upload.wikimedia.org/a/St_Anton_ski_piste_winter_snow.jpg",
+			title: "St Anton ski piste winter snow.jpg",
+			width: 1600,
+			height: 1067,
+		});
+		const genericScore = scoreWinterSkiPhoto({
+			url: "https://upload.wikimedia.org/b/St_Anton_valley.jpg",
+			title: "St Anton valley.jpg",
+			width: 1600,
+			height: 1067,
+		});
+		assert.ok(skiScore > genericScore);
+	});
+
 	it("extracts valid landscape photos from Wikimedia Commons responses", () => {
 		const photos = extractCommonsPhotos({
 			query: {
@@ -98,12 +127,12 @@ describe("resort media Wikimedia filter and KV cache", () => {
 						],
 					},
 					"2": {
-						title: "File:Val Thorens ski area.jpg",
+						title: "File:Val Thorens ski area winter.jpg",
 						imageinfo: [
 							{
-								url: "https://upload.wikimedia.org/b/Val_Thorens_ski_area.jpg",
+								url: "https://upload.wikimedia.org/b/Val_Thorens_ski_area_winter.jpg",
 								thumburl:
-									"https://upload.wikimedia.org/thumb/1000px-Val_Thorens_ski_area.jpg",
+									"https://upload.wikimedia.org/thumb/1000px-Val_Thorens_ski_area_winter.jpg",
 								width: 2400,
 								height: 1600,
 								mime: "image/jpeg",
@@ -116,7 +145,7 @@ describe("resort media Wikimedia filter and KV cache", () => {
 		assert.equal(photos.length, 1);
 		assert.equal(
 			photos[0]?.url,
-			"https://upload.wikimedia.org/thumb/1000px-Val_Thorens_ski_area.jpg",
+			"https://upload.wikimedia.org/thumb/1000px-Val_Thorens_ski_area_winter.jpg",
 		);
 	});
 
@@ -154,12 +183,12 @@ describe("resort media Wikimedia filter and KV cache", () => {
 				query: {
 					pages: {
 						"10": {
-							title: "File:Chamonix ski slopes.jpg",
+							title: "File:Chamonix ski slopes winter.jpg",
 							imageinfo: [
 								{
-									url: "https://upload.wikimedia.org/wikipedia/commons/2/22/Chamonix_ski_slopes.jpg",
+									url: "https://upload.wikimedia.org/wikipedia/commons/2/22/Chamonix_ski_slopes_winter.jpg",
 									thumburl:
-										"https://upload.wikimedia.org/wikipedia/commons/thumb/2/22/1000px-Chamonix_ski_slopes.jpg",
+										"https://upload.wikimedia.org/wikipedia/commons/thumb/2/22/1000px-Chamonix_ski_slopes_winter.jpg",
 									width: 2000,
 									height: 1333,
 									mime: "image/jpeg",
@@ -167,12 +196,12 @@ describe("resort media Wikimedia filter and KV cache", () => {
 							],
 						},
 						"11": {
-							title: "File:Chamonix Mont Blanc winter.jpg",
+							title: "File:Chamonix Mont Blanc snow.jpg",
 							imageinfo: [
 								{
-									url: "https://upload.wikimedia.org/wikipedia/commons/3/33/Chamonix_Mont_Blanc_winter.jpg",
+									url: "https://upload.wikimedia.org/wikipedia/commons/3/33/Chamonix_Mont_Blanc_snow.jpg",
 									thumburl:
-										"https://upload.wikimedia.org/wikipedia/commons/thumb/3/33/1000px-Chamonix_Mont_Blanc_winter.jpg",
+										"https://upload.wikimedia.org/wikipedia/commons/thumb/3/33/1000px-Chamonix_Mont_Blanc_snow.jpg",
 									width: 1800,
 									height: 1200,
 									mime: "image/jpeg",
@@ -193,7 +222,7 @@ describe("resort media Wikimedia filter and KV cache", () => {
 		});
 		assert.equal(first.cached, false);
 		assert.equal(first.photos.length, 3);
-		assert.equal(store.get("media:v1:chamonix")?.ttl, 14 * 24 * 3600);
+		assert.equal(store.get("media:v2:chamonix")?.ttl, 14 * 24 * 3600);
 
 		const beforeSecond = fetchCount;
 		const second = await resolveResortMedia({
