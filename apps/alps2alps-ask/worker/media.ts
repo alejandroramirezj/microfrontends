@@ -46,10 +46,22 @@ const EXCLUDED_SUMMER_OR_URBAN_TOKENS = [
 	"stausee",
 	"see",
 	"river",
+	"may",
+	"mai",
 	"june",
+	"juni",
+	"juin",
 	"july",
+	"juli",
+	"juillet",
 	"august",
+	"aout",
+	"août",
 	"september",
+	"septembre",
+	"october",
+	"oktober",
+	"octobre",
 	"haus",
 	"house",
 	"kirche",
@@ -57,6 +69,11 @@ const EXCLUDED_SUMMER_OR_URBAN_TOKENS = [
 	"kapelle",
 	"chapel",
 	"bahnhof",
+	"arlbergbahn",
+	"bahn_km",
+	"eisenbahn",
+	"train",
+	"locomotive",
 	"rathaus",
 	"museum",
 	"friedhof",
@@ -68,6 +85,9 @@ const EXCLUDED_SUMMER_OR_URBAN_TOKENS = [
 	"tafel",
 	"achtung",
 	"warning",
+	"hazard",
+	"danger",
+	"avalanche",
 	"poster",
 	"sign",
 	"fassade",
@@ -75,10 +95,25 @@ const EXCLUDED_SUMMER_OR_URBAN_TOKENS = [
 	"taxis",
 	"strasse",
 	"straße",
+	"btv1b",
+	"bundesarchiv",
+	"eth-bib",
+	"militaire",
+	"postcard",
+	"ansichtskarte",
+	"eugenie",
+	"beatrice",
+	"sarah",
+	"princess",
+	"portrait",
+	"pretzel",
+	"food",
+	"monument",
+	"skulptur",
+	"sculpture",
 ] as const;
 
-const STRONG_WINTER_SKI_TOKENS = [
-	"ski",
+const TRUE_WINTER_SNOW_TOKENS = [
 	"piste",
 	"snow",
 	"schnee",
@@ -87,10 +122,22 @@ const STRONG_WINTER_SKI_TOKENS = [
 	"hiver",
 	"skigebiet",
 	"skifahren",
+	"skiing",
+	"skier",
+	"skiers",
 	"glacier",
 	"gletscher",
 	"powder",
 	"snowboard",
+	"skilift",
+	"ski_slope",
+	"ski-slope",
+	"ski_run",
+	"ski_park",
+] as const;
+
+const STRONG_WINTER_SKI_TOKENS = [
+	...TRUE_WINTER_SNOW_TOKENS,
 	"chairlift",
 	"gondola",
 	"seilbahn",
@@ -98,7 +145,6 @@ const STRONG_WINTER_SKI_TOKENS = [
 	"télécabine",
 	"telecabine",
 	"télésiège",
-	"skilift",
 ] as const;
 
 const ALPINE_BOOST_TOKENS = [
@@ -120,8 +166,9 @@ export interface ResortPhoto {
 	title?: string;
 	width: number;
 	height: number;
-	source: "wikipedia" | "wikimedia";
+	source: "wikipedia" | "wikimedia" | "openverse" | "flickr";
 	metadataText?: string;
+	capturedMonth?: number | null;
 }
 
 export interface ResortMediaPayload {
@@ -144,6 +191,7 @@ interface CommonsImageInfo {
 		ImageDescription?: { value?: string };
 		Categories?: { value?: string };
 		ObjectName?: { value?: string };
+		DateTimeOriginal?: { value?: string };
 	};
 }
 
@@ -185,7 +233,42 @@ export function slugifyMediaKey(input: string): string {
 }
 
 export function mediaCacheKey(slug: string): string {
-	return `media:v4:${slugifyMediaKey(slug) || "resort"}`;
+	return `media:v6:${slugifyMediaKey(slug) || "resort"}`;
+}
+
+export function extractCaptureDate(
+	dateTimeOriginal?: string,
+	titleOrUrl?: string,
+): { year: number; month: number } | null {
+	const sources = [dateTimeOriginal || "", titleOrUrl || ""];
+	for (const raw of sources) {
+		const m = raw.match(/\b((?:18|19|20)\d{2})[-:_](0[1-9]|1[0-2])\b/);
+		if (m) {
+			return { year: Number(m[1]), month: Number(m[2]) };
+		}
+	}
+	return null;
+}
+
+export function isSummerOrArchivalDate(
+	dateTimeOriginal?: string,
+	titleOrUrl?: string,
+): boolean {
+	const dt = extractCaptureDate(dateTimeOriginal, titleOrUrl);
+	if (dt) {
+		if (dt.year < 2000) return true;
+		if (dt.month >= 5 && dt.month <= 10) return true;
+	}
+	// Reject bare archival 18xx / 1900-1989 years in filenames (e.g. "Chamonix_1923")
+	if (titleOrUrl && /(?:^|[^0-9])(18\d{2}|19[0-8]\d)(?:[^0-9]|$)/.test(titleOrUrl)) {
+		return true;
+	}
+	return false;
+}
+
+export function isWinterMonth(month?: number | null): boolean {
+	if (!month) return false;
+	return month === 11 || month === 12 || (month >= 1 && month <= 4);
 }
 
 function decodeBaseName(filenameOrUrl: string): string {
@@ -256,8 +339,12 @@ export function hasExcludedFilenameToken(text: string): boolean {
 		"lake",
 		"river",
 		"spring",
+		"may",
+		"mai",
 		"bus",
 		"sign",
+		"train",
+		"food",
 	]);
 
 	for (const token of [
@@ -287,7 +374,7 @@ export function hasWinterSkiSignal(text: string): boolean {
 			return text;
 		}
 	})().toLowerCase();
-	return STRONG_WINTER_SKI_TOKENS.some((token) => lower.includes(token));
+	return TRUE_WINTER_SNOW_TOKENS.some((token) => lower.includes(token));
 }
 
 export function scoreWinterSkiPhoto(photo: {
@@ -296,11 +383,18 @@ export function scoreWinterSkiPhoto(photo: {
 	metadataText?: string;
 	width: number;
 	height: number;
-	source?: "wikipedia" | "wikimedia";
+	source?: "wikipedia" | "wikimedia" | "openverse" | "flickr";
+	capturedMonth?: number | null;
 }): number {
 	const haystack = `${decodeBaseName(photo.url)} ${(photo.title || "").toLowerCase()} ${(photo.metadataText || "").toLowerCase()}`;
 	let score = 0;
 
+	if (isWinterMonth(photo.capturedMonth)) {
+		score += 12;
+	}
+	if (photo.source === "flickr") {
+		score += 4;
+	}
 	if (/(harakiri_piste_001|achtung|warning|schild|tafel)/i.test(haystack)) {
 		score -= 8;
 	}
@@ -332,6 +426,7 @@ export function isValidResortPhoto(candidate: {
 	url?: string;
 	title?: string;
 	metadataText?: string;
+	dateTimeOriginal?: string;
 	width?: number;
 	height?: number;
 	mime?: string | null;
@@ -353,13 +448,22 @@ export function isValidResortPhoto(candidate: {
 	const baseName = decodeBaseName(url);
 	const fullContext = `${baseName} ${candidate.title || ""} ${candidate.metadataText || ""}`;
 
+	if (isSummerOrArchivalDate(candidate.dateTimeOriginal, `${baseName} ${candidate.title || ""}`)) {
+		return false;
+	}
 	if (hasExcludedFilenameToken(baseName)) return false;
 	if (candidate.title && hasExcludedFilenameToken(candidate.title)) return false;
 	if (candidate.metadataText && hasSummerMetadata(candidate.metadataText)) {
 		return false;
 	}
 
-	if (candidate.requireWinterSignal !== false && !hasWinterSkiSignal(fullContext)) {
+	const dt = extractCaptureDate(candidate.dateTimeOriginal, `${baseName} ${candidate.title || ""}`);
+	const confirmedWinterDate = isWinterMonth(dt?.month);
+	if (
+		candidate.requireWinterSignal !== false &&
+		!confirmedWinterDate &&
+		!hasWinterSkiSignal(fullContext)
+	) {
 		return false;
 	}
 
@@ -378,20 +482,31 @@ export function extractCommonsPhotos(data: CommonsResponse): ResortPhoto[] {
 		const origWidth = info.width ?? info.thumbwidth ?? 0;
 		const origHeight = info.height ?? info.thumbheight ?? 0;
 
-		const categoriesText = [
-			...(page.categories?.map((c) => c.title || "") ?? []),
-			stripHtml(info.extmetadata?.Categories?.value),
+		const descriptionOnly = [
 			stripHtml(info.extmetadata?.ImageDescription?.value),
 			stripHtml(info.extmetadata?.ObjectName?.value),
 		]
 			.filter(Boolean)
 			.join(" ");
+		const categoriesForSummerCheck = [
+			...(page.categories?.map((c) => c.title || "") ?? []),
+			stripHtml(info.extmetadata?.Categories?.value),
+		]
+			.filter(Boolean)
+			.join(" ");
+		if (categoriesForSummerCheck && hasSummerMetadata(categoriesForSummerCheck)) {
+			continue;
+		}
+
+		const dateTimeOriginal = stripHtml(info.extmetadata?.DateTimeOriginal?.value);
+		const captured = extractCaptureDate(dateTimeOriginal, `${displayUrl || ""} ${page.title || ""}`);
 
 		if (
 			!isValidResortPhoto({
 				url: displayUrl,
 				title: page.title,
-				metadataText: categoriesText,
+				metadataText: descriptionOnly,
+				dateTimeOriginal,
 				width: origWidth,
 				height: origHeight,
 				mime: info.mime,
@@ -411,7 +526,8 @@ export function extractCommonsPhotos(data: CommonsResponse): ResortPhoto[] {
 			width: origWidth,
 			height: origHeight,
 			source: "wikimedia",
-			metadataText: categoriesText,
+			metadataText: descriptionOnly,
+			capturedMonth: captured?.month ?? null,
 		});
 	}
 
@@ -567,6 +683,168 @@ function normalizePhotoDedupeKey(url: string): string {
 	return url.toLowerCase();
 }
 
+interface OpenverseResult {
+	url?: string;
+	title?: string;
+	width?: number;
+	height?: number;
+	tags?: Array<{ name?: string }>;
+}
+
+interface OpenverseResponse {
+	results?: OpenverseResult[];
+}
+
+async function fetchOpenverseWinterPhotos(
+	resort: string,
+	fetchImpl: typeof fetch,
+): Promise<ResortPhoto[]> {
+	const params = new URLSearchParams({
+		q: `${resort} ski snow winter`,
+		aspect_ratio: "wide",
+		page_size: "12",
+	});
+	try {
+		const res = await fetchImpl(
+			`https://api.openverse.org/v1/images/?${params.toString()}`,
+			{
+				headers: {
+					Accept: "application/json",
+					"User-Agent": WIKIMEDIA_UA,
+				},
+			},
+		);
+		if (!res.ok) return [];
+		const json = (await res.json()) as OpenverseResponse;
+		const out: ResortPhoto[] = [];
+		const seen = new Set<string>();
+		for (const item of json.results ?? []) {
+			const url = item.url?.trim();
+			if (!url) continue;
+			const tagText = (item.tags ?? []).map((t) => t.name || "").join(" ");
+			const meta = `${item.title || ""} ${tagText}`.trim();
+			if (
+				!isValidResortPhoto({
+					url,
+					title: item.title,
+					metadataText: meta,
+					width: item.width,
+					height: item.height,
+					mime: inferMimeFromUrl(url),
+					requireWinterSignal: true,
+				})
+			) {
+				continue;
+			}
+			const dedupe = url.toLowerCase();
+			if (seen.has(dedupe)) continue;
+			seen.add(dedupe);
+			out.push({
+				url,
+				title: item.title,
+				width: item.width ?? 1000,
+				height: item.height ?? 667,
+				source: "openverse",
+				metadataText: meta,
+			});
+		}
+		return out;
+	} catch {
+		return [];
+	}
+}
+
+interface FlickrFeedItem {
+	title?: string;
+	media?: { m?: string };
+	date_taken?: string;
+	description?: string;
+	tags?: string;
+}
+
+interface FlickrFeedResponse {
+	items?: FlickrFeedItem[];
+}
+
+function flickrTagForResort(resort: string): string {
+	return resort
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.toLowerCase()
+		.replace(/\bam\s+arlberg\b/g, "")
+		.replace(/[^a-z0-9]/g, "");
+}
+
+async function fetchFlickrWinterPhotos(
+	resort: string,
+	fetchImpl: typeof fetch,
+): Promise<ResortPhoto[]> {
+	const tag = flickrTagForResort(resort);
+	if (!tag) return [];
+	const url = `https://www.flickr.com/services/feeds/photos_public.gne?format=json&nojsoncallback=1&tagmode=all&tags=${encodeURIComponent(`${tag},ski,snow`)}`;
+	try {
+		const res = await fetchImpl(url, {
+			headers: {
+				Accept: "application/json",
+				"User-Agent": WIKIMEDIA_UA,
+			},
+		});
+		if (!res.ok) return [];
+		const raw = await res.text();
+		const json = JSON.parse(raw.replace(/\\'/g, "'")) as FlickrFeedResponse;
+		const out: ResortPhoto[] = [];
+		const seen = new Set<string>();
+
+		for (const item of json.items ?? []) {
+			const thumb = item.media?.m?.trim();
+			if (!thumb) continue;
+			const dt = extractCaptureDate(item.date_taken, item.title);
+			if (!dt || !isWinterMonth(dt.month) || dt.year < 2005) continue;
+
+			const wMatch = item.description?.match(/width="(\d+)"/i);
+			const hMatch = item.description?.match(/height="(\d+)"/i);
+			const previewW = wMatch ? Number(wMatch[1]) : 240;
+			const previewH = hMatch ? Number(hMatch[1]) : 160;
+			if (previewW < previewH || previewW / Math.max(1, previewH) > MAX_ASPECT_RATIO) {
+				continue;
+			}
+
+			const largeUrl = thumb.replace(/_m\.jpg$/i, "_b.jpg");
+			const meta = `${item.title || ""} ${item.tags || ""}`.trim();
+			if (
+				!isValidResortPhoto({
+					url: largeUrl,
+					title: item.title,
+					metadataText: meta,
+					dateTimeOriginal: item.date_taken,
+					width: 1024,
+					height: Math.round((1024 * previewH) / Math.max(1, previewW)),
+					mime: "image/jpeg",
+					requireWinterSignal: true,
+				})
+			) {
+				continue;
+			}
+
+			const dedupe = largeUrl.toLowerCase();
+			if (seen.has(dedupe)) continue;
+			seen.add(dedupe);
+			out.push({
+				url: largeUrl,
+				title: item.title?.trim() || `${resort} winter`,
+				width: 1024,
+				height: Math.round((1024 * previewH) / Math.max(1, previewW)),
+				source: "flickr",
+				metadataText: meta,
+				capturedMonth: dt.month,
+			});
+		}
+		return out;
+	} catch {
+		return [];
+	}
+}
+
 export async function resolveResortMedia(params: {
 	resort: string;
 	country?: string;
@@ -612,13 +890,15 @@ export async function resolveResortMedia(params: {
 		}
 	};
 
-	const [skiPhotos, wikiPhoto] = await Promise.all([
-		fetchCommonsSearchPhotos(`${resort} ski`, fetchImpl),
-		fetchWikipediaSummaryPhoto(resort, fetchImpl),
+	// Query Flickr public feed (tagmode=all <resort>,ski,snow + strict Nov–Apr capture date)
+	// in parallel with Wikimedia Commons (winter/ski search + strict EXIF winter filter).
+	const [flickrPhotos, skiPhotos] = await Promise.all([
+		fetchFlickrWinterPhotos(resort, fetchImpl),
+		fetchCommonsSearchPhotos(`${resort} ski snow`, fetchImpl),
 	]);
 
+	collect(flickrPhotos);
 	collect(skiPhotos);
-	if (wikiPhoto) collect([wikiPhoto]);
 
 	if (candidates.length < 3) {
 		const catSkiPhotos = await fetchCommonsCategoryPhotos(
@@ -629,11 +909,6 @@ export async function resolveResortMedia(params: {
 	}
 
 	if (candidates.length < 3) {
-		const catResortPhotos = await fetchCommonsCategoryPhotos(resort, fetchImpl);
-		collect(catResortPhotos);
-	}
-
-	if (candidates.length < 3) {
 		const fallbackWinter = await fetchCommonsSearchPhotos(
 			`${resort} winter`,
 			fetchImpl,
@@ -641,12 +916,9 @@ export async function resolveResortMedia(params: {
 		collect(fallbackWinter);
 	}
 
-	if (candidates.length < 3 && country) {
-		const fallbackCountry = await fetchCommonsSearchPhotos(
-			`${resort} ${country} ski`,
-			fetchImpl,
-		);
-		collect(fallbackCountry);
+	if (candidates.length < 3) {
+		const openversePhotos = await fetchOpenverseWinterPhotos(resort, fetchImpl);
+		collect(openversePhotos);
 	}
 
 	candidates.sort((a, b) => scoreWinterSkiPhoto(b) - scoreWinterSkiPhoto(a));
@@ -657,7 +929,7 @@ export async function resolveResortMedia(params: {
 		country,
 		photos: candidates
 			.slice(0, TARGET_PHOTO_COUNT)
-			.map(({ metadataText: _meta, ...rest }) => rest),
+			.map(({ metadataText: _meta, capturedMonth: _month, ...rest }) => rest),
 		cached: false,
 	};
 

@@ -12,10 +12,59 @@ import {
 import { RESORTS_CATALOG } from "./resorts.ts";
 
 describe("resort media Wikimedia winter-only filter and KV cache", () => {
-	it("builds stable KV cache keys under media:v4:<slug>", () => {
-		assert.equal(mediaCacheKey("Val Thorens"), "media:v4:val-thorens");
-		assert.equal(mediaCacheKey("Méribel"), "media:v4:meribel");
-		assert.equal(mediaCacheKey("Alpe d'Huez"), "media:v4:alpe-d-huez");
+	it("builds stable KV cache keys under media:v6:<slug>", () => {
+		assert.equal(mediaCacheKey("Val Thorens"), "media:v6:val-thorens");
+		assert.equal(mediaCacheKey("Méribel"), "media:v6:meribel");
+		assert.equal(mediaCacheKey("Alpe d'Huez"), "media:v6:alpe-d-huez");
+	});
+
+	it("rejects summer EXIF dates, archival pre-2000 scans, railways, and portraits even with ski metadata", () => {
+		assert.equal(
+			isValidResortPhoto({
+				url: "https://upload.wikimedia.org/wikipedia/commons/a/ab/Verbier_Ski_Center_2005.jpg",
+				title: "File:Verbier Ski Center 2005.jpg",
+				metadataText: "Category:Ski resorts in Switzerland",
+				dateTimeOriginal: "2005-07-18 14:20:00",
+				width: 1280,
+				height: 853,
+				mime: "image/jpeg",
+			}),
+			false,
+		);
+		assert.equal(
+			isValidResortPhoto({
+				url: "https://upload.wikimedia.org/wikipedia/commons/a/ab/Chamonix_1923_ski.jpg",
+				title: "File:Chamonix 1923 ski.jpg",
+				metadataText: "Category:Skiing in Chamonix",
+				width: 1280,
+				height: 853,
+				mime: "image/jpeg",
+			}),
+			false,
+		);
+		assert.equal(
+			isValidResortPhoto({
+				url: "https://upload.wikimedia.org/wikipedia/commons/a/ab/Arlbergbahn_km099b_St.Anton.jpg",
+				title: "File:Arlbergbahn km099b St.Anton.jpg",
+				metadataText: "Category:St. Anton am Arlberg",
+				width: 1280,
+				height: 853,
+				mime: "image/jpeg",
+			}),
+			false,
+		);
+		assert.equal(
+			isValidResortPhoto({
+				url: "https://upload.wikimedia.org/wikipedia/commons/a/ab/Verbier_2024_02_14_piste.jpg",
+				title: "File:Verbier 2024 02 14 piste.jpg",
+				metadataText: "Category:Verbier",
+				dateTimeOriginal: "2024-02-14 11:15:00",
+				width: 1280,
+				height: 853,
+				mime: "image/jpeg",
+			}),
+			true,
+		);
 	});
 
 	it("excludes maps, logos, summer lakes, hiking, and urban buildings", () => {
@@ -188,7 +237,7 @@ describe("resort media Wikimedia winter-only filter and KV cache", () => {
 		);
 	});
 
-	it("caches resolved photos in KV for 14 days under media:v3:<slug> and serves cache hits", async () => {
+	it("caches resolved photos in KV for 14 days under media:v6:<slug> and serves cache hits", async () => {
 		const store = new Map<string, { value: string; ttl?: number }>();
 		const fakeKv = {
 			async get(key: string) {
@@ -207,16 +256,17 @@ describe("resort media Wikimedia winter-only filter and KV cache", () => {
 		const fakeFetch: typeof fetch = async (input) => {
 			fetchCount += 1;
 			const url = String(input);
-			if (url.includes("en.wikipedia.org")) {
+			if (url.includes("api.openverse.org")) {
 				return Response.json({
-					title: "Chamonix",
-					description: "Ski resort in the French Alps",
-					originalimage: {
-						source:
-							"https://upload.wikimedia.org/wikipedia/commons/1/11/Chamonix_winter_snow.jpg",
-						width: 1600,
-						height: 1000,
-					},
+					results: [
+						{
+							title: "Chamonix winter snow slopes",
+							url: "https://live.staticflickr.com/2717/chamonix_winter_snow.jpg",
+							width: 1024,
+							height: 768,
+							tags: [{ name: "ski" }, { name: "snow" }, { name: "winter" }],
+						},
+					],
 				});
 			}
 			return Response.json({
@@ -262,7 +312,7 @@ describe("resort media Wikimedia winter-only filter and KV cache", () => {
 		});
 		assert.equal(first.cached, false);
 		assert.equal(first.photos.length, 3);
-		assert.equal(store.get("media:v4:chamonix")?.ttl, 14 * 24 * 3600);
+		assert.equal(store.get("media:v6:chamonix")?.ttl, 14 * 24 * 3600);
 
 		const beforeSecond = fetchCount;
 		const second = await resolveResortMedia({
