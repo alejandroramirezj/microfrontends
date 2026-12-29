@@ -255,9 +255,69 @@ export default {
 
 		if (pathname === "/api/plan/default" && request.method === "GET") {
 			const lang = langFromRequest(request, url);
+			const cacheKey = `default-plan:v1:${lang}`;
+			const STALE_MS = 3 * 3600 * 1000;
+			const TTL_SEC = 6 * 3600;
+
+			if (env.ALPS2ALPS_TRIPS) {
+				try {
+					const raw = await env.ALPS2ALPS_TRIPS.get(cacheKey);
+					if (raw) {
+						const entry = JSON.parse(raw) as {
+							savedAt?: number;
+							result?: unknown;
+						};
+						if (entry.result) {
+							if (!entry.savedAt || Date.now() - entry.savedAt > STALE_MS) {
+								ctx.waitUntil(
+									runDefaultPlan({ lang, env, ctx })
+										.then((fresh) => {
+											if (fresh.trips?.length) {
+												return env.ALPS2ALPS_TRIPS!.put(
+													cacheKey,
+													JSON.stringify({
+														savedAt: Date.now(),
+														result: fresh,
+													}),
+													{ expirationTtl: TTL_SEC },
+												);
+											}
+										})
+										.catch(() => undefined),
+								);
+							}
+							return Response.json(entry.result, {
+								headers: {
+									...CORS_HEADERS,
+									"Cache-Control":
+										"public, max-age=300, stale-while-revalidate=3600",
+									"X-Cache": "HIT",
+								},
+							});
+						}
+					}
+				} catch {
+					// ignore corrupt cache entry
+				}
+			}
+
 			const result = await runDefaultPlan({ lang, env, ctx });
+			if (env.ALPS2ALPS_TRIPS && result.trips?.length) {
+				ctx.waitUntil(
+					env.ALPS2ALPS_TRIPS.put(
+						cacheKey,
+						JSON.stringify({ savedAt: Date.now(), result }),
+						{ expirationTtl: TTL_SEC },
+					).catch(() => undefined),
+				);
+			}
 			return Response.json(result, {
-				headers: { ...CORS_HEADERS, "Cache-Control": "no-store" },
+				headers: {
+					...CORS_HEADERS,
+					"Cache-Control":
+						"public, max-age=300, stale-while-revalidate=3600",
+					"X-Cache": "MISS",
+				},
 			});
 		}
 
@@ -756,7 +816,29 @@ export default {
 		const assetUrl = new URL(request.url);
 		assetUrl.pathname = pathname;
 		const assetRes = await env.ASSETS.fetch(new Request(assetUrl, request));
-		return withCors(assetRes);
+		const corsRes = withCors(assetRes);
+		if (corsRes.ok) {
+			const headers = new Headers(corsRes.headers);
+			if (pathname.startsWith("/assets/")) {
+				headers.set("Cache-Control", "public, max-age=31536000, immutable");
+			} else if (pathname === "/maplibre-gl-worker.mjs") {
+				headers.set(
+					"Cache-Control",
+					"public, max-age=86400, stale-while-revalidate=604800",
+				);
+			} else if (pathname === "/widget.js") {
+				headers.set(
+					"Cache-Control",
+					"public, max-age=300, stale-while-revalidate=3600",
+				);
+			}
+			return new Response(corsRes.body, {
+				status: corsRes.status,
+				statusText: corsRes.statusText,
+				headers,
+			});
+		}
+		return corsRes;
 	},
 
 	async scheduled(

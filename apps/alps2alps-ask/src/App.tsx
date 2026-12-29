@@ -10,13 +10,13 @@ export function App() {
 			: "en";
 	}
 
+	const basePath = window.location.pathname.startsWith("/alps2alps-ask")
+		? `${window.location.origin}/alps2alps-ask`
+		: window.location.origin;
+
 	return (
 		<main className="min-h-screen bg-[#F8FAFC]">
-			<TripPlanner
-				apiBaseUrl={window.location.origin}
-				lang={lang}
-				prompt={prompt}
-			/>
+			<TripPlanner apiBaseUrl={basePath} lang={lang} prompt={prompt} />
 		</main>
 	);
 }

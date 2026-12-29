@@ -30,6 +30,8 @@ import { COPY } from "../lib/copy";
 import { computeLiveCost, DEFAULT_COST_TOGGLES } from "../lib/cost";
 import { countryFlag, formatCountryBadge } from "../lib/country";
 import { formatTravelDuration } from "../lib/duration";
+import { fetchResortPhotos } from "../lib/gallery";
+import { ensureMaplibreWorker } from "../lib/mapRuntime";
 import { formatEur } from "../lib/money";
 import { stripRawUrls } from "../lib/sanitize";
 import { freshSnowForecastStat } from "../lib/snowStat";
@@ -284,6 +286,11 @@ export function TripPlanner({
 	}, [selected]);
 
 	useEffect(() => {
+		// Warm MapLibre worker Blob URL in parallel with default plan fetch
+		void ensureMaplibreWorker().catch(() => undefined);
+	}, []);
+
+	useEffect(() => {
 		let cancelled = false;
 		(async () => {
 			try {
@@ -294,6 +301,15 @@ export function TripPlanner({
 					setTrips(data.trips);
 					setSelectedId(data.recommendedId || data.trips[0]?.resortId || null);
 					setTripState(data.tripState || {});
+					// Prefetch winter photos for top 3 resorts so switching is instant
+					for (const trip of data.trips.slice(0, 3)) {
+						void fetchResortPhotos({
+							apiBaseUrl: base,
+							resort: trip.resortName,
+							country: trip.country,
+							slug: trip.resortId,
+						});
+					}
 				}
 			} catch {
 				// keep empty until the first user message
@@ -304,6 +320,29 @@ export function TripPlanner({
 		return () => {
 			cancelled = true;
 		};
+	}, [base, locale]);
+
+	useEffect(() => {
+		// Pre-warm the 20-resort catalog in the background once idle
+		if (catalogFetchedRef.current) return;
+		const timer = window.setTimeout(() => {
+			if (catalogFetchedRef.current) return;
+			catalogFetchedRef.current = true;
+			void fetch(`${base}/api/resorts/catalog?lang=${locale}`)
+				.then((r) =>
+					r.ok
+						? (r.json() as Promise<{ resorts?: CatalogResortSummary[] }>)
+						: null,
+				)
+				.then((data) => {
+					if (data && Array.isArray(data.resorts)) setCatalog(data.resorts);
+					else catalogFetchedRef.current = false;
+				})
+				.catch(() => {
+					catalogFetchedRef.current = false;
+				});
+		}, 1200);
+		return () => window.clearTimeout(timer);
 	}, [base, locale]);
 
 	useEffect(() => {
