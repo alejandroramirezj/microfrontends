@@ -1,12 +1,17 @@
 import {
 	ArrowUp,
+	ArrowUpRight,
 	BusFront,
 	Calendar,
+	Check,
 	Clock,
+	Copy,
 	LayoutGrid,
 	List,
 	Loader2,
+	Minus,
 	Plane,
+	Plus,
 	Snowflake,
 	Ticket,
 	Users,
@@ -23,7 +28,7 @@ import {
 } from "react";
 import { COPY } from "../lib/copy";
 import { computeLiveCost, DEFAULT_COST_TOGGLES } from "../lib/cost";
-import { formatCountryBadge } from "../lib/country";
+import { countryFlag, formatCountryBadge } from "../lib/country";
 import { formatTravelDuration } from "../lib/duration";
 import { formatEur } from "../lib/money";
 import { stripRawUrls } from "../lib/sanitize";
@@ -51,6 +56,8 @@ export interface TripPlannerProps {
 	className?: string;
 }
 
+const GATEWAY_AIRPORTS = ["INN", "GVA", "MXP", "CMF", "GNB", "VCE"] as const;
+
 function SkiGearIcon({ className }: { className?: string }) {
 	return (
 		<svg
@@ -76,13 +83,65 @@ function renderBold(text: string): ReactNode {
 	return parts.map((part, idx) => {
 		if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
 			return (
-				<strong key={idx} className="font-semibold">
+				<strong key={idx} className="font-semibold text-[#0F172A]">
 					{part.slice(2, -2)}
 				</strong>
 			);
 		}
 		return <Fragment key={idx}>{part}</Fragment>;
 	});
+}
+
+function buildInitialSummary(
+	trips: TripOptionCard[],
+	lang: "es" | "en",
+): string | null {
+	const first = trips[0];
+	if (!first) return null;
+	const second = trips[1];
+	const transferFirst = formatTravelDuration(first.transfer.durationMinutes);
+	const snowSecond = second?.snow.snow7dCm ?? 0;
+	const snowFirst = first.snow.snow7dCm ?? 0;
+
+	if (lang === "en") {
+		const contrast =
+			second && snowSecond > snowFirst
+				? `, while **${second.resortName}** leads on forecast snow (${snowSecond} cm).`
+				: ".";
+		return `Live comparison for **${first.groupSize} people** (${first.skiDays} days from ${first.airportCode}): **${first.resortName}** ranks #1 with a ${transferFirst} transfer${contrast}`;
+	}
+	const contrast =
+		second && snowSecond > snowFirst
+			? `, aunque **${second.resortName}** destaca en nieve prevista (${snowSecond} cm).`
+			: ".";
+	return `Comparativa en vivo para **${first.groupSize} personas** (${first.skiDays} días desde ${first.airportCode}): **${first.resortName}** lidera con ${transferFirst} de transfer${contrast}`;
+}
+
+function buildWhatsappSummary(params: {
+	trip: TripOptionCard;
+	perPersonEur: number | null;
+	groupTotalEur: number | null;
+	lang: "es" | "en";
+}): string {
+	const { trip, perPersonEur, groupTotalEur, lang } = params;
+	const flag = countryFlag(trip.country);
+	const transfer = formatTravelDuration(trip.transfer.durationMinutes);
+	const pp = perPersonEur !== null ? formatEur(perPersonEur, lang) : "—";
+	const total = groupTotalEur !== null ? formatEur(groupTotalEur, lang) : "—";
+	if (lang === "en") {
+		return [
+			`${flag} ${trip.resortName} (${trip.country})`,
+			`💰 ${pp}/person · Total (${trip.groupSize} people): ${total}`,
+			`🚐 ${transfer} transfer from ${trip.airportCode} · ⛷️ ${trip.pisteKm || 0} km pistes`,
+			`🔗 ${trip.transfer.bookingUrl}`,
+		].join("\n");
+	}
+	return [
+		`${flag} ${trip.resortName} (${trip.country})`,
+		`💰 ${pp}/persona · Total (${trip.groupSize} pers.): ${total}`,
+		`🚐 ${transfer} de transfer desde ${trip.airportCode} · ⛷️ ${trip.pisteKm || 0} km de pistas`,
+		`🔗 ${trip.transfer.bookingUrl}`,
+	].join("\n");
 }
 
 function useWideLayout() {
@@ -189,14 +248,21 @@ export function TripPlanner({
 			: `a2a-${Date.now().toString(36)}`,
 	);
 	const [loading, setLoading] = useState(false);
+	const [progressLabel, setProgressLabel] = useState<string | null>(null);
 	const [defaultLoading, setDefaultLoading] = useState(true);
 	const [statusOpen, setStatusOpen] = useState(false);
+	const [editorOpen, setEditorOpen] = useState(false);
+	const [draftPeople, setDraftPeople] = useState(4);
+	const [draftDays, setDraftDays] = useState(4);
+	const [draftAirport, setDraftAirport] = useState("INN");
+	const [copied, setCopied] = useState(false);
 	const [sheetOpen, setSheetOpen] = useState(false);
 	const [toggles, setToggles] = useState<CostToggles>(DEFAULT_COST_TOGGLES);
 	const sheetRef = useRef<HTMLDialogElement | null>(null);
 	const tripStateRef = useRef(tripState);
 	tripStateRef.current = tripState;
 	const initialPromptSentRef = useRef<string | null>(null);
+	const catalogFetchedRef = useRef(false);
 	const wideLayout = useWideLayout();
 
 	const selected = useMemo(
@@ -205,6 +271,17 @@ export function TripPlanner({
 	);
 	const winner = trips[0] || null;
 	const cost = selected ? computeLiveCost(selected, toggles) : null;
+	const initialSummary = useMemo(
+		() => buildInitialSummary(trips, locale),
+		[locale, trips],
+	);
+
+	useEffect(() => {
+		if (!selected) return;
+		setDraftPeople(selected.groupSize || 4);
+		setDraftDays(selected.skiDays || 4);
+		setDraftAirport(selected.airportCode || "INN");
+	}, [selected]);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -228,8 +305,6 @@ export function TripPlanner({
 			cancelled = true;
 		};
 	}, [base, locale]);
-
-	const catalogFetchedRef = useRef(false);
 
 	useEffect(() => {
 		if (viewMode !== "list" || catalogFetchedRef.current) return;
@@ -274,7 +349,9 @@ export function TripPlanner({
 				{ id: assistantId, role: "assistant", content: "", loading: true },
 			]);
 			setInput("");
+			setEditorOpen(false);
 			setLoading(true);
+			setProgressLabel(null);
 			try {
 				const res = await fetch(`${base}/api/chat?stream=1`, {
 					method: "POST",
@@ -297,7 +374,13 @@ export function TripPlanner({
 				const contentType = res.headers.get("Content-Type") || "";
 				const data =
 					contentType.includes("text/event-stream") && res.body
-						? await readChatSse(res, () => undefined, locale)
+						? await readChatSse(
+								res,
+								(ev) => {
+									if (ev.message) setProgressLabel(ev.message);
+								},
+								locale,
+							)
 						: ((await res.json()) as ChatApiResponse);
 				if (data.tripState) setTripState(data.tripState);
 				if (data.sessionId) setSessionId(data.sessionId);
@@ -323,6 +406,7 @@ export function TripPlanner({
 				);
 			} finally {
 				setLoading(false);
+				setProgressLabel(null);
 			}
 		},
 		[base, loading, locale, messages, sessionId, t.error],
@@ -339,6 +423,31 @@ export function TripPlanner({
 	function handleSubmit(e: FormEvent) {
 		e.preventDefault();
 		void sendQuery(input);
+	}
+
+	function applyQuickTripEdit() {
+		const query =
+			locale === "en"
+				? `${draftPeople} people, ${draftDays} ski days flying into ${draftAirport}`
+				: `${draftPeople} personas, ${draftDays} días de esquí llegando a ${draftAirport}`;
+		void sendQuery(query);
+	}
+
+	async function handleCopyWhatsapp() {
+		if (!selected) return;
+		const text = buildWhatsappSummary({
+			trip: selected,
+			perPersonEur: cost?.perPersonEur ?? null,
+			groupTotalEur: cost?.groupTotalEur ?? null,
+			lang: locale,
+		});
+		try {
+			await navigator.clipboard.writeText(text);
+			setCopied(true);
+			window.setTimeout(() => setCopied(false), 2000);
+		} catch {
+			// clipboard may be blocked in insecure contexts
+		}
 	}
 
 	function selectResort(id: string) {
@@ -373,6 +482,7 @@ export function TripPlanner({
 	const snowStat = selected
 		? freshSnowForecastStat(selected.snow.snow7dCm, locale)
 		: null;
+	const activeSuggestions = messages.length > 0 ? t.followUps : t.examples;
 
 	const rankingAndGrid = (showRankingHeading: boolean, mountMaps: boolean) => (
 		<div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -493,10 +603,22 @@ export function TripPlanner({
 					onSelectResort={handleSelectCatalogResort}
 					labels={{
 						sortBy: t.sortBy,
+						sortRecommended: t.sortRecommended,
 						sortTransfer: t.sortTransfer,
 						sortBeginners: t.sortBeginners,
 						sortApres: t.sortApres,
 						sortPistes: t.sortPistes,
+						sortHintRecommended: t.sortHintRecommended,
+						sortHintTransfer: t.sortHintTransfer,
+						sortHintBeginners: t.sortHintBeginners,
+						sortHintApres: t.sortHintApres,
+						sortHintPistes: t.sortHintPistes,
+						colResort: t.colResort,
+						colTransfer: t.colTransfer,
+						colSkill: t.colSkill,
+						colApres: t.colApres,
+						showAllResorts: t.showAllResorts,
+						showTopTen: t.showTopTen,
 						allCountries: t.allCountries,
 						km: t.km,
 						loading: t.loadingCatalog,
@@ -513,7 +635,6 @@ export function TripPlanner({
 								skillTitle: t.skillTitle,
 								apresTitle: t.apresTitle,
 								transferTitle: t.transferTitle,
-								book: t.book,
 							}}
 						/>
 
@@ -658,6 +779,66 @@ export function TripPlanner({
 								/>
 							)}
 						</div>
+
+						{/* Bottom summary & booking bar — placed at the natural decision point */}
+						<div
+							data-mf="booking-bar"
+							className="flex flex-col gap-2.5 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3 shadow-[0_1px_3px_rgba(15,23,42,0.05)] sm:flex-row sm:items-center sm:justify-between"
+						>
+							<div className="min-w-0">
+								<p className="truncate text-[13.5px] font-semibold text-[#0F172A]">
+									{countryFlag(selected.country)} {selected.resortName}
+									{cost?.perPersonEur != null && (
+										<span className="ml-2 text-[#3185FA] tabular-nums">
+											{formatEur(cost.perPersonEur, locale)}/p
+										</span>
+									)}
+								</p>
+								<p className="text-[11.5px] text-[#64748B] tabular-nums">
+									{selected.groupSize} {t.people} · {selected.skiDays}{" "}
+									{t.tripContextDays} · {selected.airportCode}
+								</p>
+							</div>
+
+							<div className="flex flex-wrap items-center gap-2">
+								<button
+									type="button"
+									onClick={() => void handleCopyWhatsapp()}
+									className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-[12px] font-medium text-[#334155] transition-colors hover:border-[#CBD5E1] hover:bg-white"
+								>
+									{copied ? (
+										<Check className="h-3.5 w-3.5 text-[#16A34A]" />
+									) : (
+										<Copy className="h-3.5 w-3.5 text-[#64748B]" />
+									)}
+									<span>{copied ? t.copied : t.copyWhatsapp}</span>
+								</button>
+
+								{toggles.rental && selected.rental.bookingUrl && (
+									<a
+										href={selected.rental.bookingUrl}
+										target="_blank"
+										rel="noreferrer"
+										className="inline-flex h-9 items-center gap-1 rounded-full border border-[#CBD5E1] bg-white px-3 text-[12px] font-semibold text-[#0F172A] transition-colors hover:border-[#94A3B8] hover:bg-[#F8FAFC]"
+									>
+										<span>{t.bookRental}</span>
+										<ArrowUpRight className="h-3.5 w-3.5 text-[#64748B]" />
+									</a>
+								)}
+
+								{selected.transfer.bookingUrl && (
+									<a
+										href={selected.transfer.bookingUrl}
+										target="_blank"
+										rel="noreferrer"
+										className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#3185FA] px-4 text-[12.5px] font-semibold text-white shadow-sm transition-colors hover:bg-[#2563EB]"
+									>
+										<span>{t.bookTransfer}</span>
+										<ArrowUpRight className="h-4 w-4" />
+									</a>
+								)}
+							</div>
+						</div>
 					</>
 				)
 			)}
@@ -697,26 +878,138 @@ export function TripPlanner({
 						</button>
 					</div>
 
+					{/* Interactive editable trip-context pills */}
 					{selected && (
-						<div className="flex flex-wrap items-center gap-1.5 border-b border-[#F1F5F9] bg-[#F8FAFC]/70 px-4 py-2 text-[11px] font-medium text-[#475569]">
-							<span className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-white px-2 py-0.5">
-								<Users className="h-3 w-3 text-[#3185FA]" />
-								{selected.groupSize} {t.people}
-							</span>
-							<span className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-white px-2 py-0.5">
-								<Calendar className="h-3 w-3 text-[#3185FA]" />
-								{selected.skiDays} {t.tripContextDays}
-							</span>
-							<span className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-white px-2 py-0.5">
-								<Plane className="h-3 w-3 text-[#3185FA]" />
-								{selected.airportCode}
-							</span>
+						<div className="border-b border-[#F1F5F9] bg-[#F8FAFC]/70 px-4 py-2">
+							<div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-[#475569]">
+								<button
+									type="button"
+									onClick={() => setEditorOpen((v) => !v)}
+									className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 transition-colors ${
+										editorOpen
+											? "border-[#3185FA] bg-[#EFF6FF] text-[#1D4ED8]"
+											: "border-[#E2E8F0] bg-white hover:border-[#3185FA]"
+									}`}
+								>
+									<Users className="h-3 w-3 text-[#3185FA]" />
+									{selected.groupSize} {t.people}
+								</button>
+								<button
+									type="button"
+									onClick={() => setEditorOpen((v) => !v)}
+									className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 transition-colors ${
+										editorOpen
+											? "border-[#3185FA] bg-[#EFF6FF] text-[#1D4ED8]"
+											: "border-[#E2E8F0] bg-white hover:border-[#3185FA]"
+									}`}
+								>
+									<Calendar className="h-3 w-3 text-[#3185FA]" />
+									{selected.skiDays} {t.tripContextDays}
+								</button>
+								<button
+									type="button"
+									onClick={() => setEditorOpen((v) => !v)}
+									className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 transition-colors ${
+										editorOpen
+											? "border-[#3185FA] bg-[#EFF6FF] text-[#1D4ED8]"
+											: "border-[#E2E8F0] bg-white hover:border-[#3185FA]"
+									}`}
+								>
+									<Plane className="h-3 w-3 text-[#3185FA]" />
+									{selected.airportCode}
+								</button>
+							</div>
+
+							{editorOpen && (
+								<div className="mt-2.5 space-y-2.5 rounded-xl border border-[#E2E8F0] bg-white p-3 text-[12px] shadow-xs">
+									<div className="flex items-center justify-between">
+										<span className="text-[#475569]">{t.people}</span>
+										<div className="inline-flex items-center gap-2">
+											<button
+												type="button"
+												onClick={() =>
+													setDraftPeople((p) => Math.max(1, p - 1))
+												}
+												className="flex h-6 w-6 items-center justify-center rounded-full border border-[#E2E8F0] text-[#0F172A] hover:bg-[#F8FAFC]"
+											>
+												<Minus className="h-3 w-3" />
+											</button>
+											<span className="w-5 text-center font-semibold tabular-nums">
+												{draftPeople}
+											</span>
+											<button
+												type="button"
+												onClick={() =>
+													setDraftPeople((p) => Math.min(12, p + 1))
+												}
+												className="flex h-6 w-6 items-center justify-center rounded-full border border-[#E2E8F0] text-[#0F172A] hover:bg-[#F8FAFC]"
+											>
+												<Plus className="h-3 w-3" />
+											</button>
+										</div>
+									</div>
+
+									<div className="flex items-center justify-between">
+										<span className="text-[#475569]">{t.tripContextDays}</span>
+										<div className="inline-flex items-center gap-2">
+											<button
+												type="button"
+												onClick={() => setDraftDays((d) => Math.max(2, d - 1))}
+												className="flex h-6 w-6 items-center justify-center rounded-full border border-[#E2E8F0] text-[#0F172A] hover:bg-[#F8FAFC]"
+											>
+												<Minus className="h-3 w-3" />
+											</button>
+											<span className="w-5 text-center font-semibold tabular-nums">
+												{draftDays}
+											</span>
+											<button
+												type="button"
+												onClick={() => setDraftDays((d) => Math.min(10, d + 1))}
+												className="flex h-6 w-6 items-center justify-center rounded-full border border-[#E2E8F0] text-[#0F172A] hover:bg-[#F8FAFC]"
+											>
+												<Plus className="h-3 w-3" />
+											</button>
+										</div>
+									</div>
+
+									<div className="flex flex-wrap gap-1">
+										{GATEWAY_AIRPORTS.map((code) => (
+											<button
+												key={code}
+												type="button"
+												onClick={() => setDraftAirport(code)}
+												className={`rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
+													draftAirport === code
+														? "bg-[#0F172A] text-white"
+														: "bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]"
+												}`}
+											>
+												{code}
+											</button>
+										))}
+									</div>
+
+									<button
+										type="button"
+										disabled={loading}
+										onClick={applyQuickTripEdit}
+										className="w-full rounded-full bg-[#3185FA] py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-[#2563EB] disabled:opacity-40"
+									>
+										{t.applyTripChange}
+									</button>
+								</div>
+							)}
 						</div>
 					)}
 
 					<div className="alps-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3.5">
 						<div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-3 text-[13px] leading-relaxed text-[#334155]">
-							{t.welcome}
+							<p>{t.welcome}</p>
+							{initialSummary && messages.length === 0 && (
+								<p className="mt-2 border-t border-[#E2E8F0] pt-2 text-[12.5px] text-[#475569]">
+									{renderBold(initialSummary)}
+								</p>
+							)}
 						</div>
 						{defaultLoading && trips.length === 0 && (
 							<p className="text-[13px] text-[#64748B]">{t.loadingDefault}</p>
@@ -734,7 +1027,10 @@ export function TripPlanner({
 									}
 								>
 									{msg.loading ? (
-										<Loader2 className="h-4 w-4 animate-spin text-[#3185FA]" />
+										<div className="flex items-center gap-2 text-[12px] text-[#475569]">
+											<Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#3185FA]" />
+											<span>{progressLabel || t.liveStatus}</span>
+										</div>
 									) : (
 										renderBold(msg.content)
 									)}
@@ -766,7 +1062,7 @@ export function TripPlanner({
 						className="border-t border-[#E2E8F0] bg-[#F8FAFC]/60 px-4 py-3"
 					>
 						<div className="mb-2.5 flex flex-wrap gap-1.5">
-							{t.examples.map((example) => (
+							{activeSuggestions.map((example) => (
 								<button
 									key={example}
 									type="button"
@@ -776,17 +1072,19 @@ export function TripPlanner({
 									{example}
 								</button>
 							))}
-							<button
-								type="button"
-								onClick={() =>
-									void sendQuery(
-										locale === "en" ? "Help me choose" : "Ayúdame a elegir",
-									)
-								}
-								className="rounded-full bg-[#0F172A] px-3 py-1 text-[11px] font-medium text-white transition-colors hover:bg-[#1E293B]"
-							>
-								{t.help}
-							</button>
+							{messages.length === 0 && (
+								<button
+									type="button"
+									onClick={() =>
+										void sendQuery(
+											locale === "en" ? "Help me choose" : "Ayúdame a elegir",
+										)
+									}
+									className="rounded-full bg-[#0F172A] px-3 py-1 text-[11px] font-medium text-white transition-colors hover:bg-[#1E293B]"
+								>
+									{t.help}
+								</button>
+							)}
 						</div>
 						<div className="flex items-center gap-2 rounded-full border border-[#CBD5E1] bg-white py-1.5 pl-4 pr-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] focus-within:border-[#3185FA] focus-within:ring-2 focus-within:ring-[#3185FA]/15">
 							<input

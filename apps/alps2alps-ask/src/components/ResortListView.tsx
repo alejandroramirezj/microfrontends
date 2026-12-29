@@ -9,7 +9,12 @@ import {
 } from "../lib/evaluation";
 import type { CatalogResortSummary } from "../types";
 
-export type ListSortKey = "transfer" | "beginners" | "apres" | "pistes";
+export type ListSortKey =
+	| "recommended"
+	| "transfer"
+	| "beginners"
+	| "apres"
+	| "pistes";
 
 export interface ResortListViewProps {
 	resorts: CatalogResortSummary[];
@@ -19,15 +24,42 @@ export interface ResortListViewProps {
 	onSelectResort: (resort: CatalogResortSummary) => void;
 	labels: {
 		sortBy: string;
+		sortRecommended: string;
 		sortTransfer: string;
 		sortBeginners: string;
 		sortApres: string;
 		sortPistes: string;
+		sortHintRecommended: string;
+		sortHintTransfer: string;
+		sortHintBeginners: string;
+		sortHintApres: string;
+		sortHintPistes: string;
+		colResort: string;
+		colTransfer: string;
+		colSkill: string;
+		colApres: string;
+		showAllResorts: string;
+		showTopTen: string;
 		allCountries: string;
 		km: string;
 		loading: string;
 		inspect: string;
 	};
+}
+
+function balancedScore(resort: CatalogResortSummary): number {
+	// Transfer speed (0..40) + Beginner accessibility (0..30) + Après-ski (0..20) + Piste scale (0..10)
+	const transferPoints = Math.max(0, 40 - Math.max(0, resort.approxTransferMin - 60) * 0.22);
+	const beginnerPoints = resort.beginnerScore * 10;
+	const apresPoints = resort.apresSkiScore * 6.5;
+	const pistePoints = Math.min(10, resort.pisteKm / 50);
+	return transferPoints + beginnerPoints + apresPoints + pistePoints;
+}
+
+function rankBadgeClass(rank: number): string {
+	if (rank === 1) return "bg-[#3185FA] text-white shadow-xs";
+	if (rank <= 3) return "bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE]";
+	return "bg-[#F1F5F9] text-[#64748B]";
 }
 
 export function ResortListView({
@@ -38,23 +70,24 @@ export function ResortListView({
 	onSelectResort,
 	labels,
 }: ResortListViewProps) {
-	const [sortBy, setSortBy] = useState<ListSortKey>("transfer");
+	const [sortBy, setSortBy] = useState<ListSortKey>("recommended");
 	const [countryFilter, setCountryFilter] = useState<string>("all");
+	const [expanded, setExpanded] = useState(false);
 
 	const countries = useMemo(() => {
-		const unique = Array.from(new Set(resorts.map((r) => r.country))).filter(
-			Boolean,
-		);
-		return unique;
+		return Array.from(new Set(resorts.map((r) => r.country))).filter(Boolean);
 	}, [resorts]);
 
-	const visible = useMemo(() => {
+	const sorted = useMemo(() => {
 		const filtered =
 			countryFilter === "all"
 				? resorts
 				: resorts.filter((r) => r.country === countryFilter);
 
 		return [...filtered].sort((a, b) => {
+			if (sortBy === "recommended") {
+				return balancedScore(b) - balancedScore(a);
+			}
 			if (sortBy === "transfer") {
 				return a.approxTransferMin - b.approxTransferMin;
 			}
@@ -72,12 +105,39 @@ export function ResortListView({
 		});
 	}, [countryFilter, resorts, sortBy]);
 
-	const sortButtons: Array<{ key: ListSortKey; label: string }> = [
-		{ key: "transfer", label: labels.sortTransfer },
-		{ key: "beginners", label: labels.sortBeginners },
-		{ key: "apres", label: labels.sortApres },
-		{ key: "pistes", label: labels.sortPistes },
+	const showLimit = countryFilter === "all" && !expanded ? 10 : sorted.length;
+	const visible = sorted.slice(0, showLimit);
+
+	const sortButtons: Array<{ key: ListSortKey; label: string; hint: string }> = [
+		{
+			key: "recommended",
+			label: labels.sortRecommended,
+			hint: labels.sortHintRecommended,
+		},
+		{
+			key: "transfer",
+			label: labels.sortTransfer,
+			hint: labels.sortHintTransfer,
+		},
+		{
+			key: "beginners",
+			label: labels.sortBeginners,
+			hint: labels.sortHintBeginners,
+		},
+		{
+			key: "apres",
+			label: labels.sortApres,
+			hint: labels.sortHintApres,
+		},
+		{
+			key: "pistes",
+			label: labels.sortPistes,
+			hint: labels.sortHintPistes,
+		},
 	];
+
+	const activeHint =
+		sortButtons.find((b) => b.key === sortBy)?.hint ?? labels.sortHintRecommended;
 
 	if (loading && resorts.length === 0) {
 		return (
@@ -92,58 +152,89 @@ export function ResortListView({
 			data-mf="resort-list"
 			className="flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
 		>
-			<div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F1F5F9] pb-3">
-				<div className="flex flex-wrap items-center gap-1.5">
-					<span className="mr-1 text-[11px] font-semibold text-[#64748B]">
-						{labels.sortBy}
-					</span>
-					{sortButtons.map((btn) => (
-						<button
-							key={btn.key}
-							type="button"
-							onClick={() => setSortBy(btn.key)}
-							className={`rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
-								sortBy === btn.key
-									? "bg-[#0F172A] text-white"
-									: "bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]"
-							}`}
-						>
-							{btn.label}
-						</button>
-					))}
-				</div>
+			<div className="space-y-2 border-b border-[#F1F5F9] pb-3">
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<div className="flex flex-wrap items-center gap-1.5">
+						<span className="mr-1 text-[11px] font-semibold text-[#64748B]">
+							{labels.sortBy}
+						</span>
+						{sortButtons.map((btn) => (
+							<button
+								key={btn.key}
+								type="button"
+								onClick={() => setSortBy(btn.key)}
+								className={`rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+									sortBy === btn.key
+										? "bg-[#0F172A] text-white"
+										: "bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]"
+								}`}
+							>
+								{btn.label}
+							</button>
+						))}
+					</div>
 
-				<div className="flex flex-wrap items-center gap-1">
-					<button
-						type="button"
-						onClick={() => setCountryFilter("all")}
-						className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-							countryFilter === "all"
-								? "border-[#3185FA] bg-[#EFF6FF] text-[#1D4ED8]"
-								: "border-[#E2E8F0] bg-white text-[#475569] hover:border-[#CBD5E1]"
-						}`}
-					>
-						{labels.allCountries} ({resorts.length})
-					</button>
-					{countries.map((country) => (
+					<div className="flex flex-wrap items-center gap-1">
 						<button
-							key={country}
 							type="button"
-							onClick={() => setCountryFilter(country)}
+							onClick={() => setCountryFilter("all")}
 							className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-								countryFilter === country
+								countryFilter === "all"
 									? "border-[#3185FA] bg-[#EFF6FF] text-[#1D4ED8]"
 									: "border-[#E2E8F0] bg-white text-[#475569] hover:border-[#CBD5E1]"
 							}`}
 						>
-							{formatCountryBadge(country)}
+							{labels.allCountries} ({resorts.length})
 						</button>
-					))}
+						{countries.map((country) => (
+							<button
+								key={country}
+								type="button"
+								onClick={() => setCountryFilter(country)}
+								className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+									countryFilter === country
+										? "border-[#3185FA] bg-[#EFF6FF] text-[#1D4ED8]"
+										: "border-[#E2E8F0] bg-white text-[#475569] hover:border-[#CBD5E1]"
+								}`}
+							>
+								{formatCountryBadge(country)}
+							</button>
+						))}
+					</div>
 				</div>
+
+				<p className="text-[11.5px] text-[#64748B]">{activeHint}</p>
+			</div>
+
+			{/* Aligned column headers for vertical scanning */}
+			<div className="hidden items-center justify-between gap-2 px-2 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#94A3B8] sm:flex">
+				<div className="flex w-[30%] items-center gap-2.5">
+					<span className="w-6 text-center">#</span>
+					<span>{labels.colResort}</span>
+				</div>
+				<div className="grid flex-1 grid-cols-3 gap-2">
+					<span className={sortBy === "transfer" ? "text-[#3185FA]" : ""}>
+						{labels.colTransfer}
+					</span>
+					<span
+						className={
+							sortBy === "beginners" || sortBy === "pistes"
+								? "text-[#3185FA]"
+								: ""
+						}
+					>
+						{labels.colSkill}
+					</span>
+					<span className={sortBy === "apres" ? "text-[#3185FA]" : ""}>
+						{labels.colApres}
+					</span>
+				</div>
+				<span className="w-10" aria-hidden="true" />
 			</div>
 
 			<div className="divide-y divide-[#F1F5F9]">
-				{visible.map((resort) => {
+				{visible.map((resort, idx) => {
+					const rank = idx + 1;
 					const active = selectedResortId === resort.id;
 					const transfer = evaluateTransferFit(
 						resort.approxTransferMin,
@@ -176,29 +267,38 @@ export function ResortListView({
 							key={resort.id}
 							type="button"
 							onClick={() => onSelectResort(resort)}
-							className={`group flex w-full flex-col gap-2 py-2.5 px-2 text-left transition-colors sm:flex-row sm:items-center sm:justify-between rounded-xl ${
-								active
-									? "bg-[#F8FBFF]"
-									: "hover:bg-[#F8FAFC]"
+							className={`group flex w-full flex-col gap-2 rounded-xl px-2 py-2.5 text-left transition-colors sm:flex-row sm:items-center sm:justify-between ${
+								active ? "bg-[#F8FBFF]" : "hover:bg-[#F8FAFC]"
 							}`}
 						>
-							<div className="min-w-0 sm:w-[28%]">
-								<div className="flex items-center gap-1.5">
-									<span className="truncate text-[13.5px] font-semibold text-[#0F172A] group-hover:text-[#3185FA]">
-										{resort.name}
-									</span>
-									<span className="shrink-0 text-[11px] text-[#64748B]">
-										{formatCountryBadge(resort.country)}
-									</span>
+							<div className="flex min-w-0 items-center gap-2.5 sm:w-[30%]">
+								<span
+									className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular-nums ${rankBadgeClass(rank)}`}
+								>
+									{rank}
+								</span>
+								<div className="min-w-0">
+									<div className="flex items-center gap-1.5">
+										<span className="truncate text-[13.5px] font-semibold text-[#0F172A] group-hover:text-[#3185FA]">
+											{resort.name}
+										</span>
+										<span className="shrink-0 text-[11px] text-[#64748B]">
+											{formatCountryBadge(resort.country)}
+										</span>
+									</div>
+									<p className="truncate text-[11px] text-[#64748B] tabular-nums">
+										{resort.pisteKm} {labels.km} · {resort.minElevationM}–
+										{resort.maxElevationM} m
+									</p>
 								</div>
-								<p className="truncate text-[11px] text-[#64748B] tabular-nums">
-									{resort.pisteKm} {labels.km} · {resort.minElevationM}–
-									{resort.maxElevationM} m
-								</p>
 							</div>
 
 							<div className="grid flex-1 grid-cols-3 gap-2">
-								<div className="flex flex-col gap-0.5">
+								<div
+									className={`flex flex-col gap-0.5 rounded-lg px-1.5 py-0.5 ${
+										sortBy === "transfer" ? "bg-[#F8FBFF]" : ""
+									}`}
+								>
 									<span
 										className={`inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${transferTone.badge}`}
 									>
@@ -210,7 +310,13 @@ export function ResortListView({
 									</span>
 								</div>
 
-								<div className="flex flex-col gap-1">
+								<div
+									className={`flex flex-col gap-1 rounded-lg px-1.5 py-0.5 ${
+										sortBy === "beginners" || sortBy === "pistes"
+											? "bg-[#F8FBFF]"
+											: ""
+									}`}
+								>
 									<span
 										className={`inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${skillTone.badge}`}
 									>
@@ -245,7 +351,11 @@ export function ResortListView({
 									</div>
 								</div>
 
-								<div className="flex flex-col gap-0.5">
+								<div
+									className={`flex flex-col gap-0.5 rounded-lg px-1.5 py-0.5 ${
+										sortBy === "apres" ? "bg-[#F8FBFF]" : ""
+									}`}
+								>
 									<span
 										className={`inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${apresTone.badge}`}
 									>
@@ -259,7 +369,7 @@ export function ResortListView({
 							</div>
 
 							<span
-								className="hidden shrink-0 items-center gap-0.5 text-[11px] font-semibold text-[#3185FA] opacity-0 transition-opacity group-hover:opacity-100 sm:inline-flex"
+								className="hidden w-10 shrink-0 items-center justify-end gap-0.5 text-[11px] font-semibold text-[#3185FA] opacity-0 transition-opacity group-hover:opacity-100 sm:inline-flex"
 								aria-hidden="true"
 							>
 								{labels.inspect}
@@ -269,6 +379,20 @@ export function ResortListView({
 					);
 				})}
 			</div>
+
+			{countryFilter === "all" && sorted.length > 10 && (
+				<div className="flex justify-center pt-1">
+					<button
+						type="button"
+						onClick={() => setExpanded((v) => !v)}
+						className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-1.5 text-[12px] font-medium text-[#334155] transition-colors hover:border-[#3185FA] hover:text-[#0F172A]"
+					>
+						{expanded
+							? labels.showTopTen
+							: `${labels.showAllResorts} ${sorted.length}`}
+					</button>
+				</div>
+			)}
 		</div>
 	);
 }
