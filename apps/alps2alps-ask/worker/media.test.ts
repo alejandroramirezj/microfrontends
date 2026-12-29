@@ -12,10 +12,10 @@ import {
 import { RESORTS_CATALOG } from "./resorts.ts";
 
 describe("resort media Wikimedia winter-only filter and KV cache", () => {
-	it("builds stable KV cache keys under media:v3:<slug>", () => {
-		assert.equal(mediaCacheKey("Val Thorens"), "media:v3:val-thorens");
-		assert.equal(mediaCacheKey("Méribel"), "media:v3:meribel");
-		assert.equal(mediaCacheKey("Alpe d'Huez"), "media:v3:alpe-d-huez");
+	it("builds stable KV cache keys under media:v4:<slug>", () => {
+		assert.equal(mediaCacheKey("Val Thorens"), "media:v4:val-thorens");
+		assert.equal(mediaCacheKey("Méribel"), "media:v4:meribel");
+		assert.equal(mediaCacheKey("Alpe d'Huez"), "media:v4:alpe-d-huez");
 	});
 
 	it("excludes maps, logos, summer lakes, hiking, and urban buildings", () => {
@@ -262,7 +262,7 @@ describe("resort media Wikimedia winter-only filter and KV cache", () => {
 		});
 		assert.equal(first.cached, false);
 		assert.equal(first.photos.length, 3);
-		assert.equal(store.get("media:v3:chamonix")?.ttl, 14 * 24 * 3600);
+		assert.equal(store.get("media:v4:chamonix")?.ttl, 14 * 24 * 3600);
 
 		const beforeSecond = fetchCount;
 		const second = await resolveResortMedia({

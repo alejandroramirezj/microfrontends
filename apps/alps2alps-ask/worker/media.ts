@@ -65,6 +65,11 @@ const EXCLUDED_SUMMER_OR_URBAN_TOKENS = [
 	"statue",
 	"plaque",
 	"schild",
+	"tafel",
+	"achtung",
+	"warning",
+	"poster",
+	"sign",
 	"fassade",
 	"facade",
 	"taxis",
@@ -180,7 +185,7 @@ export function slugifyMediaKey(input: string): string {
 }
 
 export function mediaCacheKey(slug: string): string {
-	return `media:v3:${slugifyMediaKey(slug) || "resort"}`;
+	return `media:v4:${slugifyMediaKey(slug) || "resort"}`;
 }
 
 function decodeBaseName(filenameOrUrl: string): string {
@@ -252,6 +257,7 @@ export function hasExcludedFilenameToken(text: string): boolean {
 		"river",
 		"spring",
 		"bus",
+		"sign",
 	]);
 
 	for (const token of [
@@ -295,6 +301,9 @@ export function scoreWinterSkiPhoto(photo: {
 	const haystack = `${decodeBaseName(photo.url)} ${(photo.title || "").toLowerCase()} ${(photo.metadataText || "").toLowerCase()}`;
 	let score = 0;
 
+	if (/(harakiri_piste_001|achtung|warning|schild|tafel)/i.test(haystack)) {
+		score -= 8;
+	}
 	for (const token of STRONG_WINTER_SKI_TOKENS) {
 		if (haystack.includes(token)) score += 5;
 	}
