@@ -13,27 +13,8 @@ import {
 } from "../lib/mapRuntime";
 import type { TripOptionCard } from "../types";
 
-function fitLabel(score: number, lang: "es" | "en"): string {
-	if (score >= 3) return lang === "en" ? "Strong" : "Alto";
-	if (score >= 2) return lang === "en" ? "Good" : "Bueno";
-	return lang === "en" ? "Limited" : "Limitado";
-}
-
-function fitTone(score: number): string {
-	if (score >= 3) return "text-[#0F766E] bg-[#F0FDFA] border-[#CCFBF1]";
-	if (score >= 2) return "text-[#1D4ED8] bg-[#EFF6FF] border-[#DBEAFE]";
-	return "text-[#B45309] bg-[#FFFBEB] border-[#FEF3C7]";
-}
-
-function transferFit(minutes: number): 1 | 2 | 3 {
-	if (minutes <= 90) return 3;
-	if (minutes <= 150) return 2;
-	return 1;
-}
-
 export interface PistesMapCardProps {
 	trip: TripOptionCard;
-	lang: "es" | "en";
 	title: string;
 	kmLabel: string;
 	liftsLabel: string;
@@ -41,9 +22,6 @@ export interface PistesMapCardProps {
 	blue: string;
 	red: string;
 	black: string;
-	beginners: string;
-	apres: string;
-	transferFitLabel: string;
 	zoomInLabel: string;
 	zoomOutLabel: string;
 	recenterLabel: string;
@@ -51,7 +29,6 @@ export interface PistesMapCardProps {
 
 export function PistesMapCard({
 	trip,
-	lang,
 	title,
 	kmLabel,
 	liftsLabel,
@@ -59,9 +36,6 @@ export function PistesMapCard({
 	blue,
 	red,
 	black,
-	beginners,
-	apres,
-	transferFitLabel,
 	zoomInLabel,
 	zoomOutLabel,
 	recenterLabel,
@@ -170,14 +144,10 @@ export function PistesMapCard({
 		{ label: black, km: blackKm, color: "#0F172A" },
 	] as const;
 
-	const beginnerScore = trip.beginnerScore ?? 2;
-	const apresScore = trip.apresSkiScore ?? 2;
-	const transferScore = transferFit(trip.transfer.durationMinutes);
-
 	return (
 		<section
 			data-mf="pistes-map"
-			className="flex h-full min-h-[270px] flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+			className="flex h-full min-h-[280px] flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
 		>
 			<div className="flex items-center justify-between gap-2 px-3.5 pt-3">
 				<p className="text-[12px] font-semibold tracking-tight text-[#0F172A]">
@@ -189,7 +159,7 @@ export function PistesMapCard({
 				</p>
 			</div>
 
-			<div className="relative mt-2 min-h-[148px] flex-1">
+			<div className="relative mt-2 min-h-[190px] flex-1">
 				<div ref={containerRef} className="absolute inset-0 h-full w-full" />
 				<div className="absolute right-2.5 top-2.5 flex flex-col gap-1">
 					<button
@@ -221,58 +191,35 @@ export function PistesMapCard({
 				</div>
 			</div>
 
-			<div className="shrink-0 space-y-2.5 px-3.5 py-3">
-				<div>
-					<div className="flex h-2 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
-						{segments.map((seg) =>
-							seg.km > 0 ? (
-								<div
-									key={seg.label}
-									title={`${seg.label}: ${seg.km} ${kmLabel}`}
-									style={{
-										width: `${(seg.km / slopeSum) * 100}%`,
-										background: seg.color,
-									}}
-									className="h-full first:rounded-l-full last:rounded-r-full"
-								/>
-							) : null,
-						)}
-					</div>
-					<div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] text-[#475569] tabular-nums">
-						{segments.map((seg) => (
-							<span key={seg.label} className="inline-flex items-center gap-1">
-								<span
-									className="h-2 w-2 rounded-full"
-									style={{ background: seg.color }}
-								/>
-								<span>{seg.label}</span>
-								<strong className="font-semibold text-[#0F172A]">
-									{seg.km}
-								</strong>
-							</span>
-						))}
-					</div>
+			<div className="shrink-0 px-3.5 py-3">
+				<div className="flex h-2 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+					{segments.map((seg) =>
+						seg.km > 0 ? (
+							<div
+								key={seg.label}
+								title={`${seg.label}: ${seg.km} ${kmLabel}`}
+								style={{
+									width: `${(seg.km / slopeSum) * 100}%`,
+									background: seg.color,
+								}}
+								className="h-full first:rounded-l-full last:rounded-r-full"
+							/>
+						) : null,
+					)}
 				</div>
-
-				<div className="grid grid-cols-3 gap-2 text-center text-[11px]">
-					<div
-						className={`rounded-xl border px-2 py-1.5 ${fitTone(beginnerScore)}`}
-					>
-						<p className="text-[10px] opacity-80">{beginners}</p>
-						<p className="font-semibold">{fitLabel(beginnerScore, lang)}</p>
-					</div>
-					<div
-						className={`rounded-xl border px-2 py-1.5 ${fitTone(apresScore)}`}
-					>
-						<p className="text-[10px] opacity-80">{apres}</p>
-						<p className="font-semibold">{fitLabel(apresScore, lang)}</p>
-					</div>
-					<div
-						className={`rounded-xl border px-2 py-1.5 ${fitTone(transferScore)}`}
-					>
-						<p className="text-[10px] opacity-80">{transferFitLabel}</p>
-						<p className="font-semibold">{fitLabel(transferScore, lang)}</p>
-					</div>
+				<div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] text-[#475569] tabular-nums">
+					{segments.map((seg) => (
+						<span key={seg.label} className="inline-flex items-center gap-1">
+							<span
+								className="h-2 w-2 rounded-full"
+								style={{ background: seg.color }}
+							/>
+							<span>{seg.label}</span>
+							<strong className="font-semibold text-[#0F172A]">
+								{seg.km}
+							</strong>
+						</span>
+					))}
 				</div>
 			</div>
 		</section>

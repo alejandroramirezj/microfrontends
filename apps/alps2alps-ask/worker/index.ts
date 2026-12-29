@@ -24,6 +24,7 @@ import { RESORTS_CATALOG, findCatalogResort } from "./resorts";
 import { apiError, langFromRequest, parseLang } from "./i18n";
 import { resolveResortMedia } from "./media";
 import { parseOptionalNumber, resolveTransferRoute } from "./route";
+import { slopeProfileFor } from "./slopes";
 import { attachHonestTradeoffs } from "./tradeoffs";
 
 export interface Env {
@@ -134,6 +135,54 @@ export default {
 					firecrawlEnabled: Boolean(env.FIRECRAWL_API_KEY?.trim()),
 				},
 				{ headers: CORS_HEADERS },
+			);
+		}
+
+		if (pathname === "/api/resorts/catalog" && request.method === "GET") {
+			const lang = langFromRequest(request, url);
+			const resorts = RESORTS_CATALOG.map((resort) => {
+				const profile = slopeProfileFor(
+					resort.id,
+					resort.elevationM,
+					resort.pisteKm,
+				);
+				return {
+					id: resort.id,
+					name: resort.name,
+					country: resort.country[lang],
+					region: resort.region,
+					airportCode: resort.airportCode,
+					airportName: resort.airportName,
+					approxTransferMin: resort.approxTransferMin,
+					pisteKm:
+						resort.pisteKm ||
+						profile.greenKm +
+							profile.blueKm +
+							profile.redKm +
+							profile.blackKm,
+					minElevationM: profile.minElevationM,
+					maxElevationM: profile.maxElevationM,
+					lifts: profile.lifts,
+					slopes: {
+						greenKm: profile.greenKm,
+						blueKm: profile.blueKm,
+						redKm: profile.redKm,
+						blackKm: profile.blackKm,
+					},
+					beginnerScore: profile.beginnerScore,
+					apresSkiScore: resort.apresSki,
+					apresSkiSpots: resort.apresSkiSpots,
+					highlight: resort.highlights[lang],
+				};
+			});
+			return Response.json(
+				{ resorts, total: resorts.length },
+				{
+					headers: {
+						...CORS_HEADERS,
+						"Cache-Control": "public, max-age=3600",
+					},
+				},
 			);
 		}
 

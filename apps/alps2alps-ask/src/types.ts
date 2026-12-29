@@ -124,6 +124,30 @@ export interface CostToggles {
 	skiPass: boolean;
 }
 
+export interface CatalogResortSummary {
+	id: string;
+	name: string;
+	country: string;
+	region: string;
+	airportCode: string;
+	airportName: string;
+	approxTransferMin: number;
+	pisteKm: number;
+	minElevationM: number;
+	maxElevationM: number;
+	lifts: number;
+	slopes: {
+		greenKm: number;
+		blueKm: number;
+		redKm: number;
+		blackKm: number;
+	};
+	beginnerScore: 1 | 2 | 3;
+	apresSkiScore: 1 | 2 | 3;
+	apresSkiSpots: string[];
+	highlight: string;
+}
+
 export interface TripOptionCard {
 	resortId: string;
 	resortName: string;
