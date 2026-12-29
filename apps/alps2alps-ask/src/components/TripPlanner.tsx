@@ -13,6 +13,7 @@ import {
 	Minus,
 	Plane,
 	Plus,
+	RotateCcw,
 	Snowflake,
 	Sparkles,
 	Ticket,
@@ -240,7 +241,7 @@ export function TripPlanner({
 	);
 	const [loading, setLoading] = useState(false);
 	const [progressLabel, setProgressLabel] = useState<string | null>(null);
-	const [defaultLoading, setDefaultLoading] = useState(true);
+	const [quickReplies, setQuickReplies] = useState<string[]>([]);
 	const [editorOpen, setEditorOpen] = useState(false);
 	const [draftPeople, setDraftPeople] = useState(4);
 	const [draftDays, setDraftDays] = useState(4);
@@ -278,37 +279,6 @@ export function TripPlanner({
 	useEffect(() => {
 		void ensureMaplibreWorker().catch(() => undefined);
 	}, []);
-
-	useEffect(() => {
-		let cancelled = false;
-		(async () => {
-			try {
-				const res = await fetch(`${base}/api/plan/default?lang=${locale}`);
-				const data = (await res.json()) as ChatApiResponse;
-				if (cancelled) return;
-				if (data.trips?.length) {
-					setTrips(data.trips);
-					setSelectedId(data.recommendedId || data.trips[0]?.resortId || null);
-					setTripState(data.tripState || {});
-					for (const trip of data.trips.slice(0, 3)) {
-						void fetchResortPhotos({
-							apiBaseUrl: base,
-							resort: trip.resortName,
-							country: trip.country,
-							slug: trip.resortId,
-						});
-					}
-				}
-			} catch {
-				// keep skeleton / allow user prompt
-			} finally {
-				if (!cancelled) setDefaultLoading(false);
-			}
-		})();
-		return () => {
-			cancelled = true;
-		};
-	}, [base, locale]);
 
 	useEffect(() => {
 		if (catalogFetchedRef.current) return;
@@ -410,6 +380,9 @@ export function TripPlanner({
 						: ((await res.json()) as ChatApiResponse);
 				if (data.tripState) setTripState(data.tripState);
 				if (data.sessionId) setSessionId(data.sessionId);
+				if (Array.isArray(data.quickReplies) && data.quickReplies.length > 0) {
+					setQuickReplies(data.quickReplies);
+				}
 				if (data.trips?.length) {
 					setTrips(data.trips);
 					setSelectedId(data.recommendedId || data.trips[0]?.resortId || null);
@@ -457,6 +430,18 @@ export function TripPlanner({
 	function handleSubmit(e: FormEvent) {
 		e.preventDefault();
 		void sendQuery(input);
+	}
+
+	function handleReset() {
+		setMessages([]);
+		setTrips([]);
+		setSelectedId(null);
+		setTripState({});
+		setQuickReplies([]);
+		setHistoryOpen(false);
+		setEditorOpen(false);
+		setViewMode("detail");
+		setInput("");
 	}
 
 	function applyQuickTripEdit() {
@@ -511,7 +496,14 @@ export function TripPlanner({
 	const snowStat = selected
 		? freshSnowForecastStat(selected.snow.snow7dCm, locale)
 		: null;
-	const activeSuggestions = messages.length > 0 ? t.followUps : t.examples;
+	const hasCandidates = trips.length > 0;
+	const isChatFirstStage = !hasCandidates && viewMode === "detail";
+	const activeSuggestions =
+		quickReplies.length > 0
+			? quickReplies
+			: hasCandidates
+				? t.followUps
+				: t.examples;
 	const bannerText = latestAssistant?.loading
 		? progressLabel || t.liveStatus
 		: latestAssistant?.content || initialSummary;
@@ -524,7 +516,144 @@ export function TripPlanner({
 			)}
 		>
 			<div className="mx-auto flex w-full max-w-[1360px] flex-col gap-3 p-3.5 sm:p-4">
-				{/* 1. COMPACT TOP COMMAND BAR (always visible at 0px scroll) */}
+				{isChatFirstStage ? (
+					/* STATE 1 & 2: CHAT-FIRST CONVERSATIONAL STAGE (before candidates are revealed) */
+					<>
+						<div
+							data-mf="chat-stage"
+							className="mx-auto w-full max-w-[820px] rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-6"
+						>
+							<div className="flex flex-wrap items-center justify-between gap-2">
+								<div className="flex items-center gap-2">
+									<span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#3185FA] text-white">
+										<Sparkles className="h-3.5 w-3.5" />
+									</span>
+									<p className="text-[16px] font-bold tracking-tight text-slate-900">
+										{t.title}
+									</p>
+									<span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 sm:inline-flex">
+										<span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+										{t.liveStatus}
+									</span>
+								</div>
+
+								<button
+									type="button"
+									onClick={() => setViewMode("list")}
+									className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11.5px] font-medium text-slate-700 transition-colors hover:border-[#3185FA] hover:bg-white hover:text-slate-950"
+								>
+									<List className="h-3.5 w-3.5 text-[#3185FA]" />
+									<span>
+										{t.viewList} ({catalog.length || 20})
+									</span>
+								</button>
+							</div>
+
+							<p className="mt-2.5 text-[13.5px] leading-relaxed text-slate-600">
+								{t.welcome}
+							</p>
+
+							{messages.length > 0 && (
+								<div className="alps-scroll mt-4 max-h-56 space-y-2.5 overflow-y-auto rounded-xl border border-slate-100 bg-slate-50/80 p-3">
+									{messages.map((msg) => (
+										<div
+											key={msg.id}
+											className={msg.role === "user" ? "flex justify-end" : ""}
+										>
+											<div
+												className={
+													msg.role === "user"
+														? "max-w-[85%] rounded-2xl rounded-br-sm bg-slate-900 px-3.5 py-2 text-[13px] text-white"
+														: "max-w-[92%] rounded-2xl rounded-bl-sm border border-slate-200 bg-white px-3.5 py-2 text-[13px] leading-relaxed text-slate-700"
+												}
+											>
+												{msg.loading ? (
+													<span className="inline-flex items-center gap-2 text-slate-500">
+														<Loader2 className="h-3.5 w-3.5 animate-spin text-[#3185FA]" />
+														{progressLabel || t.liveStatus}
+													</span>
+												) : (
+													renderBold(msg.content)
+												)}
+											</div>
+										</div>
+									))}
+								</div>
+							)}
+
+							<form onSubmit={handleSubmit} className="mt-4 space-y-3">
+								<div className="flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50/70 py-1.5 pl-4 pr-1.5 transition-all focus-within:border-[#3185FA] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#3185FA]/15">
+									<input
+										value={input}
+										onChange={(e) => setInput(e.target.value)}
+										placeholder={t.placeholder}
+										className="min-w-0 flex-1 bg-transparent text-[13.5px] text-slate-900 outline-none placeholder:text-slate-400"
+									/>
+									<button
+										type="submit"
+										disabled={loading || !input.trim()}
+										aria-label={t.send}
+										className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#3185FA] text-white transition-colors hover:bg-[#2563EB] disabled:opacity-35"
+									>
+										{loading ? (
+											<Loader2 className="h-4 w-4 animate-spin" />
+										) : (
+											<ArrowUp className="h-4 w-4" />
+										)}
+									</button>
+								</div>
+
+								<div className="flex flex-wrap items-center gap-1.5">
+									{activeSuggestions.map((example) => (
+										<button
+											key={example}
+											type="button"
+											disabled={loading}
+											onClick={() => void sendQuery(example)}
+											className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[11.5px] text-slate-700 transition-colors hover:border-[#3185FA] hover:bg-blue-50/40 hover:text-slate-950 disabled:opacity-50"
+										>
+											{example}
+										</button>
+									))}
+									{messages.length === 0 && (
+										<button
+											type="button"
+											disabled={loading}
+											onClick={() =>
+												void sendQuery(
+													locale === "en" ? "Help me choose" : "Ayúdame a elegir",
+												)
+											}
+											className="rounded-full bg-slate-900 px-3 py-1 text-[11.5px] font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+										>
+											{t.help}
+										</button>
+									)}
+								</div>
+							</form>
+						</div>
+
+						{loading && (
+							<div className="space-y-3 animate-pulse">
+								<div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+									{[0, 1, 2].map((i) => (
+										<div
+											key={i}
+											className="h-[72px] rounded-xl border border-slate-200 bg-white"
+										/>
+									))}
+								</div>
+								<div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+									<div className="h-[340px] rounded-2xl border border-slate-200 bg-white" />
+									<div className="h-[340px] rounded-2xl border border-slate-200 bg-white" />
+									<div className="h-[340px] rounded-2xl border border-slate-200 bg-white" />
+								</div>
+							</div>
+						)}
+					</>
+				) : (
+					<>
+				{/* 1. COMPACT TOP COMMAND BAR (always visible at 0px scroll once candidates are revealed or in list mode) */}
 				<div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-2xs">
 					<div className="flex flex-wrap items-center justify-between gap-2">
 						<div className="flex flex-wrap items-center gap-2">
@@ -578,6 +707,16 @@ export function TripPlanner({
 						</div>
 
 						<div className="flex items-center gap-2">
+							{hasCandidates && (
+								<button
+									type="button"
+									onClick={handleReset}
+									className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-slate-300 hover:text-slate-950"
+								>
+									<RotateCcw className="h-3 w-3" />
+									<span className="hidden sm:inline">{t.reset}</span>
+								</button>
+							)}
 							<div
 								role="tablist"
 								aria-label={t.ranking}
@@ -832,7 +971,7 @@ export function TripPlanner({
 							inspect: t.inspect,
 						}}
 					/>
-				) : defaultLoading && !selected ? (
+				) : loading && !selected ? (
 					/* Immediate Bento skeleton — avoids blank white box during initial fetch */
 					<div className="space-y-3 animate-pulse">
 						<div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -1089,6 +1228,8 @@ export function TripPlanner({
 							</div>
 						</>
 					)
+				)}
+					</>
 				)}
 			</div>
 		</section>

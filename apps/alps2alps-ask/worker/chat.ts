@@ -181,6 +181,36 @@ async function resolveCandidateResorts(params: {
 		if (live && !resolved.some((r) => r.id === live.id)) resolved.push(live);
 	}
 
+	if (resolved.length < 3 && params.resortIds.length > 0) {
+		const countries = params.countries ?? [];
+		for (const id of params.resortIds) {
+			if (resolved.length >= 3) break;
+			const catalogResort = RESORTS_CATALOG.find((r) => r.id === id);
+			if (!catalogResort) continue;
+			if (
+				countries.length > 0 &&
+				!countries.some(
+					(country) =>
+						catalogResort.country.en.toLowerCase() === country.toLowerCase() ||
+						catalogResort.country.es.toLowerCase() === country.toLowerCase(),
+				)
+			) {
+				continue;
+			}
+			if (resolved.some((r) => r.id === catalogResort.id)) continue;
+			const airport = userAirport || airportForResort(catalogResort);
+			resolved.push(
+				makeLiveResort({
+					name: catalogResort.name,
+					country: catalogResort.country.en,
+					lat: catalogResort.lat,
+					lon: catalogResort.lon,
+					airport,
+				}),
+			);
+		}
+	}
+
 	if (resolved.length < 3) {
 		const countries = params.countries ?? [];
 		const pool = RESORTS_CATALOG.filter((resort) => {
@@ -299,12 +329,24 @@ export async function runChatPlanner(params: {
 		extraction.tripState.skillLevel = undefined;
 	}
 
-	if (extraction.action !== "quote") {
-		extraction.action = "quote";
-		extraction.tripState.arrivalAirport =
-			extraction.tripState.arrivalAirport || params.tripState.arrivalAirport;
-		extraction.tripState.groupSize =
-			extraction.tripState.groupSize || params.tripState.groupSize || 4;
+	if (extraction.action === "clarify") {
+		return {
+			action: "clarify",
+			intent: extraction.intent,
+			message: stripChatUrls(
+				extraction.clarifyReply ||
+					(lang === "en"
+						? "Tell me who is travelling, rough dates, and what matters most (short transfer, après-ski, easy slopes, or high-altitude snow)."
+						: "Dime cuántos sois, fechas aproximadas y qué priorizáis (transfer corto, après-ski, pistas fáciles o nieve de alta cota)."),
+			),
+			recommendedId: null,
+			tripState: extraction.tripState,
+			trips: [],
+			dayComparison: null,
+			share: null,
+			quickReplies: extraction.quickReplies,
+			sessionId,
+		};
 	}
 
 	const startDate = extraction.tripState.startDate || "2027-03-13";
@@ -470,8 +512,16 @@ export async function runChatPlanner(params: {
 		)
 		.map((r) => r.value);
 
+	const preRankedTrips = rankTripOptions(rawTrips, {
+		skillLevel: extraction.tripState.skillLevel,
+		priority: extraction.tripState.priority,
+		previousOrder: params.tripState.lastResortIds,
+		namedResorts: extraction.namedResorts,
+		lang,
+	});
+
 	const ranked = await rankTripsAndBuildVerdict({
-		trips: rawTrips,
+		trips: preRankedTrips,
 		tripState: {
 			...extraction.tripState,
 			namedResorts: extraction.namedResorts,
@@ -481,32 +531,7 @@ export async function runChatPlanner(params: {
 		lang,
 		ai: env.AI,
 	});
-	ranked.rankedTrips = rankTripOptions(ranked.rankedTrips, {
-		skillLevel: extraction.tripState.skillLevel,
-		priority: extraction.tripState.priority,
-		previousOrder: params.tripState.lastResortIds,
-		namedResorts: extraction.namedResorts,
-		lang,
-	});
 	ranked.recommendedId = ranked.rankedTrips[0]?.resortId ?? ranked.recommendedId;
-	const top = ranked.rankedTrips[0];
-	const runner = ranked.rankedTrips[1];
-	const third = ranked.rankedTrips[2];
-	if (top) {
-		ranked.verdict =
-			lang === "en"
-				? `**${top.resortName}** fits this group best${top.rankReason ? ` — ${top.rankReason}` : ""}. ${
-						runner
-							? `${runner.resortName} is the stronger alternative${third ? `, and ${third.resortName} is the third option` : ""}.`
-							: ""
-					}`.trim()
-				: `**${top.resortName}** encaja mejor con este grupo${top.rankReason ? ` — ${top.rankReason}` : ""}. ${
-						runner
-							? `${runner.resortName} es la alternativa más clara${third ? ` y ${third.resortName} queda como tercera opción` : ""}.`
-							: ""
-					}`.trim();
-	}
-	const share: ChatSharePayload | null = null;
 	const message = stripChatUrls(ranked.verdict);
 
 	return {

@@ -12,7 +12,7 @@ export const COPY = {
 		examples: [
 			"5 friends Feb 6–9, fun après-ski, 2 beginners",
 			"Family of 4 in March, easy slopes, short transfer",
-			"Couple looking for high-altitude snow in Austria or Switzerland",
+			"Couple looking for high-altitude snow in France or Switzerland",
 		],
 		followUps: [
 			"Cheaper per person",
@@ -107,7 +107,7 @@ export const COPY = {
 		examples: [
 			"5 amigos 6–9 feb, après-ski, 2 principiantes",
 			"Familia de 4 en marzo, pistas fáciles, transfer corto",
-			"Pareja buscando nieve de alta cota en Austria o Suiza",
+			"Pareja buscando nieve de alta cota en Francia o Suiza",
 		],
 		followUps: [
 			"Más barato por persona",

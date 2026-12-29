@@ -215,14 +215,53 @@ function deterministicFallbackParse(
 
 	if (/\b(barato|economico|presupuesto bajo|budget|cheaper|cheap)\b/.test(norm)) {
 		nextState.priority = "budget";
-	} else if (/\b(poco coche|menos transfer|cerca|corto|short transfer|shorter transfer|close)\b/.test(norm)) {
+	} else if (/\b(poco coche|menos transfer|cerca|transfer corto|short transfer|shorter transfer|close)\b/.test(norm)) {
 		nextState.priority = "short-transfer";
-	} else if (/\b(fiesta|apres|apresski|marcha|party|nightlife)\b/.test(norm)) {
+	} else if (/\b(fiesta|apres|apres-ski|apresski|marcha|party|nightlife|ambiente)\b/.test(norm)) {
 		nextState.priority = "apres-ski";
-	} else if (/\b(nieve|polvo|powder|glaciar)\b/.test(norm)) {
+	} else if (/\b(nieve|polvo|powder|glaciar|alta cota|high-altitude|high altitude|snow)\b/.test(norm)) {
 		nextState.priority = "powder";
-	} else if (!nextState.priority) {
+	} else if (
+		/\b(familia|family|amigos|friends|pareja|couple|austria|suiza|switzerland|francia|france|italia|italy)\b/.test(
+			norm,
+		) ||
+		!nextState.priority
+	) {
 		nextState.priority = "balanced";
+	}
+
+	const isHelpChoose =
+		/^(hola|hello|hi|hey|buenas|help|ayuda)\b[!.? ]*$/i.test(norm) ||
+		/\b(ayudame a elegir|help me choose|no se donde ir|not sure where to go|que me recomiendas|what do you recommend)\b/.test(
+			norm,
+		);
+	if (isHelpChoose && namedResorts.length === 0 && !nextState.arrivalAirport && query.length < 65) {
+		return {
+			action: "clarify",
+			intent: "compare_resorts",
+			clarifyReply:
+				lang === "en"
+					? "Happy to narrow it down. What matters most for this trip — easy slopes with a short transfer, lively après-ski, high-altitude snow, or keeping the budget tight?"
+					: "Encantado de ayudarte a elegir. ¿Qué pesa más en este viaje: pistas fáciles y transfer corto, buen après-ski, nieve de alta cota o ajustar el presupuesto?",
+			tripState: { ...nextState, priority: "balanced" },
+			resortIds: [],
+			namedResorts: [],
+			compareDates: [],
+			quickReplies:
+				lang === "en"
+					? [
+							"Family of 4 in March, easy slopes, short transfer",
+							"5 friends Feb 6–9, fun après-ski, 2 beginners",
+							"Couple looking for high-altitude snow in France or Switzerland",
+							"Budget-friendly ski trip for 4 in January",
+						]
+					: [
+							"Familia de 4 en marzo, pistas fáciles, transfer corto",
+							"5 amigos 6–9 feb, après-ski top, 2 principiantes",
+							"Pareja buscando nieve de alta cota en Francia o Suiza",
+							"Escapada económica para 4 en enero",
+						],
+		};
 	}
 
 	if (
@@ -486,7 +525,7 @@ Rules:
 
 		const validIds = new Set(RESORTS_CATALOG.map((r) => r.id));
 		const action =
-			parsed.action === "clarify" && fallback.action === "clarify"
+			parsed.action === "clarify" || fallback.action === "clarify"
 				? "clarify"
 				: "quote";
 		const intent: PlannerIntent =
@@ -683,62 +722,74 @@ export async function rankTripsAndBuildVerdict(params: {
 	const named = (tripState.namedResorts ?? []).map((n) =>
 		n.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""),
 	);
-	const rankedSuccess = successful.slice().sort((a, b) => {
-		const aNamed = named.some(
-			(n) =>
-				a.resortName.toLowerCase().includes(n) ||
-				a.resortId.includes(n.replace(/\s+/g, "-")),
-		);
-		const bNamed = named.some(
-			(n) =>
-				b.resortName.toLowerCase().includes(n) ||
-				b.resortId.includes(n.replace(/\s+/g, "-")),
-		);
-		if (aNamed !== bNamed) return aNamed ? -1 : 1;
-		const priceA = a.transfer.totalPriceEur ?? 99999;
-		const priceB = b.transfer.totalPriceEur ?? 99999;
-		if (tripState.priority === "short-transfer") {
-			return a.transfer.durationMinutes - b.transfer.durationMinutes || priceA - priceB;
-		}
-		return priceA - priceB;
-	});
+	const preRanked = successful.every((t) => typeof t.rank === "number" && t.rank > 0);
+	const rankedSuccess = preRanked
+		? successful.slice().sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99))
+		: successful.slice().sort((a, b) => {
+				const aNamed = named.some(
+					(n) =>
+						a.resortName.toLowerCase().includes(n) ||
+						a.resortId.includes(n.replace(/\s+/g, "-")),
+				);
+				const bNamed = named.some(
+					(n) =>
+						b.resortName.toLowerCase().includes(n) ||
+						b.resortId.includes(n.replace(/\s+/g, "-")),
+				);
+				if (aNamed !== bNamed) return aNamed ? -1 : 1;
+				const priceA = a.transfer.totalPriceEur ?? 99999;
+				const priceB = b.transfer.totalPriceEur ?? 99999;
+				if (tripState.priority === "short-transfer") {
+					return (
+						a.transfer.durationMinutes - b.transfer.durationMinutes ||
+						priceA - priceB
+					);
+				}
+				return priceA - priceB;
+			});
 
 	const winner = rankedSuccess[0];
-	const annotatedSuccess: TripOptionCard[] = rankedSuccess.map((t, idx) => {
-		if (idx === 0) {
-			const namedWinner = named.some(
-				(n) =>
-					t.resortName.toLowerCase().includes(n) ||
-					t.resortId.includes(n.replace(/\s+/g, "-")),
-			);
-			return {
+	const annotatedSuccess: TripOptionCard[] = preRanked
+		? rankedSuccess.map((t, idx) => ({
 				...t,
-				recommended: true,
+				recommended: idx === 0,
 				unavailable: false,
-				badgeLabel: namedWinner
-					? isEn
-						? "Recommended · Requested resort"
-						: "Recomendada · Estación pedida"
-					: isEn
-						? "Recommended · Best transfer price"
-						: "Recomendada · Mejor precio de transfer",
-			};
-		}
-		return {
-			...t,
-			recommended: false,
-			unavailable: false,
-			badgeLabel:
-				t.transfer.durationMinutes ===
-				Math.min(...rankedSuccess.map((x) => x.transfer.durationMinutes))
-					? isEn
-						? "Shortest transfer"
-						: "Transfer más corto"
-					: isEn
-						? "Alternative"
-						: "Alternativa",
-		};
-	});
+			}))
+		: rankedSuccess.map((t, idx) => {
+				if (idx === 0) {
+					const namedWinner = named.some(
+						(n) =>
+							t.resortName.toLowerCase().includes(n) ||
+							t.resortId.includes(n.replace(/\s+/g, "-")),
+					);
+					return {
+						...t,
+						recommended: true,
+						unavailable: false,
+						badgeLabel: namedWinner
+							? isEn
+								? "Recommended · Requested resort"
+								: "Recomendada · Estación pedida"
+							: isEn
+								? "Recommended · Best transfer price"
+								: "Recomendada · Mejor precio de transfer",
+					};
+				}
+				return {
+					...t,
+					recommended: false,
+					unavailable: false,
+					badgeLabel:
+						t.transfer.durationMinutes ===
+						Math.min(...rankedSuccess.map((x) => x.transfer.durationMinutes))
+							? isEn
+								? "Shortest transfer"
+								: "Transfer más corto"
+							: isEn
+								? "Alternative"
+								: "Alternativa",
+				};
+			});
 
 	const annotatedFailed: TripOptionCard[] = failed.map((t) => ({
 		...t,
@@ -773,16 +824,17 @@ export async function rankTripsAndBuildVerdict(params: {
 
 	const runnerUp = annotated.find((t) => t.resortId !== winner.resortId && !t.unavailable);
 	const followUp = followUpQuestion(userQuery, tripState, lang);
+	const reasonBit = winner.rankReason ? ` (${winner.rankReason.toLowerCase()})` : "";
 	const shortTradeoff = isEn
 		? winner.transfer.durationMinutes >= 180
-			? `${winner.resortName} is a long transfer for a short trip.`
-			: `${winner.resortName} is the easiest live quote from ${airportLabel || "your airport"}.`
+			? `${winner.resortName} has a longer transfer (${Math.round(winner.transfer.durationMinutes / 60)}h), so it pays off on 4+ day trips.`
+			: `${winner.resortName} fits best${reasonBit}.`
 		: winner.transfer.durationMinutes >= 180
-			? `${winner.resortName} implica un transfer largo para un viaje corto.`
-			: `${winner.resortName} es la cotización en vivo más sencilla desde ${airportLabel || "vuestro aeropuerto"}.`;
+			? `${winner.resortName} tiene un transfer más largo (${Math.round(winner.transfer.durationMinutes / 60)} h), así que compensa mejor en viajes de 4+ días.`
+			: `${winner.resortName} encaja mejor${reasonBit}.`;
 	const fallbackVerdict = isEn
 		? `${pollNote ? `${pollNote} ` : ""}I'd start with **${winner.resortName}**${runnerUp ? ` and keep ${runnerUp.resortName} as the backup` : ""}. ${shortTradeoff} ${followUp}`
-		: `${pollNote ? `${pollNote} ` : ""}Yo empezaría por **${winner.resortName}**${runnerUp ? ` y dejaría ${runnerUp.resortName} como plan B` : ""}. ${shortTradeoff} ${followUp}`;
+		: `${pollNote ? `${pollNote} ` : ""}Yo empezaría por **${winner.resortName}**${runnerUp ? ` y dejaría ${runnerUp.resortName} como alternativa` : ""}. ${shortTradeoff} ${followUp}`;
 
 	if (!ai) {
 		return {
