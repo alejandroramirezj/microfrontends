@@ -22,6 +22,7 @@ import {
 import type { ApiProgressEvent } from "./progress";
 import { RESORTS_CATALOG, findCatalogResort } from "./resorts";
 import { apiError, langFromRequest, parseLang } from "./i18n";
+import { resolveResortMedia } from "./media";
 import { parseOptionalNumber, resolveTransferRoute } from "./route";
 import { attachHonestTradeoffs } from "./tradeoffs";
 
@@ -63,6 +64,7 @@ const CORS_HEADERS: Record<string, string> = {
 	"Access-Control-Allow-Origin": "*",
 	"Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 	"Access-Control-Allow-Headers": "Content-Type, Accept",
+	"Cross-Origin-Resource-Policy": "cross-origin",
 	"X-Content-Type-Options": "nosniff",
 };
 
@@ -133,6 +135,35 @@ export default {
 				},
 				{ headers: CORS_HEADERS },
 			);
+		}
+
+		if (pathname === "/api/resort-media" && request.method === "GET") {
+			const lang = langFromRequest(request, url);
+			const resort = (url.searchParams.get("resort") || "").trim();
+			const country = (url.searchParams.get("country") || "").trim();
+			const slug = (url.searchParams.get("slug") || "").trim();
+			if (!resort) {
+				return Response.json(
+					{ error: apiError(lang, "missingQuoteParams") },
+					{ status: 400, headers: CORS_HEADERS },
+				);
+			}
+			const media = await resolveResortMedia({
+				resort,
+				country,
+				slug: slug || resort,
+				kv: env.ALPS2ALPS_TRIPS,
+				ctx,
+			});
+			return Response.json(media, {
+				headers: {
+					...CORS_HEADERS,
+					"Cache-Control":
+						media.photos.length > 0
+							? "public, max-age=86400"
+							: "no-store",
+				},
+			});
 		}
 
 		if (pathname === "/api/route" && request.method === "GET") {

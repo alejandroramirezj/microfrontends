@@ -15,7 +15,6 @@ import { freshSnowForecastStat } from "../lib/snowStat";
 import { readChatSse } from "../lib/sse";
 import { formatEur } from "../lib/money";
 import { stripRawUrls } from "../lib/sanitize";
-import { youtubeEmbedUrl } from "../lib/youtube";
 import type {
 	ChatApiResponse,
 	ChatMessage,
@@ -94,7 +93,6 @@ export function TripPlanner({
 	const [apisOpen, setApisOpen] = useState(false);
 	const [sheetOpen, setSheetOpen] = useState(false);
 	const [toggles, setToggles] = useState<CostToggles>(DEFAULT_COST_TOGGLES);
-	const dialogRef = useRef<HTMLDialogElement | null>(null);
 	const sheetRef = useRef<HTMLDialogElement | null>(null);
 	const tripStateRef = useRef(tripState);
 	tripStateRef.current = tripState;
@@ -217,10 +215,6 @@ export function TripPlanner({
 		setSelectedId(id);
 	}
 
-	function openMedia() {
-		dialogRef.current?.showModal();
-	}
-
 	function openSheet() {
 		setSheetOpen(true);
 		sheetRef.current?.showModal();
@@ -277,6 +271,7 @@ export function TripPlanner({
 				<div className="grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-2 md:grid-rows-2">
 					<ResortGalleryCard
 						trip={selected}
+						apiBaseUrl={base}
 						title={t.resort}
 						snowStat={snowStat}
 						labels={{
@@ -564,36 +559,6 @@ export function TripPlanner({
 					</form>
 				</div>
 				{sheetOpen && rankingAndGrid(false, !wideLayout)}
-			</dialog>
-
-			<dialog
-				ref={dialogRef}
-				aria-labelledby="media-title"
-				closedby="any"
-				className="w-[min(720px,92vw)] rounded-2xl border border-[#E2E8F0] bg-white p-4"
-			>
-				<div className="mb-3 flex items-center justify-between">
-					<h1 id="media-title" className="text-[15px] font-semibold">
-						{selected?.resortName}
-					</h1>
-					<form method="dialog">
-						<button className="text-[12px] text-[#64748B]">{t.close}</button>
-					</form>
-				</div>
-				{selected?.pistesVideoId && (
-					<iframe
-						title={selected.resortName}
-						src={youtubeEmbedUrl(selected.pistesVideoId)}
-						className="aspect-video w-full rounded-xl"
-						allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-						allowFullScreen
-					/>
-				)}
-				<ul className="mt-3 space-y-1 text-[13px]">
-					{(selected?.apresSkiSpots ?? []).slice(0, 3).map((spot) => (
-						<li key={spot}>{spot}</li>
-					))}
-				</ul>
 			</dialog>
 		</section>
 	);

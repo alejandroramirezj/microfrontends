@@ -98,10 +98,13 @@ export class MfeWidgetElement extends HTMLElement {
 
 	constructor() {
 		super();
-		this.attachShadow({ mode: "open" });
+		if (!this.shadowRoot) {
+			this.attachShadow({ mode: "open" });
+		}
 	}
 
 	connectedCallback() {
+		this.observer?.disconnect();
 		this.observer = new MutationObserver(() => {
 			const sig = this.computeSignature();
 			if (sig !== this.lastSignature) {
