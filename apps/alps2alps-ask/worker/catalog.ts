@@ -22,7 +22,7 @@ const RENTAL_RESORTS_URL =
 const CATALOG_KV_KEY = "catalog:v1:rental-resorts";
 const CATALOG_TTL_SECONDS = 24 * 3600;
 
-const GATEWAY_COORDS: Record<string, { lat: number; lon: number }> = {
+export const GATEWAY_COORDS: Record<string, { lat: number; lon: number }> = {
 	GVA: { lat: 46.2381, lon: 6.109 },
 	GNB: { lat: 45.3629, lon: 5.3294 },
 	LYS: { lat: 45.7256, lon: 5.0811 },
@@ -60,6 +60,13 @@ function haversineKm(
 		Math.sin(dLat / 2) ** 2 +
 		Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLon / 2) ** 2;
 	return 6371 * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+}
+
+export function gatewayAirportCoords(
+	iata?: string | null,
+): { lat: number; lon: number } | null {
+	if (!iata) return null;
+	return GATEWAY_COORDS[iata.toUpperCase()] ?? null;
 }
 
 export function nearestGatewayAirport(
