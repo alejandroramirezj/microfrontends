@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, Play } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { galleryPhotoSet, GALLERY_FALLBACKS } from "../lib/gallery";
+import { galleryPhotoSet } from "../lib/gallery";
 import { youtubeEmbedUrl, youtubeThumbUrl } from "../lib/youtube";
 import type { TripOptionCard } from "../types";
 
@@ -13,8 +13,14 @@ interface GallerySlide {
 	videoId?: string;
 }
 
+interface ResortMediaResponse {
+	photos?: Array<{ url?: string }>;
+	videoId?: string | null;
+}
+
 export interface ResortGalleryCardProps {
 	trip: TripOptionCard;
+	apiBaseUrl: string;
 	title: string;
 	snowStat: string | null;
 	labels: {
@@ -39,6 +45,7 @@ function kindLabel(kind: SlideKind, labels: ResortGalleryCardProps["labels"]) {
 
 export function ResortGalleryCard({
 	trip,
+	apiBaseUrl,
 	title,
 	snowStat,
 	labels,
@@ -46,36 +53,77 @@ export function ResortGalleryCard({
 	const trackRef = useRef<HTMLDivElement | null>(null);
 	const [index, setIndex] = useState(0);
 	const [playing, setPlaying] = useState(false);
-	const [broken, setBroken] = useState<Record<string, string>>({});
+	const [broken, setBroken] = useState<Record<string, true>>({});
+	const [photos, setPhotos] = useState<string[]>([]);
+	const [videoId, setVideoId] = useState("");
+
+	useEffect(() => {
+		let cancelled = false;
+		setPhotos([]);
+		setVideoId("");
+		setBroken({});
+		const params = new URLSearchParams({
+			resort: trip.resortName,
+			slug: trip.resortId,
+		});
+		if (trip.country) params.set("country", trip.country);
+		(async () => {
+			try {
+				const res = await fetch(
+					`${apiBaseUrl}/api/resort-media?${params.toString()}`,
+				);
+				if (!res.ok) throw new Error("resort media failed");
+				const data = (await res.json()) as ResortMediaResponse;
+				if (cancelled) return;
+				const nextPhotos = galleryPhotoSet(
+					(data.photos || []).map((photo) => photo.url),
+				);
+				setPhotos(nextPhotos);
+				setVideoId(data.videoId || "");
+			} catch {
+				if (!cancelled) {
+					setPhotos([]);
+					setVideoId(trip.pistesVideoId || trip.apresSkiVideoId || "");
+				}
+			}
+		})();
+		return () => {
+			cancelled = true;
+		};
+	}, [
+		apiBaseUrl,
+		trip.apresSkiVideoId,
+		trip.country,
+		trip.pistesVideoId,
+		trip.resortId,
+		trip.resortName,
+	]);
 
 	const slides = useMemo<GallerySlide[]>(() => {
-		const photos = galleryPhotoSet(trip.photoUrl);
 		const next: GallerySlide[] = photos.map((image, idx) => ({
 			id: `photo-${idx}`,
 			kind: idx === 1 ? "pistes" : "resort",
 			image,
 		}));
-		const videoId = trip.apresSkiVideoId || trip.pistesVideoId;
 		if (videoId) {
 			next.push({
 				id: "video",
-				kind: trip.apresSkiVideoId ? "apres" : "pistes",
+				kind: trip.apresSkiVideoId && trip.apresSkiVideoId === videoId
+					? "apres"
+					: "pistes",
 				image: youtubeThumbUrl(videoId),
 				videoId,
 			});
 		}
-		next.push({
-			id: "webcam",
-			kind: "webcam",
-			image: photos[0] || GALLERY_FALLBACKS[0],
-		});
+		if (photos[0]) {
+			next.push({
+				id: "webcam",
+				kind: "webcam",
+				image: photos[0],
+			});
+		}
 		return next;
-	}, [
-		trip.apresSkiVideoId,
-		trip.photoUrl,
-		trip.pistesVideoId,
-		trip.resortId,
-	]);
+	}, [photos, trip.apresSkiVideoId, videoId]);
 
 	useEffect(() => {
 		setIndex(0);
@@ -85,7 +133,7 @@ export function ResortGalleryCard({
 
 	function goTo(nextIndex: number) {
 		const track = trackRef.current;
-		if (!track) return;
+		if (!track || slides.length === 0) return;
 		const clamped = (nextIndex + slides.length) % slides.length;
 		const slide = track.children[clamped] as HTMLElement | undefined;
 		slide?.scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
@@ -109,6 +157,7 @@ export function ResortGalleryCard({
 	return (
 		<section
 			data-mf="resort-gallery"
+			data-resort-id={trip.resortId}
 			className="flex h-full min-h-[280px] flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white"
 		>
 			<p className="px-3 pt-3 text-[11px] font-semibold tracking-[0.08em] text-[#64748B]">
@@ -123,7 +172,7 @@ export function ResortGalleryCard({
 					aria-label={trip.resortName}
 				>
 					{slides.map((slide, slideIndex) => {
-						const src = broken[slide.id] || slide.image;
+						const failed = Boolean(broken[slide.id]);
 						const showPlayer = playing && slide.videoId && slideIndex === index;
 						return (
 							<div
@@ -141,16 +190,18 @@ export function ResortGalleryCard({
 										allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
 										allowFullScreen
 									/>
+								) : failed ? (
+									<div className="h-full w-full bg-[#E2E8F0]" />
 								) : (
 									<img
-										src={src}
+										src={slide.image}
 										alt=""
+										data-resort-photo={slide.kind === "webcam" ? undefined : "1"}
 										className="h-full w-full object-cover"
 										onError={() =>
 											setBroken((prev) => ({
 												...prev,
-												[slide.id]:
-													GALLERY_FALLBACKS[slideIndex % GALLERY_FALLBACKS.length],
+												[slide.id]: true,
 											}))
 										}
 									/>

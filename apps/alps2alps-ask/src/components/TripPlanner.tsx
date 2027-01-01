@@ -277,6 +277,7 @@ export function TripPlanner({
 				<div className="grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-2 md:grid-rows-2">
 					<ResortGalleryCard
 						trip={selected}
+						apiBaseUrl={base}
 						title={t.resort}
 						snowStat={snowStat}
 						labels={{

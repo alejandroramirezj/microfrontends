@@ -22,8 +22,13 @@ function hoistPropertyRules() {
 	document.head.appendChild(tag);
 }
 
+const mountedRoots = new WeakMap<HTMLElement, ReturnType<typeof createRoot>>();
+
 export function mount(container: HTMLElement, ctx: MfeMountContext) {
 	hoistPropertyRules();
+
+	mountedRoots.get(container)?.unmount();
+	mountedRoots.delete(container);
 
 	const styleTag = document.createElement("style");
 	styleTag.textContent = styles;
@@ -40,6 +45,7 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 	const p = ctx.props ?? {};
 
 	const root = createRoot(container);
+	mountedRoots.set(container, root);
 	root.render(
 		<StrictMode>
 			<TripPlanner
@@ -53,6 +59,7 @@ export function mount(container: HTMLElement, ctx: MfeMountContext) {
 
 	return () => {
 		root.unmount();
+		mountedRoots.delete(container);
 		styleTag.remove();
 	};
 }

@@ -21,7 +21,9 @@ import {
 } from "./chat";
 import type { ApiProgressEvent } from "./progress";
 import { RESORTS_CATALOG, findCatalogResort } from "./resorts";
+import { CORS_HEADERS, withCors } from "./cors";
 import { apiError, langFromRequest, parseLang } from "./i18n";
+import { resolveResortMedia } from "./resortMedia";
 import { parseOptionalNumber, resolveTransferRoute } from "./route";
 import { attachHonestTradeoffs } from "./tradeoffs";
 
@@ -59,13 +61,6 @@ function escapeHtmlAttr(input: string): string {
 		.replace(/>/g, "&gt;");
 }
 
-const CORS_HEADERS: Record<string, string> = {
-	"Access-Control-Allow-Origin": "*",
-	"Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-	"Access-Control-Allow-Headers": "Content-Type, Accept",
-	"X-Content-Type-Options": "nosniff",
-};
-
 const RATE_WINDOW_MS = 60 * 60 * 1000;
 const RATE_LIMIT_MAX = 25;
 const ipHits = new Map<string, { count: number; resetAt: number }>();
@@ -80,18 +75,6 @@ function checkRateLimit(ip: string): boolean {
 	if (entry.count >= RATE_LIMIT_MAX) return false;
 	entry.count += 1;
 	return true;
-}
-
-function withCors(res: Response): Response {
-	const headers = new Headers(res.headers);
-	for (const [k, v] of Object.entries(CORS_HEADERS)) {
-		headers.set(k, v);
-	}
-	return new Response(res.body, {
-		status: res.status,
-		statusText: res.statusText,
-		headers,
-	});
 }
 
 function wantsSse(request: Request, url: URL): boolean {
@@ -133,6 +116,40 @@ export default {
 				},
 				{ headers: CORS_HEADERS },
 			);
+		}
+
+		if (pathname === "/api/resort-media" && request.method === "GET") {
+			const lang = langFromRequest(request, url);
+			const resort = (url.searchParams.get("resort") || "").trim();
+			const country = (url.searchParams.get("country") || "").trim();
+			const slug = (url.searchParams.get("slug") || "").trim();
+			if (!resort && !slug) {
+				return Response.json(
+					{ error: apiError(lang, "missingQuoteParams") },
+					{ status: 400, headers: CORS_HEADERS },
+				);
+			}
+			const media = await resolveResortMedia({
+				resort: resort || slug,
+				country,
+				slug,
+				kv: env.ALPS2ALPS_TRIPS,
+				ctx,
+			});
+			if (!media) {
+				return Response.json(
+					{ error: apiError(lang, "resortNotFound") },
+					{ status: 404, headers: CORS_HEADERS },
+				);
+			}
+			return Response.json(media, {
+				headers: {
+					...CORS_HEADERS,
+					"Cache-Control": media.cached
+						? "public, max-age=86400"
+						: "public, max-age=300",
+				},
+			});
 		}
 
 		if (pathname === "/api/route" && request.method === "GET") {

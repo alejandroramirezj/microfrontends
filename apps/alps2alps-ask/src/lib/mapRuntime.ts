@@ -29,14 +29,29 @@ export function ensureMaplibreCss(node: Element) {
 	document.head.appendChild(style);
 }
 
+function maplibreWorkerHref(): string {
+	const moduleUrl = new URL(import.meta.url);
+	return moduleUrl.pathname.includes("/assets/")
+		? new URL("../maplibre-gl-worker.mjs", moduleUrl).toString()
+		: new URL("./maplibre-gl-worker.mjs", moduleUrl).toString();
+}
+
 export function ensureMaplibreWorker(): Promise<void> {
 	if (!workerReady) {
 		workerReady = (async () => {
-			const moduleUrl = new URL(import.meta.url);
-			const workerHref = moduleUrl.pathname.includes("/assets/")
-				? new URL("../maplibre-gl-worker.mjs", moduleUrl).toString()
-				: new URL("./maplibre-gl-worker.mjs", moduleUrl).toString();
-			setWorkerUrl(workerHref);
+			const workerHref = maplibreWorkerHref();
+			const res = await fetch(workerHref, {
+				mode: "cors",
+				credentials: "omit",
+			});
+			if (!res.ok) {
+				throw new Error(`MapLibre worker failed to load (${res.status})`);
+			}
+			const code = await res.text();
+			const blobUrl = URL.createObjectURL(
+				new Blob([code], { type: "application/javascript" }),
+			);
+			setWorkerUrl(blobUrl);
 		})();
 	}
 	return workerReady;

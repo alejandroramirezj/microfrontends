@@ -98,7 +98,9 @@ export class MfeWidgetElement extends HTMLElement {
 
 	constructor() {
 		super();
-		this.attachShadow({ mode: "open" });
+		if (!this.shadowRoot) {
+			this.attachShadow({ mode: "open" });
+		}
 	}
 
 	connectedCallback() {
